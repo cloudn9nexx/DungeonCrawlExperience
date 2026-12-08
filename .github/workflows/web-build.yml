@@ -1,24 +1,38 @@
-# Builds the browser version on every push and publishes it for Render.
-#   main        -> branch site-main      (Render site: the playable game)
-#   any branch  -> branch site-previews, folder /<branch-slug>/ (Render preview site)
+# Builds the browser version on every push and publishes it for Cloudflare Pages.
+#   main        -> branch site-main          (production: <project>.pages.dev)
+#   any branch  -> branch site-<branch-slug> (stable preview: site-<slug>.<project>.pages.dev)
+# Deleting a branch deletes its site- branch.
 name: Web build
 
 on:
   push:
     branches: ['**']
     paths-ignore: ['STATE.md', 'DECISIONS.md', 'SOURCES.md']
+  delete: {}
   workflow_dispatch: {}
 
 permissions:
   contents: write
 
 concurrency:
-  group: web-build-${{ github.ref }}
+  group: web-build-${{ github.event_name }}-${{ github.event.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  remove-preview:
+    if: github.event_name == 'delete' && github.event.ref_type == 'branch' && !startsWith(github.event.ref, 'site-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the deleted branch's preview deploy branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.ref }}
+        run: |
+          slug="$(printf '%s' "$REF" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/--*/-/g; s/^-//; s/-$//')"
+          gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/site-$slug" || echo "no site-$slug branch"
+
   build:
-    if: ${{ !startsWith(github.ref_name, 'site-') }}
+    if: github.event_name != 'delete' && !startsWith(github.ref_name, 'site-')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -35,8 +49,10 @@ jobs:
 
       - name: Slug for this branch
         id: slug
+        env:
+          REF: ${{ github.ref_name }}
         run: |
-          slug="$(echo '${{ github.ref_name }}' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/--*/-/g; s/^-//; s/-$//')"
+          slug="$(printf '%s' "$REF" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/--*/-/g; s/^-//; s/-$//')"
           echo "slug=$slug" >> "$GITHUB_OUTPUT"
 
       - name: System packages
@@ -81,15 +97,12 @@ jobs:
 
       - name: Build the site
         working-directory: web
+        run: pnpm build && du -sh apps/web/dist
+
+      - name: Publish
+        env:
+          REF: ${{ github.ref_name }}
+          SLUG: ${{ steps.slug.outputs.slug }}
         run: |
-          if [ "${{ github.ref_name }}" = "main" ]; then base=/; else base=/${{ steps.slug.outputs.slug }}/; fi
-          ROGUE_ARCHIVE_BASE="$base" pnpm build
-          du -sh apps/web/dist
-
-      - name: Publish main
-        if: github.ref_name == 'main'
-        run: bash tools/publish-site.sh site-main web/apps/web/dist ""
-
-      - name: Publish preview
-        if: github.ref_name != 'main'
-        run: bash tools/publish-site.sh site-previews web/apps/web/dist "${{ steps.slug.outputs.slug }}"
+          if [ "$REF" = "main" ]; then target=site-main; else target="site-$SLUG"; fi
+          bash tools/publish-site.sh "$target" web/apps/web/dist

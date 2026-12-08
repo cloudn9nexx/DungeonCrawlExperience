@@ -12,9 +12,6 @@ export function SiteFooter() {
           <a href={REPOSITORY_URL}>Source code</a>
         </li>
         <li>
-          <a href={repositoryFileUrl('CONTRIBUTING.md')}>Contribute a port</a>
-        </li>
-        <li>
           <a href={repositoryFileUrl('licenses/THIRD_PARTY_NOTICES.md')}>Licenses</a>
         </li>
       </ul>

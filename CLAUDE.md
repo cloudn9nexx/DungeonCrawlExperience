@@ -39,7 +39,8 @@ them. An approved experiment is not a design approval.
 - Deploy: push a branch. Workflow "Web build" builds it and force-publishes `site-<branch-slug>` (main →
   `site-main`); Cloudflare Pages serves `site-main` as production and each `site-*` branch at a stable
   address `site-<slug>.<project>.pages.dev`. Test on that stable address, not a per-deployment hash address:
-  browsers keep saves per address. Pushes that change only STATE/DECISIONS/SOURCES do not build.
+  browsers keep saves per address. Only the branch named exactly `main` publishes production; other branches
+  whose slug is `main` (e.g. `Main`) fail the build. Distinct branches with the same slug share a preview.
 
 ## Saves
 Preserve save compatibility by default: anything written to saves (`tags.cc`, enums, monster/item/spell/species

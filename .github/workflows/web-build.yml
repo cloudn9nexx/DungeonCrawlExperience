@@ -7,7 +7,6 @@ name: Web build
 on:
   push:
     branches: ['**']
-    paths-ignore: ['STATE.md', 'DECISIONS.md', 'SOURCES.md']
   delete: {}
   workflow_dispatch: {}
 
@@ -111,5 +110,9 @@ jobs:
           REF: ${{ github.ref_name }}
           SLUG: ${{ steps.slug.outputs.slug }}
         run: |
-          if [ "$REF" = "main" ]; then target=site-main; else target="site-$SLUG"; fi
+          # Only the branch named exactly "main" may publish production. Another branch whose
+          # address would be the same (Main, MAIN, ma.in ...) must not overwrite it.
+          if [ "$REF" = "main" ]; then target=site-main
+          elif [ "$SLUG" = "main" ]; then echo "::error::branch '$REF' would publish over production; rename it"; exit 1
+          else target="site-$SLUG"; fi
           bash tools/publish-site.sh "$target" web/apps/web/dist

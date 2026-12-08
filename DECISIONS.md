@@ -34,3 +34,19 @@ only runs when started by hand. Our checks are in `web-build.yml`.
 No pushes to main and no skipped git hooks: blocked by a Claude Code hook (`.claude/hooks/guard-bash.py`), a git
 pre-push hook, and (once the repo exists) GitHub branch protection. Unlogged borrowed code: blocked by a git
 pre-commit hook and CI (`tools/check-sources.py`).
+
+## D8 — Hosting: Cloudflare Pages free plan (creative director; supersedes D3's Render part)
+Evaluated on merits: the game is static files, so any free static host works and switching later is cheap.
+GitHub Pages gives one address per repo, so previews would share production's saves (browsers keep saves per
+address). Render needs a new account, and its previews would share one address. Cloudflare Pages gives every
+branch its own stable address, has no build step to run (GitHub Actions builds), and the owner already had an
+account. Limits that matter (free plan, from Cloudflare's docs): 20,000 files and 25 MiB per file; the site is
+~94 files, largest ~6 MB. Deploy branches: `site-main` → production, `site-<branch-slug>` → stable preview.
+
+## D9 — No server-side play (creative director)
+Multiplayer, persistent shared worlds and economies are not approved. The official WebTiles server setup
+(always-on server, saved games on its disk) is therefore not used; the game runs only in the player's browser.
+
+## D10 — Release tag recreated in CI (engineering)
+Claude's sessions cannot push tags, and the game's build names its version with `git describe`, which needs
+tag `0.34.1`. The workflow recreates that annotated tag on the fork-base commit before building.

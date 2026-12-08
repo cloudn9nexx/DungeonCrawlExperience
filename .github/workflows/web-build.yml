@@ -47,6 +47,13 @@ jobs:
           fetch-depth: 0 # the game names its version with `git describe`
           filter: blob:none
 
+      - name: Recreate the release tag the game's version name needs
+        # (tags cannot be pushed from Claude's sessions; the commit is the fork base)
+        run: |
+          git -c user.name=web-build -c user.email=web-build@users.noreply.github.com \
+            tag -a 0.34.1 1eebc1a2892e1c89776a0d7a10691f8dac8d9796 -m "DCSS 0.34.1" 2>/dev/null || true
+          git describe
+
       - name: Slug for this branch
         id: slug
         env:

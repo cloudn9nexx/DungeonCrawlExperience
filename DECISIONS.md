@@ -50,3 +50,10 @@ Multiplayer, persistent shared worlds and economies are not approved. The offici
 ## D10 — Release tag recreated in CI (engineering)
 Claude's sessions cannot push tags, and the game's build names its version with `git describe`, which needs
 tag `0.34.1`. The workflow recreates that annotated tag on the fork-base commit before building.
+
+## D11 — Roles and proportional process (owner, via game director)
+Owner = creative director and final authority; ChatGPT = game director (design, priorities); Claude Code =
+lead engineer (implementation, infrastructure, verification); Codex = independent reviewer. Completion
+criteria scale with task type (investigation, docs, fix, implementation, experiment, deployment); builds,
+deploys and owner playtests only where the task warrants them. Experiments are reversible and are not design
+approvals. Save compatibility is preserved by default.

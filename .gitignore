@@ -6,3 +6,6 @@
 *.sublime-workspace
 *.sublime-project
 games.d/
+
+# Browser build output (web/games/dcss/scripts/build.sh)
+crawl-ref/source/crawl.wasm

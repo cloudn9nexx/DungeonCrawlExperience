@@ -1,0 +1,95 @@
+# Builds the browser version on every push and publishes it for Render.
+#   main        -> branch site-main      (Render site: the playable game)
+#   any branch  -> branch site-previews, folder /<branch-slug>/ (Render preview site)
+name: Web build
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['STATE.md', 'DECISIONS.md', 'SOURCES.md']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ !startsWith(github.ref_name, 'site-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EM_COMPILER_WRAPPER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the game names its version with `git describe`
+          filter: blob:none
+
+      - name: Slug for this branch
+        id: slug
+        run: |
+          slug="$(echo '${{ github.ref_name }}' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/--*/-/g; s/^-//; s/-$//')"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+
+      - name: System packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q python3-yaml libpng-dev ccache
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Restore compiler toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/rogue-archive/emsdk
+          key: emsdk-${{ hashFiles('web/tools/toolchain.env') }}
+
+      - name: Restore compile cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ github.sha }}
+          restore-keys: ccache-
+
+      - name: Install web packages
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Check borrowed code is logged
+        run: python3 tools/check-sources.py
+
+      - name: Build the game (WebAssembly)
+        working-directory: web
+        run: pnpm build:dcss && ccache -s
+
+      - name: Unit tests and type checks
+        working-directory: web
+        run: pnpm typecheck && pnpm test
+
+      - name: Build the site
+        working-directory: web
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then base=/; else base=/${{ steps.slug.outputs.slug }}/; fi
+          ROGUE_ARCHIVE_BASE="$base" pnpm build
+          du -sh apps/web/dist
+
+      - name: Publish main
+        if: github.ref_name == 'main'
+        run: bash tools/publish-site.sh site-main web/apps/web/dist ""
+
+      - name: Publish preview
+        if: github.ref_name != 'main'
+        run: bash tools/publish-site.sh site-previews web/apps/web/dist "${{ steps.slug.outputs.slug }}"

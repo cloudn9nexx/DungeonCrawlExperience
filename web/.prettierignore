@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+dist/
+coverage/
+apps/web/public/runtime/
+games/*/dist/
+*.md
+.claude/

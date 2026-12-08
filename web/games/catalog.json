@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "games": [
+    {
+      "id": "dcss",
+      "title": "Dungeon Crawl Stone Soup",
+      "subtitle": "Version 0.34",
+      "description": "Pick a species such as the Felid cat, the Octopode or the Djinni, and one of two dozen gods who each want something different. Its developers cut food clocks and grinding so that every fight is worth having.",
+      "status": "playable",
+      "priority": 1,
+      "effort": "medium-high",
+      "rationale": "Second implementation: validates terminal and tiles interfaces, complex prompts, menus, targeting and command handling.",
+      "firstReleased": 2006,
+      "authors": "The Dungeon Crawl Stone Soup development team",
+      "upstream": {
+        "name": "Dungeon Crawl Stone Soup",
+        "website": "https://crawl.develz.org/",
+        "repository": "https://github.com/crawl/crawl"
+      },
+      "license": {
+        "code": "GPL-2.0-or-later (with bundled Lua (MIT), SQLite (public domain), PCRE (BSD), zlib (zlib) and jQuery/RequireJS (MIT) in the browser client)",
+        "assets": "Tiles: CC0 1.0 (DCSS tiles project); fonts: DejaVu (free license)",
+        "report": "games/dcss/LICENSES.md"
+      },
+      "interface": [
+        "ascii",
+        "tiles"
+      ],
+      "input": {
+        "keyboard": true,
+        "mouse": true,
+        "touch": true
+      },
+      "tags": [
+        "Classic",
+        "Turn-based",
+        "Permadeath"
+      ],
+      "glyph": "D",
+      "about": [
+        "Crawl began as Linley's Dungeon Crawl, written by Linley Henzell in 1995. Dungeon Crawl Stone Soup took it up in 2006, when version 0.1 was posted to Usenet, and a volunteer team has developed it in the open ever since. You pick a species and a background, may take up with one of the game's many gods, and, in the manual's words, “travel deep into a subterranean cave complex and retrieve the Orb of Zot”. The Orb lies in the Realms of Zot, which only open to someone carrying at least three runes.",
+        "This port compiles the official DCSS source to WebAssembly without changing any game code, and shows it with DCSS's own WebTiles client, the one the official online servers use. It runs entirely in your browser: no server and no account."
+      ],
+      "version": "0.34.1",
+      "sourceRevision": "1eebc1a2892e1c89776a0d7a10691f8dac8d9796",
+      "renderMode": "custom",
+      "saves": {
+        "local": true,
+        "export": true
+      },
+      "offline": true,
+      "adapter": "dcss",
+      "runtimeManifest": "runtime/dcss/runtime-manifest.json",
+      "controlsSummary": [
+        {
+          "keys": "Arrow keys · hjklyubn · numpad",
+          "action": "Move or attack; Shift to run"
+        },
+        {
+          "keys": "o · Tab",
+          "action": "Explore automatically · attack the nearest monster"
+        },
+        {
+          "keys": "Mouse / tap",
+          "action": "Click or tap the map to travel; right-click to describe"
+        },
+        {
+          "keys": "i · g · e · c · q · r · d",
+          "action": "Inventory, pick up, equip, unequip, quaff, read, drop"
+        },
+        {
+          "keys": "z · a · V · f · p",
+          "action": "Cast, ability, evoke, fire (aim) · fire at nearest"
+        },
+        {
+          "keys": "( · ) · Ctrl+direction",
+          "action": "Cycle the quiver · attack without moving"
+        },
+        {
+          "keys": "x · X · @ · m",
+          "action": "Look, level map, character, skills"
+        },
+        {
+          "keys": "5 · s · > · <",
+          "action": "Rest, wait, take stairs"
+        },
+        {
+          "keys": "S",
+          "action": "Save and return to the start screen"
+        },
+        {
+          "keys": "?",
+          "action": "Full in-game help and command list"
+        },
+        {
+          "keys": "Phone",
+          "action": "Six-button dock that follows the game (exploring, fighting when monsters are in view, stairs or altar underfoot, menus, level-up), long-press for related actions, thumb pad, More lists every command"
+        },
+        {
+          "keys": "Menu → Save files for desktop",
+          "action": "Download a .cs save that desktop DCSS 0.34 loads; desktop saves can be imported too"
+        }
+      ],
+      "knownLimitations": [
+        "The download is about 19 MB on the first visit (cached afterwards for offline play).",
+        "Map zoom on phones follows DCSS's own fit-to-view; pinch zoom is not yet available.",
+        "DCSS only tells whether a character has spells inside its menus: the phone dock leads with Cast until the game has said there are none, then with Ability.",
+        "No sound (DCSS's browser interface has none)."
+      ],
+      "compatibility": [
+        {
+          "environment": "Chromium desktop (automated, Playwright)",
+          "result": "pass",
+          "notes": "New character, auto-explore, menus, message log, save, reload and continue verified by end-to-end tests."
+        },
+        {
+          "environment": "Chromium with touch emulation (automated)",
+          "result": "partial",
+          "notes": "Phone layout, status drawer, character creation by tap, context docks (stairs button, look, travel menu, combat dock when a monster is in view), latches and long-press fans exercised by end-to-end tests; not a substitute for a real device."
+        },
+        {
+          "environment": "Firefox desktop",
+          "result": "untested"
+        },
+        {
+          "environment": "Safari (macOS / iOS)",
+          "result": "partial",
+          "notes": "Played on a physical iPhone (iOS Safari) in November 2026: playable, with the touch controls. Desktop Safari not yet tested."
+        },
+        {
+          "environment": "Chrome for Android",
+          "result": "untested"
+        }
+      ],
+      "cover": {
+        "src": "covers/dcss.webp",
+        "alt": "DCSS in tiles mode: a troll in a mossy cave with mushrooms and a sleeping bat, with the stats panel and minimap on the right.",
+        "width": 1200,
+        "height": 675
+      }
+    }
+  ]
+}

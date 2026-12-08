@@ -1,0 +1,875 @@
+/* In-game shell: the game owns the stage; the shell stays out of its way. */
+
+/* The play screen always uses the dark palette so the game sits in a dark frame. */
+.play {
+  color-scheme: dark;
+  --ink-0: #100e0b;
+  --ink-1: #16130f;
+  --ink-2: #1e1a15;
+  --ink-3: #2a251e;
+  --line: #3a3329;
+  --text: #ece3cf;
+  --text-muted: #b3a88f;
+  --accent: #e0aa4a;
+  --accent-strong: #f0be62;
+  --accent-ink: #1a1308;
+  --danger: #e2735f;
+  --success: #9ccf8a;
+  --focus: #f6c86b;
+  --surface: var(--ink-2);
+  --surface-raised: var(--ink-3);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #000;
+  color: var(--text);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overscroll-behavior: none;
+}
+
+.play__bar {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  background: var(--ink-1);
+  border-bottom: 1px solid var(--line);
+}
+.play__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  text-decoration: none;
+}
+.play__back:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.play__title {
+  font-size: 1rem;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.play__tools {
+  display: flex;
+  gap: var(--space-1);
+}
+.tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  min-width: 2.5rem;
+  justify-content: center;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.tool-button:hover {
+  background: var(--surface);
+}
+.tool-button--primary {
+  border-color: var(--line);
+}
+.tool-button span[aria-hidden='true'] {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.tool-button[data-attention='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.play__stage {
+  grid-row: 2;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'screen';
+  min-height: 0;
+  /* A long press on the game (look, act there) must not start a text selection or iOS's callout. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.play__screen {
+  grid-area: screen;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+/* Touch layouts --------------------------------------------------------- */
+
+.play[data-touch='on'] .play__stage {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'actions screen pad';
+}
+.play[data-touch='on'][data-hand='left'] .play__stage {
+  grid-template-areas: 'pad screen actions';
+}
+.play__rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  background: var(--ink-0);
+  min-width: 0;
+}
+.play__rail--actions {
+  grid-area: actions;
+}
+.play__rail--pad {
+  grid-area: pad;
+}
+
+@media (orientation: portrait) {
+  .play[data-touch='on'] .play__stage,
+  .play[data-touch='on'][data-hand='left'] .play__stage {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'screen screen' 'actions pad';
+  }
+  .play[data-touch='on'][data-hand='left'] .play__stage {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'screen screen' 'pad actions';
+  }
+}
+
+/* Thumb pad --------------------------------------------------------------- */
+
+.thumb-pad {
+  /* Large enough to pick a diagonal with a thumb (about 165 px on a 412 px-wide phone). */
+  --size: clamp(10rem, 40vmin, 12rem);
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.thumb-pad__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(22 19 15 / 0.35) 0 34%, rgb(22 19 15 / 0.72) 35%);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.04),
+    0 6px 20px rgb(0 0 0 / 0.35);
+}
+.thumb-pad__dir,
+.thumb-pad__center {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  /* Pointer input bubbles to the pad, which works out the direction from the finger's position. */
+}
+.thumb-pad__dir {
+  --r: calc(var(--size) * 0.36);
+  width: 3rem;
+  height: 3rem;
+  left: calc(50% - 1.5rem + var(--dx) * var(--r));
+  top: calc(50% - 1.5rem + var(--dy) * var(--r));
+  border-radius: 50%;
+  font-size: 1.3rem;
+  opacity: 0.85;
+  transition:
+    background var(--motion),
+    color var(--motion),
+    transform var(--motion);
+}
+.thumb-pad__dir--n {
+  --dx: 0;
+  --dy: -1;
+}
+.thumb-pad__dir--ne {
+  --dx: 0.7071;
+  --dy: -0.7071;
+}
+.thumb-pad__dir--e {
+  --dx: 1;
+  --dy: 0;
+}
+.thumb-pad__dir--se {
+  --dx: 0.7071;
+  --dy: 0.7071;
+}
+.thumb-pad__dir--s {
+  --dx: 0;
+  --dy: 1;
+}
+.thumb-pad__dir--sw {
+  --dx: -0.7071;
+  --dy: 0.7071;
+}
+.thumb-pad__dir--w {
+  --dx: -1;
+  --dy: 0;
+}
+.thumb-pad__dir--nw {
+  --dx: -0.7071;
+  --dy: -0.7071;
+}
+.thumb-pad__center {
+  width: 32%;
+  height: 32%;
+  left: 34%;
+  top: 34%;
+  border-radius: 50%;
+  border: 1px solid rgb(236 227 207 / 0.18);
+  background: rgb(30 26 21 / 0.82);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.thumb-pad[data-active='n'] .thumb-pad__dir--n,
+.thumb-pad[data-active='ne'] .thumb-pad__dir--ne,
+.thumb-pad[data-active='e'] .thumb-pad__dir--e,
+.thumb-pad[data-active='se'] .thumb-pad__dir--se,
+.thumb-pad[data-active='s'] .thumb-pad__dir--s,
+.thumb-pad[data-active='sw'] .thumb-pad__dir--sw,
+.thumb-pad[data-active='w'] .thumb-pad__dir--w,
+.thumb-pad[data-active='nw'] .thumb-pad__dir--nw {
+  background: var(--accent);
+  color: var(--accent-ink);
+  opacity: 1;
+  transform: scale(1.12);
+}
+.thumb-pad[data-active='center'] .thumb-pad__center {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Action dock and fans -------------------------------------------------- */
+
+.action-dock {
+  display: flex;
+  gap: 0.45rem;
+}
+.action-dock--vertical {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+.action-dock--horizontal {
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+}
+/* Menus and lettered choices read top to bottom, still anchored at the bottom. */
+.action-dock--vertical.action-dock--reading {
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.action-dock--horizontal.action-dock--reading {
+  flex-wrap: wrap;
+  align-content: flex-end;
+}
+.action-dock__slot {
+  position: relative;
+}
+.action-dock--horizontal .action-dock__slot--wide {
+  flex: 1 1 100%;
+}
+.dock-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 6.25rem;
+  min-height: 3rem;
+  padding: 0 0.85rem 0 1rem;
+  border: 1px solid rgb(236 227 207 / 0.16);
+  border-radius: 999px;
+  background: rgb(22 19 15 / 0.82);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.32);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+  transition:
+    background var(--motion),
+    transform var(--motion),
+    border-color var(--motion);
+}
+.dock-button:active,
+.dock-button--open {
+  transform: scale(0.97);
+  border-color: var(--accent);
+}
+.dock-button--active {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent),
+    0 6px 18px rgb(0 0 0 / 0.32);
+}
+.dock-button--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.action-dock__slot--wide .dock-button {
+  justify-content: center;
+  min-width: 12rem;
+  min-height: 3.25rem;
+  font-size: 1.05rem;
+}
+.dock-button__key {
+  font-size: 0.72rem;
+  padding: 0 0.35em;
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+}
+.dock-button__more {
+  position: absolute;
+  right: 0.35rem;
+  top: 0.35rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  opacity: 0.55;
+}
+.action-fan {
+  position: absolute;
+  z-index: 3;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 0.4rem;
+}
+/* Vertical dock (landscape): fan opens sideways, toward the screen's center. */
+.action-dock--vertical .action-fan {
+  left: calc(100% + 0.6rem);
+  bottom: 0;
+  flex-direction: column-reverse;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  /* Short landscape screens: wrap into a second column instead of running off the top. */
+  max-height: calc(100dvh - 7rem);
+}
+.play[data-hand='left'] .action-dock--vertical .action-fan {
+  left: auto;
+  right: calc(100% + 0.6rem);
+}
+/* Horizontal dock (portrait): fan opens upward. */
+.action-dock--horizontal .action-fan {
+  left: 0;
+  bottom: calc(100% + 0.6rem);
+  flex-direction: column-reverse;
+}
+.action-fan li {
+  animation: fan-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation-delay: calc(var(--i) * 28ms);
+}
+@keyframes fan-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem) scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-fan li {
+    animation: none;
+  }
+}
+:root[data-motion='reduce'] .action-fan li {
+  animation: none;
+}
+.fan-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 11rem;
+  min-height: 2.9rem;
+  padding: 0 0.9rem 0 1.1rem;
+  border: 1px solid rgb(236 227 207 / 0.2);
+  border-radius: 999px;
+  background: rgb(30 26 21 / 0.96);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+  transition:
+    background 90ms ease-out,
+    transform 90ms ease-out;
+}
+.fan-option kbd {
+  font-size: 0.72rem;
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+  opacity: 0.7;
+}
+.fan-option--hot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  transform: translateX(0.25rem) scale(1.04);
+}
+
+/* Rails (tablets) ------------------------------------------------------- */
+
+.play__rail .action-dock {
+  width: clamp(8rem, 20vmin, 10rem);
+}
+
+/* Compact (phones): upright, the game fills the screen and the controls float
+   over it; held sideways, they sit in rails beside it (.play--rails). ------ */
+
+.play--compact {
+  grid-template-rows: minmax(0, 1fr);
+  /* Edge to edge: the map may run under a notch; controls apply the safe area themselves. */
+  padding: 0;
+}
+.play--compact .play__stage {
+  grid-row: 1;
+}
+.play__float {
+  position: absolute;
+  z-index: 2;
+}
+.play__float--tools {
+  top: max(0.4rem, env(safe-area-inset-top));
+  right: max(0.4rem, env(safe-area-inset-right));
+  display: flex;
+  gap: 0.25rem;
+}
+.play__float--tools .tool-button,
+.play__float--tools .play__back,
+.play__rail-tools .tool-button,
+.play__rail-tools .play__back {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgb(236 227 207 / 0.14);
+  background: rgb(22 19 15 / 0.8);
+}
+.play__float--tools .tool-button__label,
+.play__float--tools .play__back-label,
+.play__rail-tools .tool-button__label,
+.play__rail-tools .play__back-label {
+  display: none;
+}
+.play__dock,
+.play__pad {
+  position: absolute;
+  z-index: 2;
+  bottom: max(0.6rem, env(safe-area-inset-bottom));
+}
+/* An open long-press fan can reach across the thumb pad: keep it on top, so
+   sliding onto any part of an option picks it. */
+.play__dock:has(.action-fan) {
+  z-index: 3;
+}
+/* Side insets mostly protect a mid-height camera cutout; the bottom corners are clear of it. */
+.play__dock {
+  left: max(0.5rem, calc(env(safe-area-inset-left) * 0.6));
+}
+.play__pad {
+  right: max(0.5rem, calc(env(safe-area-inset-right) * 0.6));
+}
+.play[data-hand='left'] .play__dock {
+  left: auto;
+  right: max(0.5rem, calc(env(safe-area-inset-right) * 0.6));
+}
+.play[data-hand='left'] .play__pad {
+  right: auto;
+  left: max(0.5rem, calc(env(safe-area-inset-left) * 0.6));
+}
+/* Phones held sideways: the dock, and the pad under the tools, in rails beside
+   the game, so nothing covers it. The rails keep their width whatever the
+   context shows (the game is not resized when the pad comes and goes), and
+   their outer edges clear a side notch. */
+.play--rails {
+  --rail-dock: 8rem;
+  --rail-pad: clamp(10rem, 40vmin, 12rem);
+}
+.play--rails .play__rail {
+  box-sizing: content-box;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: max(0.4rem, env(safe-area-inset-top)) 0.25rem max(0.6rem, env(safe-area-inset-bottom));
+  background: #000;
+}
+.play--rails .play__rail--actions {
+  width: var(--rail-dock);
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+}
+.play--rails .play__rail--pad {
+  width: var(--rail-pad);
+  justify-content: space-between;
+  align-items: center;
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+.play--rails[data-hand='left'] .play__rail--actions {
+  padding-left: 0.25rem;
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+.play--rails[data-hand='left'] .play__rail--pad {
+  padding-right: 0.25rem;
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+}
+.play__rail-tools {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+/* A long dock fits the rail's height: the buttons give up a little height. */
+.play--rails .play__rail .action-dock {
+  width: auto;
+  min-height: 0;
+  max-height: 100%;
+}
+.play--rails .action-dock__slot {
+  display: flex;
+  flex: 0 1 3rem;
+  min-height: 2.4rem;
+}
+.play--rails .dock-button,
+.play--rails .action-dock__slot--wide .dock-button {
+  min-width: 0;
+  min-height: 0;
+  gap: 0.4rem;
+  padding: 0 0.55rem 0 0.8rem;
+}
+/* Long labels take two lines rather than widening the rail. */
+.play--rails .dock-button__label {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.15;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+.play--rails .action-dock__slot--wide .dock-button__label {
+  text-align: center;
+}
+
+@media (orientation: portrait) {
+  .play--compact .play__dock {
+    max-width: calc(100% - 11rem);
+  }
+  .play--compact .dock-button {
+    min-width: 0;
+  }
+}
+
+/* Overlays and dialogs --------------------------------------------------- */
+
+.shell-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--ink-0) 88%, transparent);
+  z-index: 2;
+}
+.shell-panel {
+  width: min(28rem, 100%);
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+.shell-panel__title {
+  font-size: 1.8rem;
+}
+.shell-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+.shell-panel__actions--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+/* Above the dock and the thumb pad (and an open fan). */
+.shell-overlay--top {
+  z-index: 5;
+}
+.stage-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-4) 0;
+}
+.stage-list__item {
+  padding: var(--space-1) 0;
+  color: var(--text-muted);
+}
+.stage-list__item--active {
+  color: var(--text);
+  font-weight: 600;
+}
+.stage-list__item--done {
+  color: var(--success);
+}
+.progress {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+.progress progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--accent);
+}
+
+.shell-menu {
+  width: min(42rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-panel);
+}
+.shell-menu::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.shell-menu__header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+}
+.shell-menu__header h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.shell-menu__section {
+  padding: var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+.shell-menu__section:last-child {
+  border-bottom: 0;
+}
+.shell-menu__section h3 {
+  font-size: 1.15rem;
+}
+.command-group h4 {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.command-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.command-list__button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+.command-list__button:hover {
+  border-color: var(--accent);
+}
+.import-confirm {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  margin-bottom: var(--space-3);
+}
+
+/* The on-screen keyboard field must be focusable and >=16px (iOS zooms otherwise), but invisible. */
+.virtual-keyboard {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  font-size: 16px;
+  border: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 640px), (max-height: 480px) {
+  .tool-button__label,
+  .play__back-label {
+    display: none;
+  }
+  .play__bar {
+    min-height: 2.5rem;
+  }
+}
+
+.save-file-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+.save-file-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name action' 'date action';
+  align-items: center;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+.save-file-list__name {
+  grid-area: name;
+  overflow-wrap: anywhere;
+}
+.save-file-list .muted {
+  grid-area: date;
+  font-size: 0.85rem;
+}
+.save-file-list .button {
+  grid-area: action;
+}
+
+/* Message log ----------------------------------------------------------------- */
+
+.message-log {
+  width: min(44rem, calc(100vw - 1rem));
+  height: min(40rem, calc(100dvh - 1rem));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--ink-1);
+  color: var(--text);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+.message-log[open] {
+  display: flex;
+  flex-direction: column;
+}
+.message-log::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.message-log__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+.message-log__header h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.message-log__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-5) var(--space-6);
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: #e8e2d4;
+}
+.message-log__entry {
+  padding: 0.15rem 0;
+}
+.message-log__group {
+  display: block;
+  margin-top: var(--space-3);
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.message-log__empty {
+  padding: var(--space-5);
+}
+.message-log__latest {
+  position: absolute;
+  right: var(--space-5);
+  bottom: var(--space-4);
+  box-shadow: var(--shadow-panel);
+}

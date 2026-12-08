@@ -1,11 +1,9 @@
 name: Build
 
+# Upstream's full CI (many platforms; one job notifies upstream's IRC channel).
+# Kept for reference and manual runs only; our checks are in web-build.yml.
 on:
-  push: {}
-  pull_request: {}
-  release:
-    types:
-      - created
+  workflow_dispatch: {}
 
 permissions: {}
 jobs:

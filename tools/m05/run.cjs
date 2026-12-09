@@ -167,6 +167,7 @@ async function travel(page, target, label, { stopIf, rest = true } = {}) {
   let quaffs = 0;
   dodges = 0;
   fights = 0;
+  let fightStuck = 0;
   const avoid = new Set();
   let last = null;
   let still = 0;
@@ -226,8 +227,11 @@ async function travel(page, target, label, { stopIf, rest = true } = {}) {
     }
     // A monster next to the crawler: fight it rather than walk on with it
     // hitting the crawler's back (Fight = DCSS auto-fight).
-    if (map?.adjacent > 0 && s.player.hp >= s.player.hp_max * 0.4) {
+    // DCSS's auto-fight refuses below half HP ("too injured to fight
+    // recklessly"); then the bot walks on (or drinks) instead.
+    if (map?.adjacent > 0 && s.player.hp >= s.player.hp_max * 0.5 && fightStuck < 2) {
       fights += 1;
+      const turn0 = s.player.turn;
       if (phone) {
         const b = dockButton(page, /^Fight/);
         if (await b.count()) await press(b);
@@ -237,6 +241,7 @@ async function travel(page, target, label, { stopIf, rest = true } = {}) {
         }
       } else await key(page, 'Tab', 200);
       await page.waitForTimeout(250);
+      fightStuck = (await rpg(page))?.player?.turn === turn0 ? fightStuck + 1 : 0;
       continue;
     }
     // Badly hurt: drink a healing potion if the crawler has one.
@@ -288,7 +293,10 @@ async function travel(page, target, label, { stopIf, rest = true } = {}) {
     }
     const at = `${here.x},${here.y}`;
     still = at === last ? still + 1 : 0;
-    if (!still) avoid.clear();
+    if (!still) {
+      avoid.clear();
+      fightStuck = 0;
+    }
     last = at;
     let p = route(here, target, avoid);
     if (still >= 3) {

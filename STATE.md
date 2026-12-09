@@ -98,6 +98,12 @@ run; the bot walks by the vault map, rests, fights adjacent monsters (Fight / Ta
 | flood — phone (Pixel 7), touch only: win the plumber above the rival (note "Quiet the heart"); Human Plumber + mace + phial; **phial floods the trench at the junction box → lock shorts open**; leave the reactor alone; climb out by the arrival stairs → run settles as "left the dungeon" (M04 bailed-out defect fixed), note reported unanswered ("had their own ideas"); 0 keyboard fallbacks | 7 | 2 runs: 1 died to a hobgoblin on the way back (bot did not fight back then; fight rule added), then 7/7 |
 | death — desktop: nurse slot won after waiting weeks for a winnable rival bid; Human ER Nurse + curing/heal kit; dies in the Works → slot closes, memorial left, roster replaces her with a new name (Wen), desk news reports it | 6 | 6/6 |
 | M03 regressions (`slice`, `desk`, `interrupt`) | 34 | 18/18, 11/11, 5/5 |
+**Live preview** (https://site-ccr-411e465e-esq4jg.dungeoncrawlexperience.pages.dev/, CI "Web build" run
+48381478061 success, manifest tag `0.34.1-30-g76a862a6c3`; production still serves main `6d7af98`, unchanged):
+spark (desktop) 15/15 (6 telegraphs, stepped away 3×, 19 HP lost all causes); death 6/6 (memorial Amara,
+replacement Wen); flood (phone, touch only) 3 runs: 1 test-bot stall (kept pressing Fight below DCSS's
+half-HP auto-fight limit; bot fixed — later commits change only tests/records), then 7/7 and 7/7 with 0 key
+fallbacks.
 Earlier in the session (same scenarios, before the last fixes): the pump back-flow short passed by touch twice;
 spark passed 15/15 once; death 6/6 once (then the dead nurse's replacement reused her name → fixed).
 
@@ -114,7 +120,7 @@ spark passed 15/15 once; death 6/6 once (then the dead nurse's replacement reuse
 - Morgue / high-score lines still say "Human Wanderer" (the job slot is emptied, not a new job); the in-game
   title and the office use the trade.
 - Achievement and box items land on the crawler's tile with other loot (pickup works; can pile up).
-- Not verified: live preview of this exact commit until the CI run below; real Android device (emulation
+- Not verified: real Android device (emulation
   only); iOS; nurse cells/arc-breaker path completing alive (the nurse died first in each run).
 
 ## Milestone 04 — sponsor–crawler adventure "the Kettleworks" (EXPERIMENT branch, not in production)

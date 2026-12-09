@@ -1,0 +1,136 @@
+###############################################################################
+# kettleworks.des — Dungeon Crawl Experience, Milestone 04 (experiment).
+#
+# The Kettleworks: a flooded, half-powered refinery that replaces D:1. The
+# player arrives here directly after the sponsor phase. Stations (metal
+# statues with a "dce_station" marker) are used from the browser interface;
+# their logic is in dat/dlua/dce.lua. Layout is drawn by
+# tools/m04/kettleworks-map.py (which also checks connectivity).
+#
+# Glyphs: Q uplink, L lift, K pressure console, J pump console, H containment
+# console, R arc rig, E archive lock, M instruction archive, Z broker's table,
+# O Heartstone reactor, u fallen crawler's cache (only after a death here).
+# g/e steam manifolds, p drop pad, q lift pad, y sunken passage, # grates,
+# h captive's grate, P captive (Nell), k cell floor, S archive seals, f escort, Y/C Lamplighters,
+# i j r s z a sight lines, N turn ticker.
+###############################################################################
+
+NAME:    dce_kettleworks
+TAGS:    no_rotate no_hmirror no_vmirror no_pool_fixup no_monster_gen \
+         no_item_gen no_trap_gen no_tele_into uniq_dce_kettleworks
+ORIENT:  encompass
+KFEAT:   QLKJHREMZO = metal_statue
+KFEAT:   #h = iron_grate
+KFEAT:   S = sealed_door
+KFEAT:   y = deep_water
+KFEAT:   gepqkfijrszaNCYP = floor
+FTILE:   pq = floor_metal_gold
+FTILE:   k = floor_metal_silver
+MARKER:  Q = lua:portal_desc { desc = "sponsor uplink", dce_station = "uplink", \
+           feature_description_long = "A brass relay box bolted to the wall, its aerial threaded up the shaft. It carries your crawler's voice to the sponsor's office on Brindle Quay." }
+MARKER:  L = lua:portal_desc { desc = "freight lift controls", dce_station = "lift", \
+           feature_description_long = "The ore lift the Works used to haul refined slag to the surface. The cradle track overhead runs all the way to the reactor." }
+MARKER:  K = lua:portal_desc { desc = "pressure console", dce_station = "boiler", \
+           feature_description_long = "Two manifold valves and a pressure log. Steam still builds in the boilers while the reactor runs." }
+MARKER:  J = lua:portal_desc { desc = "pump console", dce_station = "pump", \
+           feature_description_long = "Controls for the gallery pumps and an arc breaker someone taped over." }
+MARKER:  H = lua:portal_desc { desc = "containment console", dce_station = "cells", \
+           feature_description_long = "Cell controls for the Works' specimen labs. The Board bought and sold what was kept here." }
+MARKER:  R = lua:portal_desc { desc = "arc-welding rig", dce_station = "rig", \
+           feature_description_long = "A gantry welder wired straight to the reactor bus." }
+MARKER:  E = lua:portal_desc { desc = "archive lock", dce_station = "archive", \
+           feature_description_long = "A security lock. It takes Board warrants and staff badges." }
+MARKER:  M = lua:portal_desc { desc = "instruction archive", dce_station = "manuals", \
+           feature_description_long = "Shelves of staff manuals and the chief engineer's log." }
+MARKER:  Z = lua:portal_desc { desc = "broker's table", dce_station = "broker", \
+           feature_description_long = "The Lamplighters' ledger and pay chest." }
+MARKER:  O = lua:portal_desc { desc = "the Heartstone reactor", dce_station = "core", \
+           feature_description_long = "A fist of red-gold crystal in a copper cage. The whole Works runs on it, and it is running too hot." }
+MARKER:  g = lua:props_marker { dce_zone = "steam_w" }
+MARKER:  e = lua:props_marker { dce_zone = "steam_e" }
+MARKER:  p = lua:props_marker { dce_zone = "pad" }
+MARKER:  q = lua:props_marker { dce_zone = "lift" }
+MARKER:  y = lua:props_marker { dce_zone = "sunken" }
+MARKER:  # = lua:props_marker { dce_zone = "grate" }
+MARKER:  h = lua:props_marker { dce_zone = "captive" }
+MARKER:  k = lua:props_marker { dce_zone = "cell" }
+MARKER:  S = lua:props_marker { dce_zone = "seal" }
+MARKER:  i = lua:function_in_los("dce_sight", { key = "boiler" })
+MARKER:  j = lua:function_in_los("dce_sight", { key = "camp" })
+MARKER:  r = lua:function_in_los("dce_sight", { key = "labs" })
+MARKER:  s = lua:function_in_los("dce_sight", { key = "gallery" })
+MARKER:  z = lua:function_in_los("dce_sight", { key = "core" })
+MARKER:  a = lua:function_in_los("dce_sight", { key = "shaft" })
+{{
+  local tick = TriggerableFunction:new { func = "dce_tick", repeated = true }
+  tick:add_triggerer(DgnTriggerer:new { type = "turn" })
+  lua_marker("N", tick)
+}}
+MONS:    rat / jackal
+MONS:    goblin / hobgoblin
+MONS:    endoplasm w:6 / iron imp w:2 / ball python w:3
+MONS:    electric eel
+MONS:    ogre name:specimen n_adj
+MONS:    bullfrog name:specimen n_adj
+MONS:    jackal name:specimen n_adj
+KMONS:   P = human hd:2 hp:14 name:Nell_Cask att:good_neutral ; dagger
+: local att = DCE.crew_start() == "peaceful" and " att:good_neutral" or ""
+: kmons("C = human hd:2 hp:15 name:Lamplighter_cutter n_rpl" .. att ..
+:       " ; short sword | club . leather armour")
+: kmons("Y = human hd:4 hp:26 name:Orrin_Lisk" .. att ..
+:       " ; hand axe . leather armour . potion of heal wounds")
+: if DCE.has_escort() then
+:   kmons("f = human hd:3 hp:22 name:Tobin_Reeve att:friendly ; spear . ring mail")
+: end
+: if DCE.memorial() then
+:   kfeat("u = metal_statue")
+:   lua_marker("u", portal_desc { desc = "a fallen crawler's cache", dce_station = "memorial" })
+: else
+:   kfeat("u = floor")
+: end
+MAP
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XvvvvvvvvvvvvvvvvvvvvXXvvvvvvvvvvvvvvvvvvvvvvvvvvXXXvvvvvvvvvvvvvvvvvXXX
+Xv..........v..qqq..vXXv........................vXXXv...............vXXX
+Xv.{...Q....v..qLq..vXXv..v...v...v...v1..v...v.vXXXv...Y........*..vXXX
+Xv...f......+..qqq..vvvv..................%.....vXXXv.......Z.......vXXX
+Xv...%......v.......+gg+........................vvvvv...............vvXX
+Xv.(........v.......vvvv...........K............+eee+..j.......C....+.vX
+Xv.....ppp..vvvvvvvvvXXv......i.................vvvvv...............v.vX
+Xv.[...ppp..vXXXXXXXXXXv....$...................vXXXv....C........%.v.vX
+Xv........N.vXXXXXXXXXXv.......1............2...vXXXv...............v.vX
+Xvvvvv+vvvvvvXXXXXXXXXXv........................vXXXvvvvvvvv+vvvvvvvv.vX
+XXXXXv.vXXXXXXXXXXXXXXXv..v...v...v...v...v...v.vXXXXXXXXXXv.vXXXXXXv.vX
+Xvvvvv+vvvvvXXXXXXXXXXXv.......................uvXXXXXXXXXXv.vXXXXXXv.vX
+XvWWWWsWWWWvXXXXXXXXXXXvvvvvv+vvvvvvvvvvvvvvvvvvvXXXXXXXXXXv.vXXXXXXv.vX
+XvWWWWWWWWWJXXXXXXXXXXXv...........vXXXXXXXXXXXXXXXXvvvvvvvvSvvvvvvvv.vX
+XvWWwwwwwWWvXXXXXXXXXXXv.R.....2...vXXXXXXXXXXXXXXXXv..............vv.vX
+XvWWwwwwwWWvXXXXXXXXXXXv...........vXXXXXXXXXXXXXXXXv...*........M.vv.vX
+XvWWwwwwwWWvXXXXXXXXXXXv........%..vXXXXXXXXXXXXXXEvv..............vv.vX
+XvWWwwwwwWWvXXXXXXXXXXXv...........vXXXXXXXXXXXXXXv.S..............vv.vX
+XvWWwwwwwWWvXXXXXXXXXXXvvvvvv+vvvvvvXXXXXXXXXXXXXXv.v..............vv.vX
+XvWWwwwwwWWvXXvvvvvvvXvvvvvvv.vvvvvvvvXvvvvvvvXXXXv.v.....$...*.%..vv.vX
+XvWWwwwwwWWvXXvkkkkkvXvkkkkvv.vvkkkkkvXvkkkkkvXXXXv.v..............vv.vX
+XvWWww4wwWWvXXvkk5kkvXvkkkkvv.vvkk7kkvXvkk5kkvXXXXv.vvvvvvvvvvvvvvvvv.vX
+XvWWwwwwwWWvXXvkkkkkvXvkk6kvv.vvkkkkkvXvkkkkkvXXXXv.vXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWvXXvkkkkkvXvkkkkvv.vvkkkkkvXvkkkkkvXXXXv.vXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWvvvv#####vvv####vv.vv#####vvv#####vvXXXv.vXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWv.........H.........................vvvv.vXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWW+....r...................................vXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWv...................................v.vvvXXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWvvvvhhhhhvvv####vvvvv#####vvvvvvvvvvv.vXXXXXXXXXXXXXXXXXXv.vX
+XvWWw4wwwWWvXXvkkkkkvXvkkkkvXXXvkkkkkvXXXXvvvvvv+vvvvvvvvvvvvvvvvvvvv+vX
+XvWWwwwwwWWvXXvkkkkkvXvkk%kvXXXvkkkkkvXXXXv...........................vX
+XvWWwwwwwWWvXXvkkPkkvXvkkkkvXXXvkkk*kvXXXXv...........................vX
+XvWWwwwwwWWvXXvkkkkkvXvkkkkvXXXvkkkkkvXXXXv..3........lllll.....3.....vX
+XvWWwwwwwWWvXXvvvvvvvXvvvvvvXXXvvvvvvvXXXXv..........n.....n..........vX
+XvWWwwwwwWWvXvvvvvvvvvvvvvvvvvvvXXXXXXXXXXv...........................vX
+XvWWWWWWWWWvXv......a..........vvvvvvvvvvvv...z.........O.........%...vX
+XvWyyyyyyyyyyy.................+..........+...........................vX
+XvWyyyyyyyyyyy...}...)...].....vvvvvvvvvvvv..........n.....n..........vX
+XvWWWWWWWWWvXv.................vXXXXXXXXXXv...........lllll........3..vX
+XvWWWWWWWWWvXv.............%...vXXXXXXXXXXv.*.........................vX
+XvvvvvvvvvvvXvvvvvvvvvvvvvvvvvvvXXXXXXXXXXv...........................vX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXvvvvvvvvvvvvvvvvvvvvvvvvvvvvvX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+ENDMAP

@@ -29,6 +29,7 @@
 #include "directn.h"
 #include "dbg-maps.h"
 #include "dbg-scan.h"
+#include "dce.h"
 #include "dgn-delve.h"
 #include "dgn-height.h"
 #include "dgn-overview.h"
@@ -3086,6 +3087,13 @@ static const map_def *_dgn_random_map_for_place(bool minivault)
 
     if (you.props.exists(FORCE_MAP_KEY))
         vault = find_map_by_name(you.props[FORCE_MAP_KEY].get_string());
+    else if (!minivault && lid.branch == root_branch && lid.depth == 1
+             && dce_sponsored())
+    {
+        // Dungeon Crawl Experience: a sponsored crawler arrives in the
+        // Kettleworks instead of an ordinary D:1.
+        vault = find_map_by_name(DCE_ARRIVAL_MAP);
+    }
     else if (lid.branch == root_branch && lid.depth == 1
         && (crawl_state.game_is_sprint()
             || crawl_state.game_is_tutorial()))

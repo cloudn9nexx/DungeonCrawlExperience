@@ -20,6 +20,7 @@
 #include "artefact.h"
 #include "branch.h"
 #include "command.h"
+#include "dce.h"
 #include "coord.h"
 #include "database.h"
 #include "describe.h"
@@ -625,6 +626,11 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
     {
         c = _ra_handle_item(obj.node);
     }
+    else if (msgtype == "dce_act"
+             && mouse_control::current_mode() == MOUSE_MODE_COMMAND)
+    {
+        c = dce_handle_act(obj.node) ? CK_MOUSE_CMD : CK_REDRAW;
+    }
     else if (msgtype == "set_option")
     {
         // this is an extremely brute force approach...
@@ -1115,6 +1121,9 @@ static void _ra_write_actions(const item_def &item)
 
 static void _ra_write_ui()
 {
+    // Dungeon Crawl Experience: stations next to the player and the
+    // Kettleworks objective state (JSON text made by dce.lua).
+    tiles.json_write_string("dce", dce_ui_json());
 
     // Memorised spells, in the cast menu's letter order.
     vector<pair<int, spell_type>> spells;

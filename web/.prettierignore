@@ -5,3 +5,4 @@ apps/web/public/runtime/
 games/*/dist/
 *.md
 .claude/
+games/dcss/adapter/sponsor/sponsor.ink.json

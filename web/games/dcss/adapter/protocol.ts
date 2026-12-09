@@ -18,7 +18,7 @@ export interface SavedCharacter {
 
 export type ToWorker =
   | { type: 'init'; glue: VerifiedFile; wasm: VerifiedFile; data: VerifiedFile }
-  | { type: 'start'; args: string[] }
+  | { type: 'start'; args: string[]; env?: Record<string, string> }
   /** A WebTiles control message for the game (JSON text, as the client would send it). */
   | { type: 'send'; text: string }
   | { type: 'flush'; id: number }

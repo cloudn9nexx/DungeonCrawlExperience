@@ -7,6 +7,8 @@
 
 #include "dlua.h"
 
+#include "dce.h"
+
 #include <sstream>
 
 #include "l-libs.h"
@@ -300,6 +302,7 @@ void init_dungeon_lua()
     dluaopen_monsters(dlua);
     dluaopen_you(dlua);
     dluaopen_dgn(dlua);
+    dluaopen_dce(dlua);
     #ifdef WIZARD
     dluaopen_wiz(dlua);
     #endif
@@ -319,6 +322,7 @@ void init_dungeon_lua()
     dlua.execfile("dlua/dungeon.lua", true, true);
     dlua.execfile("dlua/luamark.lua", true, true);
     dlua.execfile("dlua/mapinit.lua", true, true);
+    dlua.execfile("dlua/dce.lua", true, true);
 
     lua_getglobal(dlua, "dgn_run_map");
     luaopen_debug(dlua);

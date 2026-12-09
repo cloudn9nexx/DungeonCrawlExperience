@@ -57,6 +57,8 @@ interface CrawlModule {
   FS: EmscriptenFS;
   IDBFS: unknown;
   callMain(args: string[]): number;
+  /** The process environment (getenv), before callMain. */
+  ENV?: Record<string, string>;
 }
 
 type ModuleFactory = (options: Record<string, unknown>) => Promise<CrawlModule>;
@@ -75,6 +77,8 @@ let wasmBinary: Uint8Array<ArrayBuffer> | null = null;
 let dataPackage: ArrayBuffer | null = null;
 let mod: CrawlModule | null = null;
 let args: string[] = [];
+/** Environment for the next game (DCE_SPONSOR: the sponsor's choices, dce.cc). */
+let env: Record<string, string> = {};
 let running = false;
 let syncChain: Promise<void> = Promise.resolve();
 
@@ -375,6 +379,9 @@ function start(): void {
   post({ type: 'status', status: { stage: 'running' } });
   // The client attaches first, like a WebTiles server connecting the player.
   deliver(ATTACH);
+  // Each game is a fresh module, so nothing carries over between games.
+  if (mod.ENV) Object.assign(mod.ENV, env);
+  env = {};
   try {
     // With Asyncify, callMain returns as soon as the game first waits for input.
     mod.callMain(args);
@@ -516,6 +523,7 @@ scope.onmessage = (event: MessageEvent<ToWorker>) => {
       break;
     case 'start':
       args = message.args;
+      env = message.env ?? {};
       start();
       break;
     case 'send':

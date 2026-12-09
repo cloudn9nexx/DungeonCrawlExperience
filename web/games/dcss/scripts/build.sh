@@ -181,7 +181,7 @@ em++ "$PLATFORM_OBJ" "${OBJECTS[@]}" "${LINK_LIBS[@]}" "${COMMON_LDFLAGS[@]}" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createCrawl \
   -sENVIRONMENT=worker -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
   -sFORCE_FILESYSTEM=1 -lidbfs.js \
-  -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain \
+  -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,ENV \
   -sINCOMING_MODULE_JS_API=print,printErr,locateFile,onAbort,onExit,wasmBinary,preRun \
   --pre-js "$WORK/crawl-data.js" \
   -o "$OUT/crawl.mjs"

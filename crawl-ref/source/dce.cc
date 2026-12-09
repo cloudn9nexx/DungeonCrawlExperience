@@ -1,0 +1,344 @@
+/**
+ * @file
+ * @brief Dungeon Crawl Experience (Milestone 04): sponsor data, interactive
+ *        stations and the Lua helpers the Kettleworks content uses.
+ *
+ * The browser shell runs the sponsor phase and passes its choices in the
+ * environment variable DCE_SPONSOR ("key=value;key=value"). A new character
+ * hands them to dlua (dce.lua), which keeps them in dgn.persist, so they are
+ * saved with the game without any change to the save format.
+ *
+ * Stations are map cells with a Lua properties marker "dce_station" = id. When
+ * the player stands on or next to one, the interface lists its options (from
+ * dce.lua) and the control message "dce_act" runs one; the content decides
+ * whether that takes a turn.
+**/
+
+#include "AppHdr.h"
+
+#include "dce.h"
+
+#include <cstdlib>
+
+#include "act-iter.h"
+#include "attitude-change.h"
+#include "fight.h"
+#include "ouch.h"
+#include "cluautil.h"
+#include "coordit.h"
+#include "dlua.h"
+#include "env.h"
+#include "item-prop.h"
+#include "items.h"
+#include "json.h"
+#include "json-wrapper.h"
+#include "libutil.h"
+#include "map-knowledge.h"
+#include "mapmark.h"
+#include "monster.h"
+#include "player.h"
+#include "player-equip.h"
+#include "shout.h"
+#include "state.h"
+#include "stringutil.h"
+#include "view.h"
+#ifdef USE_TILE_WEB
+#include "tileweb.h"
+#endif
+
+static const char *STATION_KEY = "dce_station";
+
+bool dce_sponsored()
+{
+    lua_stack_cleaner cln(dlua);
+    bool active = false;
+    if (dlua.callfn("dce_sponsored", 0, 1))
+        dlua.fnreturns(">b", &active);
+    return active;
+}
+
+void dce_new_game()
+{
+    const char *raw = getenv("DCE_SPONSOR");
+    lua_stack_cleaner cln(dlua);
+    if (!dlua.callfn("dce_new_game", "s", raw ? raw : ""))
+        mprf(MSGCH_ERROR, "dce_new_game: %s", dlua.error.c_str());
+}
+
+/// Stations on or next to the player, as "id@x,y" separated by ';'.
+static string _stations_near_player()
+{
+    string list;
+    if (!in_bounds(you.pos()))
+        return list;
+    for (radius_iterator ri(you.pos(), 1, C_SQUARE); ri; ++ri)
+    {
+        const string id = env.markers.property_at(*ri, MAT_ANY, STATION_KEY);
+        if (id.empty())
+            continue;
+        if (!list.empty())
+            list += ';';
+        list += make_stringf("%s@%d,%d", id.c_str(), ri->x, ri->y);
+    }
+    return list;
+}
+
+string dce_ui_json()
+{
+    if (!you.on_current_level || crawl_state.generating_level)
+        return "";
+    lua_stack_cleaner cln(dlua);
+    const string near = _stations_near_player();
+    if (!dlua.callfn("dce_ui", "s", near.c_str()) || !lua_isstring(dlua, -1))
+        return "";
+    return lua_tostring(dlua, -1);
+}
+
+bool dce_handle_act(const JsonNode *node)
+{
+    JsonWrapper id = json_find_member(node, "id");
+    JsonWrapper opt = json_find_member(node, "opt");
+    if (!id.node || id->tag != JSON_STRING || !opt.node
+        || opt->tag != JSON_STRING)
+    {
+        return false;
+    }
+    // Only a station on or next to the player can be used.
+    coord_def where;
+    bool found = false;
+    for (radius_iterator ri(you.pos(), 1, C_SQUARE); ri; ++ri)
+        if (env.markers.property_at(*ri, MAT_ANY, STATION_KEY) == id->string_)
+        {
+            where = *ri;
+            found = true;
+            break;
+        }
+    if (!found)
+        return false;
+
+    lua_stack_cleaner cln(dlua);
+    if (!dlua.callfn("dce_act", "ssdd", id->string_, opt->string_,
+                     where.x, where.y))
+    {
+        mprf(MSGCH_ERROR, "dce_act: %s", dlua.error.c_str());
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// dlua library "dce"
+// ---------------------------------------------------------------------------
+
+/// The action used the player's turn.
+LUAFN(dce_take_turn)
+{
+    UNUSED(ls);
+    you.turn_is_over = true;
+    return 0;
+}
+
+/// Reveals the map around the player (radius, default the whole level).
+LUAFN(dce_map_level)
+{
+    const int radius = lua_isnumber(ls, 1) ? luaL_safe_checkint(ls, 1) : 1000;
+    magic_mapping(radius, 100, true, true, true, false, false);
+    return 0;
+}
+
+LUAFN(dce_contaminate)
+{
+    contaminate_player(luaL_safe_checkint(ls, 1), true, true);
+    return 0;
+}
+
+static const pair<const char*, brand_type> _brands[] =
+{
+    { "electrocution", SPWPN_ELECTROCUTION },
+    { "flaming",       SPWPN_FLAMING },
+    { "freezing",      SPWPN_FREEZING },
+    { "venom",         SPWPN_VENOM },
+    { "protection",    SPWPN_PROTECTION },
+    { "heavy",         SPWPN_HEAVY },
+};
+
+/// Gives the wielded weapon a brand if it has none. Returns its new name, or
+/// nil (nothing wielded, an artefact, or already branded).
+LUAFN(dce_brand_weapon)
+{
+    const string want = luaL_checkstring(ls, 1);
+    item_def *weapon = you.weapon();
+    if (!weapon || !is_weapon(*weapon) || is_artefact(*weapon)
+        || get_weapon_brand(*weapon) != SPWPN_NORMAL)
+    {
+        return 0;
+    }
+    for (const auto &b : _brands)
+        if (want == b.first)
+        {
+            set_item_ego_type(*weapon, OBJ_WEAPONS, b.second);
+            you.wield_change = true;
+            lua_pushstring(ls, weapon->name(DESC_YOUR).c_str());
+            return 1;
+        }
+    return 0;
+}
+
+/// Adds to the enchantment of the body armour (up to +4). Returns its name.
+LUAFN(dce_enchant_armour)
+{
+    const int by = luaL_safe_checkint(ls, 1);
+    item_def *armour = you.body_armour();
+    if (!armour || is_artefact(*armour) || armour->plus >= 4)
+        return 0;
+    armour->plus = min(4, armour->plus + by);
+    you.redraw_armour_class = true;
+    lua_pushstring(ls, armour->name(DESC_YOUR).c_str());
+    return 1;
+}
+
+/// Name of the wielded weapon, or nil.
+LUAFN(dce_weapon_name)
+{
+    const item_def *weapon = you.weapon();
+    if (!weapon)
+        return 0;
+    lua_pushstring(ls, weapon->name(DESC_YOUR).c_str());
+    return 1;
+}
+
+static mon_attitude_type _attitude(const string &name)
+{
+    if (name == "friendly")
+        return ATT_FRIENDLY;
+    if (name == "peaceful")
+        return ATT_GOOD_NEUTRAL;
+    if (name == "neutral")
+        return ATT_NEUTRAL;
+    return ATT_HOSTILE;
+}
+
+/// Sets the attitude of every monster on the level whose name contains the
+/// text. Returns how many changed.
+LUAFN(dce_set_attitude)
+{
+    const string part = luaL_checkstring(ls, 1);
+    const mon_attitude_type att = _attitude(luaL_checkstring(ls, 2));
+    int n = 0;
+    for (monster_iterator mi; mi; ++mi)
+    {
+        if (mi->mname.find(part) == string::npos || mi->attitude == att)
+            continue;
+        mi->attitude = att;
+        if (att == ATT_FRIENDLY)
+            mi->flags |= MF_NO_REWARD;
+        mons_att_changed(*mi);
+        if (att != ATT_HOSTILE)
+            mi->foe = MHITNOT;
+        n++;
+    }
+    lua_pushnumber(ls, n);
+    return 1;
+}
+
+/// Living monsters on the level whose name contains the text: count, and the
+/// attitude of the first one ("hostile", "friendly", "peaceful", "neutral").
+LUAFN(dce_count_named)
+{
+    const string part = luaL_checkstring(ls, 1);
+    int n = 0;
+    string att;
+    for (monster_iterator mi; mi; ++mi)
+    {
+        if (mi->mname.find(part) == string::npos)
+            continue;
+        if (!n)
+        {
+            att = mi->friendly() ? "friendly"
+                : mi->attitude == ATT_GOOD_NEUTRAL ? "peaceful"
+                : mi->neutral() ? "neutral" : "hostile";
+        }
+        n++;
+    }
+    lua_pushnumber(ls, n);
+    lua_pushstring(ls, att.c_str());
+    return 2;
+}
+
+/// Sends an event (JSON text) to the browser interface: sponsor messages,
+/// screen effects, sounds. Ignored by other front ends.
+LUAFN(dce_event)
+{
+#ifdef USE_TILE_WEB
+    const string json = luaL_checkstring(ls, 1);
+    tiles.send_message("{\"msg\":\"dce_event\",\"data\":%s}", json.c_str());
+#else
+    UNUSED(ls);
+#endif
+    return 0;
+}
+
+/// Whether the environment variable names a test run (native tools).
+LUAFN(dce_getenv)
+{
+    const char *v = getenv(luaL_checkstring(ls, 1));
+    if (!v)
+        return 0;
+    lua_pushstring(ls, v);
+    return 1;
+}
+
+/// An electric shock at a cell: damage to whoever stands there, reduced by
+/// electricity resistance. Returns the damage dealt.
+LUAFN(dce_shock)
+{
+    const coord_def c(luaL_safe_checkint(ls, 1), luaL_safe_checkint(ls, 2));
+    const int raw = luaL_safe_checkint(ls, 3);
+    const string what = lua_isstring(ls, 4) ? lua_tostring(ls, 4)
+                                              : "an electrified pool";
+    int dealt = 0;
+    if (!in_bounds(c))
+        return 0;
+    if (c == you.pos())
+    {
+        dealt = resist_adjust_damage(&you, BEAM_ELECTRICITY, raw);
+        if (dealt > 0)
+        {
+            mprf("You are jolted by %s!", what.c_str());
+            ouch(dealt, KILLED_BY_SOMETHING, MID_NOBODY, what.c_str());
+        }
+    }
+    else if (monster *mon = monster_at(c))
+    {
+        dealt = resist_adjust_damage(mon, BEAM_ELECTRICITY, raw);
+        if (dealt > 0)
+        {
+            if (you.can_see(*mon))
+                mprf("%s is jolted!", mon->name(DESC_THE).c_str());
+            mon->hurt(nullptr, dealt, BEAM_ELECTRICITY, KILLED_BY_BEAM);
+        }
+    }
+    lua_pushnumber(ls, dealt);
+    return 1;
+}
+
+static const struct luaL_Reg dce_dlib[] =
+{
+    { "take_turn",      dce_take_turn },
+    { "map_level",      dce_map_level },
+    { "contaminate",    dce_contaminate },
+    { "brand_weapon",   dce_brand_weapon },
+    { "enchant_armour", dce_enchant_armour },
+    { "weapon_name",    dce_weapon_name },
+    { "set_attitude",   dce_set_attitude },
+    { "count_named",    dce_count_named },
+    { "event",          dce_event },
+    { "getenv",         dce_getenv },
+    { "shock",          dce_shock },
+    { nullptr, nullptr }
+};
+
+void dluaopen_dce(lua_State *ls)
+{
+    luaL_newlib(ls, dce_dlib);
+    lua_setglobal(ls, "dce");
+}

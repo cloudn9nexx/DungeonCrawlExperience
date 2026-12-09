@@ -36,6 +36,11 @@ const STYLE = `
 .dcss-launcher__random{justify-self:start;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid rgba(236,227,207,.22);
   background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
 .dcss-launcher__random:hover,.dcss-launcher__random:focus-visible{border-color:#e0aa4a;outline:none}
+.dcss-launcher__sponsor{display:grid;gap:2px;min-height:64px;padding:10px 16px;border-radius:14px;border:1px solid #e0aa4a;
+  background:linear-gradient(rgba(84,60,24,.95),rgba(48,34,16,.95));color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dcss-launcher__sponsor b{font-size:18px;color:#ffd58a;letter-spacing:.03em}
+.dcss-launcher__sponsor span{color:#cbbd9f;font-size:13px}
+.dcss-launcher__sponsor:hover,.dcss-launcher__sponsor:focus-visible{border-color:#ffd58a;outline:none}
 .dcss-launcher__hint{margin:0;color:#b3a88f;font-size:13px}
 .dcss-launcher__error{margin:0;color:#ef8a76;font-size:13px}
 .dcss-launcher__preparing{width:min(26rem,100%);display:grid;justify-items:center;gap:14px;text-align:center}
@@ -59,6 +64,8 @@ const EXIT_NOTICES: Record<string, string> = {
 
 export interface LauncherCallbacks {
   start(name: string): void;
+  /** Milestone 04: open the sponsor's office (back a crawler). */
+  sponsor?(): void;
 }
 
 export class DcssLauncher {
@@ -89,8 +96,8 @@ export class DcssLauncher {
     const heading = document.createElement('div');
     const title = document.createElement('h2');
     title.className = 'dcss-launcher__title';
-    title.textContent = 'Dungeon Crawl Stone Soup';
-    const subtitle = paragraph('dcss-launcher__version', `Version ${version}`);
+    title.textContent = 'Working Title';
+    const subtitle = paragraph('dcss-launcher__version', `Built on Dungeon Crawl Stone Soup ${version}`);
     heading.append(title, subtitle);
 
     this.#notice = paragraph('dcss-launcher__notice', '');
@@ -151,7 +158,21 @@ export class DcssLauncher {
       if (button?.dataset.name) callbacks.start(button.dataset.name);
     });
 
-    card.append(heading, this.#notice, this.#savesSection, newSection);
+    const sponsorButton = document.createElement('button');
+    sponsorButton.type = 'button';
+    sponsorButton.className = 'dcss-launcher__sponsor';
+    sponsorButton.dataset.testid = 'dce-sponsor';
+    const sponsorTitle = document.createElement('b');
+    sponsorTitle.textContent = 'Back a crawler';
+    const sponsorText = document.createElement('span');
+    sponsorText.textContent =
+      'Open your sponsor office on Brindle Quay and send someone into the Kettleworks.';
+    sponsorButton.append(sponsorTitle, sponsorText);
+    sponsorButton.addEventListener('click', () => callbacks.sponsor?.());
+    sponsorButton.hidden = !callbacks.sponsor;
+    label.textContent = 'Plain game (no sponsor)';
+
+    card.append(heading, this.#notice, sponsorButton, this.#savesSection, newSection);
 
     // Shown from Start until DCSS shows its first screen.
     this.#preparing = div('dcss-launcher__preparing');

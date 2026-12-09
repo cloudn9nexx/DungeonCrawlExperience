@@ -7,6 +7,8 @@
 
 #include "startup.h"
 
+#include "dce.h"
+
 #include "abyss.h"
 #include "arena.h"
 #include "branch.h"
@@ -285,6 +287,9 @@ static void _post_init(bool newc)
 
     if (newc)
     {
+        // Dungeon Crawl Experience: the sponsor's choices, before any level.
+        dce_new_game();
+
         // n.b. temple already generated in setup_game at this point
         if (Options.pregen_dungeon == level_gen_type::full
             && crawl_state.game_has_random_floors())

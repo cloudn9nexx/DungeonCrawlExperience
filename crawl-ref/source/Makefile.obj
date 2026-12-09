@@ -32,6 +32,7 @@ crash.o \
 ctest.o \
 dactions.o \
 database.o \
+dce.o \
 dbg-asrt.o \
 dbg-maps.o \
 dbg-objstat.o \

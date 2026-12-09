@@ -127,6 +127,8 @@ export interface UiData {
   item_actions: Record<string, ItemAction[]>;
   equipped: number[];
   floor: FloorItem[];
+  /** Milestone 04: the Kettleworks state and nearby stations (JSON text from dce.lua). */
+  dce: string;
 }
 
 export const EMPTY_UI: UiData = {
@@ -138,6 +140,7 @@ export const EMPTY_UI: UiData = {
   item_actions: {},
   equipped: [],
   floor: [],
+  dce: '',
 };
 
 /** Inventory categories for the Bag, in the inventory menu's order. */
@@ -240,6 +243,7 @@ export function parseUi(value: unknown): UiData | null {
     item_actions: ui.item_actions && typeof ui.item_actions === 'object' ? ui.item_actions : {},
     equipped: Array.isArray(ui.equipped) ? ui.equipped : [],
     floor: Array.isArray(ui.floor) ? ui.floor : [],
+    dce: typeof ui.dce === 'string' ? ui.dce : '',
   };
 }
 

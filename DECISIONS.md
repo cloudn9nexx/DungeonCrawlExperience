@@ -100,3 +100,41 @@ summary). Targeting on touch: first tap previews (upstream `target_cursor`), a s
 confirms (`click_cell`); Cancel/Escape backs out. Nothing new is written to saves (no `tag-version.h` change).
 Every panel offers the full DCSS screen as a fallback. Lives on branch `claude/modern-rpg-interface-h3fkaq` and
 its preview only; not merged.
+
+## D16 — Project instructions replaced (owner)
+The owner replaced the root `CLAUDE.md` with a new version (mission, roles, reuse-first "Frankenstein"
+strategy, authorization limits, verification rules, licence policy). `AGENTS.md` was synchronized; the
+technical safeguards (hooks, pre-push, provenance check) are unchanged. The licence list in `SOURCES.md` now
+follows it: Apache-2.0, GPL-3.0-only, CC BY-SA 4.0 and AGPL are flagged for authorization, not copied.
+
+## D17 — Milestone 04: sponsor–crawler adventure as a DCSS vault + a small engine library + a browser ledger (engineering, experiment branch)
+Reuse survey (SOURCES.md "Milestone 04 research"): no compatible donor provides a sponsor/recruit layer or
+console-style terrain interaction for DCSS. dcss-manager is GPL-3.0 (blocked) and a roster UI; OpenNefia,
+Cataclysm-BN and DRL offer quest/faction ideas in other engines or blocked licences; DCSS forks and upstream
+master add no interaction API beyond 0.34.1's markers, triggerables, clouds and `dgn.persist`. Chosen:
+- **Inside**: one hand-built encompass vault (`dat/des/dce/kettleworks.des`, layout generated and
+  connectivity-checked by `tools/m04/kettleworks-map.py`) replaces D:1 only when the game was started from the
+  sponsor's office (`dungeon.cc` asks `dce_sponsored()`; plain games keep an ordinary D:1). Mechanisms are
+  DCSS terrain, clouds, noise, monsters, items, mutations and attitudes driven from Lua (`dat/dlua/dce.lua`);
+  `dce.cc` adds only what Lua lacks (brand/enchant gear, attitude changes by name, electric damage with
+  resistances, magic mapping, contamination, taking a turn, sending events to the browser).
+- **Interaction**: stations are statues with a `dce_station` marker. When the crawler stands next to one, the
+  `ui` data carries its options; the browser shows a console card and sends `dce_act`, which the engine
+  validates (adjacency, command mode) and runs as a turn. No new key commands; tap and mouse both work.
+- **Outside**: the sponsor's office is an ink story (inkjs, MIT) compiled at build time; choices of patron,
+  crawler and aid reach the engine through one environment variable (`DCE_SPONSOR`) read at character
+  creation and kept in `dgn.persist` (saved with the game; no save-format change, no `tag-version.h` bump).
+- **Consequences**: the engine reports the run state; the browser keeps a small ledger in localStorage
+  (`dce.sponsor.v1`: debt, credits, standing with three patrons, last runs, a memorial). It settles a run when
+  the crawler leaves the Kettleworks or ends there, and the next visit to the office reflects it (news,
+  patrons who refuse you, a warrant aid, a hostile or friendly crew, a fallen crawler's cache).
+This is an experiment in the dual perspective, not an approved progression architecture or economy. Lives on
+branch `ccr-c6879142-3sgpfa` and its preview only; remove `dat/des/dce/`, `dce.lua`, `dce.cc` (+ the small
+hooks in `dlua.cc`, `startup.cc`, `tileweb.cc`, `dungeon.cc`, `Makefile.obj`) and `adapter/sponsor/` to revert.
+
+## D18 — Sound and story libraries for M04 (engineering)
+inkjs 2.4.0 (MIT) for branching office scenes instead of a hand-written dialogue tree: mature, tiny runtime,
+authoring language writers already know; the story is compiled to JSON at build time and a unit test fails if
+the JSON is stale. ZzFX 1.4.0 (MIT, ~1 KB) synthesizes sound effects instead of shipping sample files; a toggle in the
+sponsor's office turns sound off (remembered in this browser). Super Dungeon Crawl's effects kit (GPL-2.0+) was compatible but larger than
+needed for M04's few cues.

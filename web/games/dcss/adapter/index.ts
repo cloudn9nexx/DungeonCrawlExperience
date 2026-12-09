@@ -27,6 +27,23 @@ import {
 import { DcssHud } from './hud.ts';
 import { DcssRpg, type SheetId } from './rpg.ts';
 import { DcssLauncher } from './launcher.ts';
+import { SponsorHub, type SponsorChoice } from './sponsor/hub.ts';
+import { DceRunLayer } from './sponsor/run-layer.ts';
+import {
+  RECRUITS,
+  beginRun,
+  crawlerName,
+  loadState,
+  parseDce,
+  recordSnapshot,
+  saveState,
+  settleRun,
+  sponsorEnv,
+  type DceData,
+  type Fate,
+  type RunRecord,
+  type SponsorState,
+} from './sponsor/sponsor-state.ts';
 import {
   DCSS_COMMANDS,
   DCSS_TOUCH_LAYOUT,
@@ -177,6 +194,12 @@ class DcssAdapter implements GameAdapter {
   #rpg: DcssRpg | null = null;
   #tapMode: 'aim' | 'look' | 'map' | null = null;
   #launcher: DcssLauncher | null = null;
+  /** Milestone 04: the sponsor's office, the Kettleworks layer and the ledger. */
+  #hub: SponsorHub | null = null;
+  #runLayer: DceRunLayer | null = null;
+  #sponsor: SponsorState = loadState(globalThis.localStorage);
+  #dceText = '';
+  #dce: DceData | null = null;
   #characters: SavedCharacter[] = [];
   /** A game process is running (the launcher is hidden). */
   #playing = false;
@@ -327,6 +350,9 @@ class DcssAdapter implements GameAdapter {
       () => this.#applyPresentation(),
     );
     this.#rpg.listenForKeys(frame.contentWindow);
+    this.#runLayer = new DceRunLayer(options.mount, {
+      send: (msg, data) => this.#client?.send(msg, data),
+    });
     this.#attachFrameEvents(frame);
     this.#applyPresentation();
     host.emit({ type: 'status', status: { stage: 'ready' } });
@@ -345,12 +371,79 @@ class DcssAdapter implements GameAdapter {
     this.#playing = false;
     this.#launcher ??= new DcssLauncher(mount, this.#version, String(this.#settings.lastName ?? ''), {
       start: (name) => this.#launch(name),
+      sponsor: () => this.#showHub(),
     });
     this.#launcher.show(this.#characters, exitReason);
     this.#publishContext(true);
   }
 
-  #launch(name: string): void {
+  /** The sponsor's office, optionally with the run that was just settled. */
+  #showHub(settled?: RunRecord): void {
+    const mount = this.#mount;
+    if (!mount) return;
+    this.#sponsor = loadState(globalThis.localStorage);
+    this.#hub ??= new SponsorHub(mount, {
+      stake: (choice) => this.#stake(choice),
+      close: () => this.#hub?.hide(),
+    });
+    this.#hub.show(this.#sponsor, settled);
+  }
+
+  /** The writ is signed: a new character for the chosen crawler, with the sponsor's choices. */
+  #stake(choice: SponsorChoice): void {
+    const recruit = RECRUITS[choice.recruit];
+    if (!recruit) return;
+    const name = crawlerName(
+      choice.recruit,
+      this.#characters.map((c) => c.name),
+    );
+    const env = sponsorEnv(this.#sponsor, choice);
+    this.#sponsor = beginRun(this.#sponsor, name, choice);
+    saveState(globalThis.localStorage, this.#sponsor);
+    this.#hub?.hide();
+    const extra = ['-species', recruit.species, '-background', recruit.background];
+    if (recruit.weapon) extra.push('-extra-opt-first', `weapon=${recruit.weapon}`);
+    this.#launch(name, extra, { DCE_SPONSOR: env });
+  }
+
+  /** Keeps the ledger's copy of the crawler's run up to date; settles it when they leave the Works. */
+  #trackDce(): void {
+    const text = this.#tracker.ui.dce;
+    if (text === this.#dceText) return;
+    this.#dceText = text;
+    this.#dce = parseDce(text);
+    const name = this.#launchName;
+    if (!this.#dce || !this.#sponsor.active[name]) return;
+    let next = recordSnapshot(this.#sponsor, name, this.#dce);
+    if (this.#dce.run?.left) {
+      next = settleRun(next, name);
+      const settled = next.history[next.history.length - 1];
+      if (!next.active[name] && settled?.outcome) {
+        this.#runLayer?.toast('Ledger', settled.outcome.lines.join(' '), 'good');
+      }
+    }
+    this.#sponsor = next;
+    saveState(globalThis.localStorage, next);
+  }
+
+  /** The game ended (death, abandonment): settle a sponsored crawler and show the office. */
+  #settleOnExit(reason: string): RunRecord | undefined {
+    const name = this.#launchName;
+    const fate: Fate | undefined = reason === 'dead' ? 'dead' : reason === 'quit' ? 'quit' : undefined;
+    if (!fate) return undefined;
+    const before = this.#sponsor;
+    const wasActive = !!before.active[name];
+    const next = settleRun(before, name, fate);
+    if (next === before) return undefined;
+    this.#sponsor = next;
+    saveState(globalThis.localStorage, next);
+    return wasActive ? next.history[next.history.length - 1] : undefined;
+  }
+
+  #launch(name: string, extraArgs: string[] = [], env?: Record<string, string>): void {
+    this.#sponsor = loadState(globalThis.localStorage);
+    this.#dceText = '';
+    this.#dce = null;
     this.#launcher?.showPreparing(name);
     this.#launchName = name;
     this.#playing = true;
@@ -368,8 +461,9 @@ class DcssAdapter implements GameAdapter {
       name,
       '-extra-opt-last',
       `tile_display_mode=${['tiles', 'glyphs', 'hybrid'].includes(display) ? display : 'tiles'}`,
+      ...extraArgs,
     ];
-    this.#post({ type: 'start', args });
+    this.#post({ type: 'start', args, ...(env ? { env } : {}) });
     this.#publishContext(true);
     this.#focusClient();
   }
@@ -486,6 +580,7 @@ class DcssAdapter implements GameAdapter {
       frame.style.width = '100%';
       frame.style.height = `calc(100% - ${bar}px)`;
       this.#rpg?.place(0, 0);
+      this.#runLayer?.place(0, bar);
     } else {
       if (!this.#hud) {
         this.#hud = new DcssHud(
@@ -510,6 +605,7 @@ class DcssAdapter implements GameAdapter {
       frame.style.width = `calc(100% - ${left + right}px)`;
       frame.style.height = `calc(100% - ${top + bottom + bar}px)`;
       this.#rpg?.place(top, bottom);
+      this.#runLayer?.place(top, bottom + bar);
     }
     this.#client?.setClasses(
       [compact ? 'compact' : '', compact && this.#drawer ? 'drawer' : ''].filter(Boolean),
@@ -566,6 +662,10 @@ class DcssAdapter implements GameAdapter {
     this.#hud = null;
     this.#rpg?.destroy();
     this.#rpg = null;
+    this.#runLayer?.destroy();
+    this.#runLayer = null;
+    this.#hub?.destroy();
+    this.#hub = null;
     this.#launcher?.destroy();
     this.#launcher = null;
     this.#frame?.remove();
@@ -629,6 +729,11 @@ class DcssAdapter implements GameAdapter {
         this.#client?.restart();
         this.#characters = message.characters;
         this.#showLauncher(message.reason);
+        {
+          const settled = this.#settleOnExit(message.reason);
+          if (settled) this.#showHub(settled);
+        }
+        this.#runLayer?.update({ ready: false, playing: false, dce: null });
         host?.logger.info(
           `Game process ended (${message.reason}${message.message ? `: ${message.message}` : ''})`,
         );
@@ -661,6 +766,7 @@ class DcssAdapter implements GameAdapter {
     let changed = false;
     for (const message of parseLines(lines)) {
       if (this.#tracker.apply(message)) changed = true;
+      if (message.msg === 'dce_event') this.#runLayer?.event((message as { data?: unknown }).data);
       if (message.msg === 'msgs') {
         const update = this.#log.apply(
           message as { messages?: GameMessage[]; rollback?: number; old_msgs?: number },
@@ -692,6 +798,13 @@ class DcssAdapter implements GameAdapter {
       aimPrompt: tracker.aimPrompt,
     });
     if (rpg.height !== before) this.#applyPresentation();
+    this.#trackDce();
+    const context = this.#playing ? (this.debug.context ?? tracker.context()) : 'launcher';
+    this.#runLayer?.update({
+      ready: context === 'map' && !rpg.openSheet,
+      playing: this.#playing && tracker.inGame && context !== 'game-over',
+      dce: this.#dce,
+    });
   }
 
   /**

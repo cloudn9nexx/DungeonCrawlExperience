@@ -5,6 +5,7 @@ Original commercially viable interconnected dungeon RPG; DCC-inspired experience
 
 ## DESIGN
 DCC (Dungeon Crawler Carl) = primary experiential reference. Ground gameplay in the relevant actual DCC mechanics, relationships and their purpose, plus ChatGPT's design. Adapt deliberately; justify departures (DECISIONS.md). No silent generic-RPG substitutions. Sponsorship ≠ recruitment. Original IP only: mechanics/relationships may be adapted, protected expression never.
+Dungeon direction (DCC-inspired): diverse encounters; independently motivated populations that pursue their own goals and interact with each other and the crawler; emergent conflicts; player ingenuity rewarded through systemic tools/environment, not only scripted choices. Earth origins shape a crawler's knowledge/capabilities/circumstances; they do not dictate dungeon themes. Temporary test environments (e.g. the M04/M05 Kettleworks) are not approved content: essential fixes only, no further content or polish. Mechanics before narrative polish: minimal functional text until mechanics are approved.
 
 ## ROLES
 Owner=creative director/final authority/playtester; Android/nonprogrammer.

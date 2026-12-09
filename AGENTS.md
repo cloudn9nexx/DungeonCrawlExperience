@@ -14,7 +14,11 @@ nitpicks. Say "no findings" if none.
 0. Design fidelity: gameplay matches the task's design and is grounded in the relevant actual DCC mechanics,
    relationships and purpose; departures are deliberate and justified in DECISIONS.md. Flag silent
    generic-RPG substitutions (e.g. sponsorship treated as recruitment) and unflagged design conflicts.
-   Working code that misses the design does not pass.
+   Current direction: DCC-inspired diverse encounters, independently motivated populations interacting with
+   each other and the crawler, emergent conflicts, player ingenuity (systemic, not only scripted, solutions).
+   Flag dungeon themes dictated by crawlers' Earth origins, temporary test environments (e.g. the Kettleworks)
+   treated as approved content or grown beyond essential fixes, and narrative polish ahead of approved
+   mechanics. Working code that misses the design does not pass.
 1. Correctness and regressions: logic errors; behaviour changed outside the task's scope; broken DCSS
    invariants; anything that breaks the browser build (`cd web && pnpm build:dcss && pnpm build`), the checks
    (`pnpm typecheck && pnpm test`, `python3 tools/check-sources.py`) or the "Web build" workflow.

@@ -12,7 +12,7 @@ function check(name, ok, detail = '') {
 
 /** Page coordinates of the map cell at (dx, dy) from the player. */
 async function cellPoint(page, dx, dy) {
-  const frame = page.frames().find((f) => f.url().includes('client/index.html'));
+  const frame = await (await page.locator('iframe.dcss-client').elementHandle()).contentFrame();
   const inner = await frame.evaluate(
     ([dx, dy]) => {
       const r = window.require('game/dungeon_renderer');

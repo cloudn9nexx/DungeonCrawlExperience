@@ -62,7 +62,7 @@ approvals. Save compatibility is preserved by default.
 Cloudflare project `dungeoncrawlexperience`: production = deploy branch `site-main` at
 https://dungeoncrawlexperience.pages.dev; preview = `site-<branch-slug>` at
 `https://site-<branch-slug>.dungeoncrawlexperience.pages.dev` (stable per branch; keeps its saves across
-builds). Each build also gets a one-off `<hash>.dungeoncrawlexperience.pages.dev` address with its own empty
+builds; Cloudflare cuts the alias label to 28 characters, e.g. `site-claude-modern-rpg-inter`). Each build also gets a one-off `<hash>.dungeoncrawlexperience.pages.dev` address with its own empty
 saves: not for playtesting. Only the branch named exactly `main` publishes production; a branch whose slug is
 `main` (e.g. `Main`) fails the build. Every push builds (no path filters), so creating a branch builds it.
 Sessions reach these hosts through the personal cloud environment `dungeoncrawlexperience`, whose allowlist

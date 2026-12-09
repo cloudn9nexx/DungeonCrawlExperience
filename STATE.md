@@ -57,14 +57,17 @@ one-off hash address lists none of them.
 - Claude sessions cannot delete branches, push tags or change GitHub settings (proxy refuses).
 
 ## Milestone 03 — modern RPG interface (EXPERIMENT branch, not in production)
-- Branch `claude/modern-rpg-interface-h3fkaq` (contains E01 unchanged; not merged). Preview: PREVIEW_URL
-  (own saves). Approach and rationale: DECISIONS D15. Donors: SOURCES.md.
+- Branch `claude/modern-rpg-interface-h3fkaq` (contains E01 unchanged; not merged). Preview: https://site-claude-modern-rpg-inter.dungeoncrawlexperience.pages.dev
+  (own saves; Cloudflare cuts branch aliases to 28 characters) = build of d60b2be. Approach and rationale: DECISIONS D15. Donors: SOURCES.md.
 - Engine (presentation only, nothing saved): `tileweb.cc` `ui` data in the `player` message + control
   messages `ra_item`, `ra_skill`; `describe.cc` `ra_item_actions`/`ra_item_action`. Client host: tile images
   for the layer, tap policy (preview then confirm while aiming/looking; tap on yourself opens "Here"), upstream
   action panel hidden. Adapter: `rpg.ts`, `ui-data.ts`; dock shows "Pick up (n)" when items lie underfoot.
   Shell: sideways layout also re-checked on resize.
 - Revert: drop the branch (no save-format change).
+
+### M03 on the live preview (build d60b2be): `slice.cjs` portrait 18/18, landscape 18/18; `desk.cjs` 11/11;
+`interrupt.cjs` 5/5; no page errors. Production not touched (nothing pushed to `main`).
 
 ### M03 verification (local build of this branch, Playwright Chromium; phone = Pixel 7 emulation, taps only)
 | Check | Portrait 412×915 | Landscape 915×412 | Desktop 1366×850 |

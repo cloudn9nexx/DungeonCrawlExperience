@@ -1,16 +1,20 @@
 # AGENTS.md — Codex reviewer
 
-Context: original, commercially intended dungeon RPG (GPL-2.0-or-later), inspired by the experience of
-Dungeon Crawler Carl but with its own identity, built on Dungeon Crawl Stone Soup 0.34.1 as a starting
+Context: original, commercially intended dungeon RPG (GPL-2.0-or-later), with Dungeon Crawler Carl (DCC) as
+its primary experiential reference but its own identity, built on Dungeon Crawl Stone Soup 0.34.1 as a starting
 foundation (not the final design), compiled to WebAssembly, played in phone and PC browsers. The strategy is
 to combine mature reusable repos, subsystems, libraries, tools and assets into one coherent game; original
 code belongs in integration, distinctive gameplay and genuine gaps. CLAUDE.md has roles, commands and
-architecture. You review; you do not push or merge. The owner merges pull requests.
+architecture. ChatGPT owns design; Claude implements. You review; you do not push or merge. The owner merges pull requests.
 
 Report material problems only, each with file, line, the concrete failure and a fix direction. No style
 nitpicks. Say "no findings" if none.
 
 ## Review for
+0. Design fidelity: gameplay matches the task's design and is grounded in the relevant actual DCC mechanics,
+   relationships and purpose; departures are deliberate and justified in DECISIONS.md. Flag silent
+   generic-RPG substitutions (e.g. sponsorship treated as recruitment) and unflagged design conflicts.
+   Working code that misses the design does not pass.
 1. Correctness and regressions: logic errors; behaviour changed outside the task's scope; broken DCSS
    invariants; anything that breaks the browser build (`cd web && pnpm build:dcss && pnpm build`), the checks
    (`pnpm typecheck && pnpm test`, `python3 tools/check-sources.py`) or the "Web build" workflow.

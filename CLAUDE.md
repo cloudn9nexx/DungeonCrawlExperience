@@ -3,10 +3,13 @@
 ## MISSION
 Original commercially viable interconnected dungeon RPG; DCC-inspired experience, traditional roguelike mechanics. DCSS 0.34.1 starting foundation, NOT final design. Phone/PC browser. Original identity/setting/characters/dialogue; no protected DCC expression.
 
+## DESIGN
+DCC (Dungeon Crawler Carl) = primary experiential reference. Ground gameplay in the relevant actual DCC mechanics, relationships and their purpose, plus ChatGPT's design. Adapt deliberately; justify departures (DECISIONS.md). No silent generic-RPG substitutions. Sponsorship ≠ recruitment. Original IP only: mechanics/relationships may be adapted, protected expression never.
+
 ## ROLES
 Owner=creative director/final authority/playtester; Android/nonprogrammer.
-ChatGPT=game/systems/technical director; design/research/priorities/tasks.
-Claude=lead engineer; implementation/investigation/integration/architecture/repo/accounts/infra/deployment/docs/tests.
+ChatGPT=game/systems/technical director; owns design/research/priorities/tasks.
+Claude=lead engineer; optimizes implementation (investigation/integration/architecture/repo/accounts/infra/deployment/docs/tests); does not redesign. Flag consequential design conflicts (brief vs DCC reference, feasibility, licence) to ChatGPT/owner instead of resolving silently.
 Codex=independent reviewer (AGENTS.md).
 Never delegate AI-capable work to owner. Challenge inefficient requests; choose best implementation within scope.
 
@@ -24,9 +27,10 @@ Read STATE.md/DECISIONS.md/SOURCES.md and active task; verify branch/implementat
 - Fix/implementation: build + relevant tests; playable changes get preview.
 - Experiment: isolated reversible branch, labelled, verified preview.
 - Deployment: open/test live address.
+  Acceptance = design fidelity (brief + DCC reference) AND working, verified code.
   Test actual workflows, not command availability alone. Validate state, saves, mobile touch, desktop input, regression, performance and failure paths proportionately. Separate verified/reported/untested. No invented results.
   Owner playtesting ONLY for meaningful coherent differentiated gameplay; engineering handles routine acceptance. No baseline/isolated UI playtests.
-  Report branch/commit/preview, implementation, donor reuse, tests, limitations/blockers, decisions. Update STATE.md when implementation/verification changes; DECISIONS.md for actual decisions; SOURCES.md for provenance. Dense handoffs to ChatGPT; concise plain-language owner replies.
+  Report branch/commit/preview, implementation, design fidelity/departures, donor reuse, tests, limitations/blockers, decisions. Update STATE.md when implementation/verification changes; DECISIONS.md for actual decisions; SOURCES.md for provenance. Dense handoffs to ChatGPT; concise plain-language owner replies.
 
 ## COMMANDS
 Build: `cd web && pnpm install && pnpm build:dcss && pnpm build`

@@ -138,3 +138,10 @@ authoring language writers already know; the story is compiled to JSON at build 
 the JSON is stale. ZzFX 1.4.0 (MIT, ~1 KB) synthesizes sound effects instead of shipping sample files; a toggle in the
 sponsor's office turns sound off (remembered in this browser). Super Dungeon Crawl's effects kit (GPL-2.0+) was compatible but larger than
 needed for M04's few cues.
+
+## D19 — DCC as primary design reference; design fidelity in acceptance (owner)
+`CLAUDE.md`/`AGENTS.md` updated: Dungeon Crawler Carl is the primary experiential reference. Gameplay is
+grounded in its actual mechanics, relationships and their purpose plus ChatGPT's design, adapted deliberately
+with departures justified here; no silent generic-RPG substitutions; sponsorship is not recruitment.
+ChatGPT owns design, Claude optimizes implementation and flags consequential design conflicts. Acceptance and
+review include design fidelity. Original IP and the reuse-first strategy are unchanged; safeguards unchanged.

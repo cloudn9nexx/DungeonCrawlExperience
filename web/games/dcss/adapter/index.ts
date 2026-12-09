@@ -36,6 +36,7 @@ import {
   drift,
   loadState,
   parseDce,
+  reconcileBoxes,
   recordSnapshot,
   saveState,
   settleRun,
@@ -429,6 +430,17 @@ class DcssAdapter implements GameAdapter {
     const name = this.#launchName;
     if (!this.#dce || !this.#sponsor.active[name]) return;
     let next = recordSnapshot(this.#sponsor, name, this.#dce);
+    const sent = this.#dce.run?.boxes_sent;
+    if (typeof sent === 'number') {
+      const fixed = reconcileBoxes(next, name, sent);
+      next = fixed.state;
+      if (fixed.refunded > 0)
+        this.#runLayer?.toast(
+          'Ledger',
+          `The game resumed from its last save: ${fixed.refunded} cr refunded for a box that never arrived.`,
+          'warn',
+        );
+    }
     if (this.#dce.run?.left) {
       // The Works chapter settles once; the crawler stays in play.
       const had = !!next.active[name]?.chapter;
@@ -806,11 +818,12 @@ class DcssAdapter implements GameAdapter {
 
   /** A game event for the run layer; a delivered sponsor box is charged to the ledger. */
   #dceEvent(data: unknown): void {
-    const event = data as { type?: string; cost?: number } | null;
+    const event = data as { type?: string; cost?: number; seq?: number } | null;
     if (event?.type === 'box' && typeof event.cost === 'number') {
       const name = this.#launchName;
       if (this.#sponsor.active[name]) {
-        this.#sponsor = chargeBox(loadState(globalThis.localStorage), name, event.cost);
+        const seq = typeof event.seq === 'number' ? event.seq : undefined;
+        this.#sponsor = chargeBox(loadState(globalThis.localStorage), name, event.cost, seq);
         saveState(globalThis.localStorage, this.#sponsor);
       }
     }

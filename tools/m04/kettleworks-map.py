@@ -78,8 +78,14 @@ corridor(6, 10, 6, 12); put(6, 10, '+'); put(6, 12, '+')
 fill(2, 13, 10, 40, 'W')
 fill(4, 15, 8, 35, 'w')
 put(11, 14, 'J')                    # pump console in the east wall
+# Milestone 05 playtest pass: a dry catwalk (c) from the gallery door to the
+# pump console, so it can be used without standing in eel water. The eels
+# can still come close in the shallows; the water stays dangerous.
+for x in range(7, 11):
+    put(x, 13, 'c')
 put(6, 22, '4')                     # eel
-put(5, 30, '4')
+# Playtest pass: one eel, not two (electric eels are Lair-depth monsters; two
+# out-of-depth eels killed XL1 crawlers on sight in the survival study).
 fill(3, 37, 10, 38, 'y')            # sunken passage (drains to floor)
 # 7. Containment labs: a corridor with cells behind grates.
 corridor(12, 26, 46, 28)
@@ -144,7 +150,7 @@ rows = [''.join(r) for r in g]
 
 
 def passable(c, drained=False, unsealed=False):
-    if c in '.+{([})]pqgekW$%*1234567PYCfijrszaNxb':
+    if c in '.+{([})]pqgekW$%*1234567PYCfijrszaNxbc':
         return True
     if drained and c in 'wy':
         return True

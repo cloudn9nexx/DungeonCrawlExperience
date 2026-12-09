@@ -144,6 +144,12 @@ export interface RunRecord {
   rival?: Rival;
   started: number;
   spent: number;
+  /**
+   * Boxes charged to the ledger, by the game's purchase number (its count of
+   * boxes sent). A game resumed from an earlier save no longer has the later
+   * ones: those are refunded (reconcileBoxes).
+   */
+  charges?: { seq: number; price: number }[];
   snapshot?: RunSnapshot;
   events?: RunEvent[];
   /** Settled when the crawler left the Kettleworks (the run goes on). */
@@ -521,13 +527,51 @@ export function recordSnapshot(state: SponsorState, name: string, data: DceData)
   return { ...state, active: { ...state.active, [name]: next } };
 }
 
-/** The sponsor paid for a box the game delivered. */
-export function chargeBox(state: SponsorState, name: string, base: number): SponsorState {
+/**
+ * The sponsor paid for a box the game delivered. `seq` is the game's purchase
+ * number: the same purchase is never charged twice.
+ */
+export function chargeBox(state: SponsorState, name: string, base: number, seq?: number): SponsorState {
   const run = state.active[name];
+  if (run && seq !== undefined && run.charges?.some((c) => c.seq === seq)) return state;
   const price = boxPrice(run, base);
   const credits = Math.max(0, state.credits - price);
   if (!run) return { ...state, credits };
-  return { ...state, credits, active: { ...state.active, [name]: { ...run, spent: run.spent + price } } };
+  const charges = seq !== undefined ? [...(run.charges ?? []), { seq, price }] : run.charges;
+  return {
+    ...state,
+    credits,
+    active: {
+      ...state.active,
+      [name]: { ...run, spent: run.spent + price, ...(charges ? { charges } : {}) },
+    },
+  };
+}
+
+/**
+ * The game reports how many boxes it has delivered (`sent`). Purchases the
+ * ledger charged beyond that were lost when the game resumed from an earlier
+ * save (a closed tab, a crash): refund them, so the sponsor never pays for a
+ * box the crawler does not have.
+ */
+export function reconcileBoxes(
+  state: SponsorState,
+  name: string,
+  sent: number,
+): { state: SponsorState; refunded: number } {
+  const run = state.active[name];
+  const lost = run?.charges?.filter((c) => c.seq > sent) ?? [];
+  if (!run || lost.length === 0) return { state, refunded: 0 };
+  const refunded = lost.reduce((sum, c) => sum + c.price, 0);
+  const charges = run.charges!.filter((c) => c.seq <= sent);
+  return {
+    state: {
+      ...state,
+      credits: state.credits + refunded,
+      active: { ...state.active, [name]: { ...run, spent: Math.max(0, run.spent - refunded), charges } },
+    },
+    refunded,
+  };
 }
 
 /** Whether the crawler did what the sponsor's note hinted at. */

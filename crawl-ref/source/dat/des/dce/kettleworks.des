@@ -13,7 +13,8 @@
 # g/e steam manifolds, p drop pad, q lift pad, y sunken passage, # grates,
 # h captive's grate, P captive (Nell), k cell floor, S archive seals, f escort, Y/C Lamplighters,
 # i j r s z a sight lines, N turn ticker. Milestone 05: x cable trench
-# (floodable), b junction box (shorts the archive lock when wet or shocked).
+# (floodable), b junction box (shorts the archive lock when wet or shocked),
+# c dry catwalk to the pump console (playtest pass).
 ###############################################################################
 
 NAME:    dce_kettleworks
@@ -24,11 +25,22 @@ KFEAT:   QLKJHREMZO = metal_statue
 KFEAT:   #h = iron_grate
 KFEAT:   S = sealed_door
 KFEAT:   y = deep_water
-KFEAT:   gepqkfijrszaNCYPxb = floor
+KFEAT:   gepqkfijrszaNCYPxbc = floor
 FTILE:   pq = floor_metal_gold
 FTILE:   k = floor_metal_silver
 FTILE:   x = floor_iron
+FTILE:   c = floor_hall
 FTILE:   b = floor_cage
+# Playtest pass: machinery reads as machinery (DCSS's own vault art, as
+# vault_metal_statue_setup uses it): consoles are dynamos, the arc rig a
+# sparking circuit, the Heartstone a red-gold conduit in its cage.
+TILE:    QLKJHE = dngn_enigmatic_dynamo
+TILE:    R = dngn_nascence_circuit
+TILE:    O = fiery_conduit
+TILE:    MZ = dngn_lectern
+COLOUR:  QLKJHE = magic
+COLOUR:  R = electricity
+COLOUR:  O = fire
 MARKER:  Q = lua:portal_desc { desc = "sponsor uplink", dce_station = "uplink", \
            feature_description_long = "A brass relay box bolted to the wall, its aerial threaded up the shaft. It carries your crawler's voice to the sponsor's office on Brindle Quay." }
 MARKER:  L = lua:portal_desc { desc = "freight lift controls", dce_station = "lift", \
@@ -74,7 +86,7 @@ MARKER:  a = lua:function_in_los("dce_sight", { key = "shaft" })
 }}
 MONS:    rat / jackal
 MONS:    goblin / hobgoblin
-MONS:    endoplasm w:6 / iron imp w:2 / ball python w:3
+MONS:    endoplasm w:6 / ball python w:3
 MONS:    electric eel
 MONS:    ogre name:specimen n_adj att:good_neutral
 MONS:    bullfrog name:specimen n_adj att:good_neutral
@@ -108,7 +120,7 @@ Xv........N.vXXXXXXXXXXv.......1............2...vXXXv...............v.vX
 Xvvvvv+vvvvvvXXXXXXXXXXv........................vXXXvvvvvvvv+vvvvvvvv.vX
 XXXXXv.vXXXXXXXXXXXXXXXv..v...v...v...v...v...v.vXXXXXXXXXXv.vXXXXXXv.vX
 Xvvvvv+vvvvvXXXXXXXXXXXv.......................uvXXXXXXXXXXv.vXXXXXXv.vX
-XvWWWWsWWWWvXXXXXXXXXXXvvvvvv+vvvvvvvvvvvvvvvvvvvXXXXXXXXXXv.vXXXXXXv.vX
+XvWWWWsccccvXXXXXXXXXXXvvvvvv+vvvvvvvvvvvvvvvvvvvXXXXXXXXXXv.vXXXXXXv.vX
 XvWWWWWWWWWJXXXXXXXXXXXv...........vXXXXXXXXXXXXXXXXvvvvvvvvSvvvvvvvv.vX
 XvWWwwwwwWWvXXXXXXXXXXXv.R.....2...vXXXXXXXXXXXXXXXXv..............vv.vX
 XvWWwwwwwWWvXXXXXXXXXXXv...........vXXXXXXXXXXXXXXXXv...*........M.vv.vX
@@ -125,7 +137,7 @@ XvWWwwwwwWWv.........H.........................vvvvxvXXXXXXXXXXXXXXXv.vX
 XvWWwwwwwWW+....r...........................xxxxxxxxvXXXXXXXXXXXXXXXv.vX
 XvWWwwwwwWWv...................................v.vvvXXXXXXXXXXXXXXXXv.vX
 XvWWwwwwwWWvvvvhhhhhvvv####vvvvv#####vvvvvvvvvvv.vXXXXXXXXXXXXXXXXXXv.vX
-XvWWw4wwwWWvXXvkkkkkvXvkkkkvXXXvkkkkkvXXXXvvvvvv+vvvvvvvvvvvvvvvvvvvv+vX
+XvWWwwwwwWWvXXvkkkkkvXvkkkkvXXXvkkkkkvXXXXvvvvvv+vvvvvvvvvvvvvvvvvvvv+vX
 XvWWwwwwwWWvXXvkkkkkvXvkk%kvXXXvkkkkkvXXXXv...........................vX
 XvWWwwwwwWWvXXvkkPkkvXvkkkkvXXXvkkk*kvXXXXv...........................vX
 XvWWwwwwwWWvXXvkkkkkvXvkkkkvXXXvkkkkkvXXXXv..3........lllll.....3.....vX

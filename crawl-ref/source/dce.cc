@@ -44,6 +44,7 @@
 #include "stringutil.h"
 #include "view.h"
 #include "beam.h"
+#include "cloud.h"
 #include "item-name.h"
 #include "mapdef.h"
 #include "mon-behv.h"
@@ -497,11 +498,17 @@ int dce_conduct(const coord_def &origin, int raw, const actor *agent,
     if (visible)
     {
         mprf(MSGCH_WARN, "Electricity races through the water!");
-        animation_delay(120, true);
+        animation_delay(200, true);
         view_clear_overlays();
     }
     else
         mprf(MSGCH_SOUND, "You hear a crackle over water.");
+    // Playtest pass: the charged water keeps sparking for a turn or two
+    // (DCSS's harmless "sparks" cloud), so a player who blinked still sees
+    // which water was live.
+    for (const coord_def &c : pool)
+        if (!cloud_at(c))
+            place_cloud(CLOUD_ELECTRICITY, c, 2, nullptr);
 
     // Who stands in it.
     vector<actor*> victims;

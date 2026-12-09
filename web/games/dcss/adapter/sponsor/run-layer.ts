@@ -29,11 +29,18 @@ export interface RunLayerView {
 const STYLE = `
 .dce-layer{position:absolute;inset:0;pointer-events:none;z-index:2;font:14px/1.35 var(--font-body,system-ui,sans-serif);color:#efe6d2}
 .dce-layer [hidden]{display:none!important}
-.dce-objective{position:absolute;left:8px;right:8px;display:flex;justify-content:center;pointer-events:none}
+.dce-top{position:absolute;left:8px;right:8px;display:flex;align-items:flex-start;gap:6px;pointer-events:none}
+.dce-objective{flex:1;min-width:0;display:flex;justify-content:center;pointer-events:none}
 .dce-objective__pill{max-width:min(34rem,100%);padding:4px 12px;border-radius:999px;border:1px solid rgba(214,150,64,.55);
   background:rgba(20,15,10,.82);color:#f3cf8a;font:600 12px/1.3 var(--font-display,system-ui,sans-serif);letter-spacing:.04em;
   text-transform:uppercase;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.45);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dce-console{position:absolute;left:8px;right:8px;pointer-events:auto;max-width:34rem;margin:0 auto;box-sizing:border-box;
+.dce-stchip{position:absolute;left:8px;pointer-events:auto;display:flex;align-items:center;gap:8px;min-height:44px;max-width:calc(100% - 16px);
+  padding:4px 6px 4px 12px;box-sizing:border-box;border:1px solid rgba(214,150,64,.8);border-radius:999px;background:rgba(24,18,12,.94);
+  color:#ffd58a;font:700 13px/1.2 var(--font-display,system-ui,sans-serif);letter-spacing:.04em;text-transform:uppercase;cursor:pointer;
+  box-shadow:0 2px 12px rgba(0,0,0,.55);-webkit-tap-highlight-color:transparent;animation:dce-rise .16s ease-out}
+.dce-stchip__name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dce-stchip__use{flex:none;padding:6px 12px;border-radius:999px;background:#e0aa4a;color:#1d140a;font-size:12px}
+.dce-console{position:absolute;left:8px;right:8px;pointer-events:auto;max-width:34rem;margin:0 auto;box-sizing:border-box;overflow-y:auto;
   border:1px solid rgba(214,150,64,.7);border-radius:14px;background:linear-gradient(rgba(38,28,18,.97),rgba(20,15,11,.98));
   box-shadow:0 -4px 22px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,210,140,.12);overflow:hidden;animation:dce-rise .16s ease-out}
 @keyframes dce-rise{from{transform:translateY(10px);opacity:0}}
@@ -54,6 +61,8 @@ const STYLE = `
 .dce-opt span{color:#bfb299;font-size:12px}
 .dce-opt[disabled]{opacity:.45;cursor:default}
 .dce-feed{position:absolute;left:8px;right:8px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.dce-layer[data-narrow=true] .dce-toast{padding:5px 10px;border-radius:10px}
+.dce-layer[data-narrow=true] .dce-toast__text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px}
 .dce-toast{max-width:min(30rem,100%);padding:8px 12px;border-radius:12px;border-left:4px solid #e0aa4a;background:rgba(16,13,10,.93);
   box-shadow:0 4px 16px rgba(0,0,0,.55);animation:dce-in .2s ease-out;pointer-events:auto}
 .dce-toast[data-kind=good]{border-left-color:#7fc77a}.dce-toast[data-kind=warn]{border-left-color:#e7b34a}
@@ -62,17 +71,17 @@ const STYLE = `
 .dce-toast__text{font-size:13px}
 @keyframes dce-in{from{transform:translateY(-8px);opacity:0}}
 .dce-flash{position:absolute;inset:0;pointer-events:none;opacity:0}
-.dce-deskbtn{position:absolute;right:8px;pointer-events:auto;min-height:40px;padding:4px 10px;border-radius:12px;border:1px solid rgba(214,150,64,.7);
+.dce-deskbtn{flex:none;pointer-events:auto;min-height:40px;max-width:46%;padding:4px 10px;border-radius:12px;border:1px solid rgba(214,150,64,.7);
   background:rgba(20,15,10,.88);color:#f3cf8a;font:700 12px/1.2 var(--font-display,system-ui,sans-serif);letter-spacing:.03em;cursor:pointer;
   box-shadow:0 2px 10px rgba(0,0,0,.45);text-align:right}
 .dce-deskbtn[data-ready=true]{border-color:#7fc77a;color:#c8f0c0;animation:dce-pulse 1.6s ease-in-out infinite}
 @keyframes dce-pulse{50%{box-shadow:0 0 0 4px rgba(127,199,122,.35)}}
 .dce-deskbtn small{display:block;font-weight:600;color:#cbbd9f}
-.dce-desk{position:absolute;left:8px;right:8px;pointer-events:auto;max-width:30rem;margin:0 auto;box-sizing:border-box;padding:10px;
+.dce-desk{position:absolute;left:8px;right:8px;pointer-events:auto;max-width:30rem;margin:0 auto;box-sizing:border-box;padding:10px;overflow-y:auto;
   border:1px solid #7fc77a;border-radius:14px;background:rgba(18,22,16,.97);box-shadow:0 6px 24px rgba(0,0,0,.6);display:grid;gap:6px}
 .dce-desk h3{margin:0;font:700 14px/1.2 var(--font-display,system-ui,sans-serif);letter-spacing:.06em;text-transform:uppercase;color:#c8f0c0}
 .dce-desk p{margin:0;font-size:12px;color:#bfb299}
-@media (prefers-reduced-motion:reduce){.dce-console,.dce-toast{animation:none}}
+@media (prefers-reduced-motion:reduce){.dce-console,.dce-toast,.dce-stchip{animation:none}}
 `;
 
 const FLASH: Record<string, string> = {
@@ -106,8 +115,10 @@ function h<K extends keyof HTMLElementTagNameMap>(
 export class DceRunLayer {
   readonly #root: HTMLDivElement;
   readonly #style: HTMLStyleElement;
+  readonly #top: HTMLDivElement;
   readonly #objective: HTMLDivElement;
   readonly #pill: HTMLDivElement;
+  readonly #chip: HTMLButtonElement;
   readonly #console: HTMLDivElement;
   readonly #feed: HTMLDivElement;
   readonly #flash: HTMLDivElement;
@@ -116,7 +127,8 @@ export class DceRunLayer {
   readonly #host: RunLayerHost;
   readonly #shakeTarget: HTMLElement;
   #signature = '';
-  #collapsed = false;
+  /** The station panel is open (only ever by the player's own tap or click). */
+  #open = false;
   #lastStation = '';
   #ready = false;
   #deskOpen = false;
@@ -130,6 +142,17 @@ export class DceRunLayer {
     this.#style.textContent = STYLE;
     this.#pill = h('div', { class: 'dce-objective__pill', 'data-testid': 'dce-objective' });
     this.#objective = h('div', { class: 'dce-objective' }, [this.#pill]);
+    this.#chip = h('button', {
+      class: 'dce-stchip',
+      type: 'button',
+      'data-testid': 'dce-console-open',
+    });
+    this.#chip.addEventListener('click', () => {
+      this.#open = true;
+      this.#signature = '';
+      play('choose');
+      if (this.#view) this.update(this.#view);
+    });
     this.#console = h('div', {
       class: 'dce-console',
       role: 'region',
@@ -161,15 +184,17 @@ export class DceRunLayer {
       'aria-label': 'Sponsor desk',
       'data-testid': 'dce-desk',
     });
+    this.#top = h('div', { class: 'dce-top' }, [this.#objective, this.#deskButton]);
     this.#root = h('div', { class: 'dce-layer' }, [
       this.#flash,
-      this.#objective,
+      this.#top,
       this.#feed,
+      this.#chip,
       this.#console,
-      this.#deskButton,
       this.#desk,
     ]);
     this.#objective.hidden = true;
+    this.#chip.hidden = true;
     this.#console.hidden = true;
     this.#deskButton.hidden = true;
     this.#desk.hidden = true;
@@ -181,13 +206,25 @@ export class DceRunLayer {
     this.#root.remove();
   }
 
-  /** Map area: `top` px below the mount's top, `bottom` px above its bottom. */
+  /**
+   * Map area: `top` px below the mount's top, `bottom` px above its bottom.
+   * The top strip (objective + sponsor desk button) and one feed line sit at
+   * the map's top edge; the station chip at its bottom-left corner. The map
+   * centre, where the crawler stands, stays clear unless the player opens a
+   * panel.
+   */
   place(top: number, bottom: number): void {
-    this.#objective.style.top = `${top + 6}px`;
-    this.#feed.style.top = `${top + 34}px`;
+    const height = this.#root.getBoundingClientRect().height || window.innerHeight;
+    const width = this.#root.getBoundingClientRect().width || window.innerWidth;
+    this.#root.dataset.narrow = String(width < 700);
+    this.#top.style.top = `${top + 6}px`;
+    this.#feed.style.top = `${top + 52}px`;
+    this.#chip.style.bottom = `${bottom + 8}px`;
     this.#console.style.bottom = `${bottom + 8}px`;
-    this.#deskButton.style.top = `${top + 34}px`;
-    this.#desk.style.top = `${top + 84}px`;
+    const room = Math.max(160, height - top - bottom - 70);
+    this.#console.style.maxHeight = `${Math.round(room * 0.62)}px`;
+    this.#desk.style.top = `${top + 52}px`;
+    this.#desk.style.maxHeight = `${Math.round(room * 0.8)}px`;
   }
 
   update(view: RunLayerView): void {
@@ -200,20 +237,39 @@ export class DceRunLayer {
     if (this.#pill.textContent !== objective) this.#pill.textContent = objective;
 
     const stations = view.playing ? (view.dce?.stations ?? []) : [];
-    const signature = JSON.stringify([stations, view.ready, this.#collapsed]);
+    const station = stations[0];
+    // Walking to another station (or away) closes the panel: it only opens
+    // when the player asks for it.
+    if (!station || station.id !== this.#lastStation) this.#open = false;
+    this.#lastStation = station?.id ?? '';
+    const signature = JSON.stringify([stations, view.ready, this.#open]);
     if (signature === this.#signature) return;
     this.#signature = signature;
-    const station = stations[0];
     if (!station) {
+      this.#chip.hidden = true;
       this.#console.hidden = true;
       this.#console.replaceChildren();
-      this.#lastStation = '';
       return;
     }
-    // A new station opens expanded.
-    if (station.id !== this.#lastStation) this.#collapsed = false;
-    this.#lastStation = station.id;
+    if (!this.#open) {
+      this.#console.hidden = true;
+      this.#chip.replaceChildren(
+        h('span', { class: 'dce-stchip__name' }, [`⚙ ${station.title}`]),
+        h('span', { class: 'dce-stchip__use' }, ['Use']),
+      );
+      this.#chip.setAttribute('aria-label', `Use the ${station.title.toLowerCase()}`);
+      this.#chip.hidden = false;
+      return;
+    }
+    this.#chip.hidden = true;
     this.#renderConsole(station, view.ready);
+  }
+
+  /** Closes the station panel (back to the chip). */
+  #close(): void {
+    this.#open = false;
+    this.#signature = '';
+    if (this.#view) this.update(this.#view);
   }
 
   /** Milestone 05: the sponsor's side during the run (views, box tokens, boxes). */
@@ -287,27 +343,22 @@ export class DceRunLayer {
   }
 
   #renderConsole(station: Station, ready: boolean): void {
-    const toggle = h(
+    const close = h(
       'button',
       {
         class: 'dce-console__toggle',
         type: 'button',
-        'aria-expanded': String(!this.#collapsed),
-        'aria-label': this.#collapsed ? 'Show controls' : 'Hide controls',
+        'aria-label': 'Close the controls',
+        'data-testid': 'dce-console-close',
       },
-      [this.#collapsed ? '▴' : '▾'],
+      ['✕'],
     );
+    close.addEventListener('click', () => this.#close());
     const head = h('div', { class: 'dce-console__head' }, [
       h('h3', { class: 'dce-console__title' }, [station.title]),
-      toggle,
+      close,
     ]);
-    head.addEventListener('click', () => {
-      this.#collapsed = !this.#collapsed;
-      this.#signature = '';
-      this.#renderConsole(station, this.#ready);
-    });
     const body = h('div', { class: 'dce-console__body' });
-    body.hidden = this.#collapsed;
     body.append(h('p', { class: 'dce-console__text' }, [station.text]));
     const opts = h('div', { class: 'dce-console__opts' });
     station.opts.forEach((opt, index) => {
@@ -319,7 +370,12 @@ export class DceRunLayer {
       button.addEventListener('click', () => {
         if (opt.off || !this.#ready) return;
         play('choose');
+        // One deliberate action per opening: the panel closes so the
+        // crawler sees what happened.
+        this.#open = false;
+        this.#signature = '';
         this.#host.send('dce_act', { id: station.id, opt: opt.k });
+        if (this.#view) this.update(this.#view);
       });
       opts.append(button);
     });
@@ -344,8 +400,11 @@ export class DceRunLayer {
     ]);
     toast.addEventListener('click', () => toast.remove());
     this.#feed.append(toast);
-    while (this.#feed.childElementCount > 3) this.#feed.firstElementChild?.remove();
-    setTimeout(() => toast.remove(), 7000);
+    // Phones show one line of news at a time (the game's message log keeps
+    // them all); wide screens up to three.
+    const narrow = this.#root.dataset.narrow === 'true';
+    while (this.#feed.childElementCount > (narrow ? 1 : 3)) this.#feed.firstElementChild?.remove();
+    setTimeout(() => toast.remove(), narrow ? 5000 : 7000);
     play('feed');
   }
 

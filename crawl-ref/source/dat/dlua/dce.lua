@@ -198,6 +198,13 @@ local function station_pos(id)
   return list[1]
 end
 
+-- The Heartstone's look follows its state (hot in its cage, cage empty,
+-- cooled). Tiles only: the console and the rules do not change.
+local function core_tile(name)
+  local p = station_pos("core")
+  if p then pcall(dgn.tile_feat_changed, p.x, p.y, name) end
+end
+
 local function player_xy()
   local x, y = you.pos()
   return x, y
@@ -473,7 +480,9 @@ function dce_box(id)
   fx("drop")
   note("box_" .. id, "Your sponsor sent: " .. b[1] .. ".", "Sponsor desk",
        "good")
-  dce.event(to_json({ type = "box", id = id, cost = b[3] }))
+  -- seq: the purchase number, so the sponsor's ledger charges each box once
+  -- and refunds one a resumed (older) save never delivered.
+  dce.event(to_json({ type = "box", id = id, cost = b[3], seq = st.boxes_sent }))
   return true
 end
 
@@ -530,7 +539,10 @@ function DCE.memorial() return SP().memorial end
 -- until it leaves by the lift (or the reactor is vented). Milestone 05 makes
 -- each burst readable and avoidable without softening it: a seam near the
 -- crawler shrieks (steam) or crackles (sparks) a turn before it bursts, and
--- a harmless mist marks the spot; the burst lands there next turn.
+-- a harmless mist marks every cell the burst will hit; it lands on exactly
+-- those cells next turn (steam may then drift, as steam does). Playtest pass:
+-- spark bursts now jolt whoever stands in them (DCSS "sparks" clouds are
+-- only a visual), so a crackling seam is as real a threat as a shrieking one.
 -- ---------------------------------------------------------------------------
 
 local function direction(dx, dy)
@@ -545,7 +557,19 @@ local function direction(dx, dy)
 end
 
 local function burst(p)
-  dgn.apply_area_cloud(p.x, p.y, 6, 14, 1, 3, p.kind, "", -1)
+  if p.cells then
+    for _, c in ipairs(p.cells) do
+      if p.kind == "steam" then
+        dgn.place_cloud(c.x, c.y, "steam", crawl.random_range(6, 14))
+      else
+        dgn.place_cloud(c.x, c.y, "sparks", crawl.random_range(2, 3))
+        dce.shock(c.x, c.y, crawl.roll_dice(2, 6), "a lashing cable")
+      end
+    end
+  else
+    -- A burst announced before this change (an older save).
+    dgn.apply_area_cloud(p.x, p.y, 6, 14, 1, 3, p.kind, "", -1)
+  end
   if p.kind == "steam" then
     msg("The seam bursts and sprays scalding steam!", "warning")
   else
@@ -566,11 +590,32 @@ local function telegraph()
     if d >= 2 and dgn.in_bounds(cx, cy) and dgn.is_passable(cx, cy)
        and you.see_cell(cx, cy) then
       local kind = crawl.coinflip() and "steam" or "sparks"
-      dgn.place_cloud(cx, cy, "thin mist", 2)
+      -- The burst's cells: the seam and up to two open neighbours (never
+      -- the crawler's own cell), each marked now.
+      local cells = { { x = cx, y = cy } }
+      local around = { }
+      for ax = -1, 1 do
+        for ay = -1, 1 do
+          local nx, ny = cx + ax, cy + ay
+          if (ax ~= 0 or ay ~= 0) and dgn.in_bounds(nx, ny)
+             and dgn.is_passable(nx, ny) and not (nx == x and ny == y) then
+            around[#around + 1] = { x = nx, y = ny }
+          end
+        end
+      end
+      for _ = 1, 2 do
+        if #around == 0 then break end
+        local i = crawl.random_range(1, #around)
+        cells[#cells + 1] = around[i]
+        table.remove(around, i)
+      end
+      for _, c in ipairs(cells) do
+        dgn.place_cloud(c.x, c.y, "thin mist", 2)
+      end
       msg("A seam to the " .. direction(dx, dy) .. " starts to " ..
           (kind == "steam" and "shriek" or "crackle") .. "!", "warning")
       dce.event(to_json({ type = "hazard", x = cx, y = cy, kind = kind }))
-      return { x = cx, y = cy, kind = kind }
+      return { x = cx, y = cy, kind = kind, cells = cells }
     end
   end
   return nil
@@ -1449,6 +1494,7 @@ S.core = {
     if k == "prime" then
       st.core = "primed"
       st.unstable = 0
+      core_tile("dngn_mystic_cage")
       fx("shake")
       msg("The cage opens. The Heartstone drops into the ore cradle and " ..
           "rattles away along the overhead track toward the lift. The " ..
@@ -1460,6 +1506,7 @@ S.core = {
       return true
     elseif k == "attune_regen" or k == "attune_robust" then
       st.core = "attuned"
+      core_tile("dngn_mystic_cage")
       you.mutate("electricity resistance", "the Heartstone", false, true)
       you.mutate(k == "attune_regen" and "regeneration" or "robust",
                  "the Heartstone", false, true)
@@ -1475,6 +1522,7 @@ S.core = {
     elseif k == "vent" then
       st.core = "vented"
       st.power = false
+      core_tile("icy_conduit")
       open_archive("power")
       if not st.log and st.cells ~= "open" then
         for _, p in ipairs(positions("grate")) do
@@ -1573,11 +1621,26 @@ function dce_ui(near)
       big = (st.deeds or { }).big or 0,
       hazard = st.pending and (st.pending.kind .. "@" .. st.pending.x .. "," ..
                                st.pending.y) or "",
-      -- The crawler's cell (tests walk the vault map by it).
+      -- The crawler's cell and the uplink's (tests walk the vault map by
+      -- them: the uplink fixes where the vault lies on the level).
       at = (function() local x, y = player_xy() return x .. "," .. y end)(),
+      uplink_at = (function()
+        local u = station_pos("uplink")
+        return u and (u.x .. "," .. u.y) or ""
+      end)(),
       -- The warned cell relative to the crawler (interface and tests).
       hazard_d = st.pending and ((st.pending.x - ({ player_xy() })[1]) .. "," ..
                                  (st.pending.y - ({ player_xy() })[2])) or "",
+      -- Every cell of the announced burst, relative to the crawler.
+      hazard_cells = (function()
+        if not (st.pending and st.pending.cells) then return "" end
+        local px, py = player_xy()
+        local parts = { }
+        for _, c in ipairs(st.pending.cells) do
+          parts[#parts + 1] = (c.x - px) .. "," .. (c.y - py)
+        end
+        return table.concat(parts, ";")
+      end)(),
     }
     local ach = { __array = true }
     for id, _ in pairs(st.ach or { }) do ach[#ach + 1] = id end

@@ -74,6 +74,13 @@ adaptations of the DCC reference (D20); no text or expression from the books is 
 | NetHack/NetHack @ 88bd60674cd8e4e57ef7d8805c732da21f02ddc2 | NetHack General Public License | Pools, wands of lightning | Not GPL-compatible for copying; no conduction system |
 | CleverRaven/Cataclysm-DDA @ 3ff137a3df4be4bf2e288d1642802847c3c0861e | CC BY-SA 3.0 | Electricity fields, professions with skills/kit | Reimplement-only licence; ideas only (Earth professions with skills, kit and knowledge) |
 
+Playtest-readiness pass (D21), recognition of machinery / live water / hazards: searched for reusable art and
+effects before making any. Used only the game's own in-tree DCSS 0.34.1 assets and effects (already GPL,
+already in the repo; no copy, no new file): feature tiles `dngn_enigmatic_dynamo`, `dngn_nascence_circuit`,
+`fiery_conduit`, `icy_conduit`, `dngn_mystic_cage`, `dngn_lectern` applied through vault `TILE:`/`COLOUR:` and
+`dgn.tile_feat_changed` (the mechanism DCSS's own `vault_metal_statue_setup` uses); clouds `sparks`
+(CLOUD_ELECTRICITY), `steam`, `thin mist`. No external donor needed; nothing added to the provenance log.
+
 ## Libraries bundled into the website (installed by pnpm, not stored here)
 
 | Package | License |

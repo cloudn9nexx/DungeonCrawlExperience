@@ -1,6 +1,6 @@
 # STATE
 
-_Last updated: 2026-12-09 (Milestone 05 — sponsorship of Earth crawlers, trade backgrounds, water + electricity; own preview, engineering-verified, awaiting ChatGPT design review; M04, M03, E01 unchanged on their branches)_
+_Last updated: 2026-12-09 (Milestone 05 + playtest-readiness pass — own preview, engineering-verified, awaiting ChatGPT design review before owner playtest; Kettleworks = temporary test environment; M04, M03, E01 unchanged on their branches)_
 
 ## Implementation
 - Unmodified Dungeon Crawl Stone Soup 0.34.1 compiled to WebAssembly; runs only in the player's browser
@@ -107,21 +107,51 @@ fallbacks.
 Earlier in the session (same scenarios, before the last fixes): the pump back-flow short passed by touch twice;
 spark passed 15/15 once; death 6/6 once (then the dead nurse's replacement reused her name → fixed).
 
+### M05 playtest-readiness pass (D21) — local build verification
+Changes: dry catwalk to the pump console; iron imp removed from the random pool and 2 eels → 1 (both far out of
+D:1 depth); station consoles open only from a tap on a small chip (✕ / any choice / walking away closes them),
+objective + desk button share one top strip, height-capped panels, one toast at a time on phones; machinery
+uses DCSS's own dynamo/circuit/conduit/cage tiles (Heartstone tile changes when primed/attuned/vented);
+conducted water shows sparks on every energized cell; reactor warnings mark every cell of the coming burst and
+the burst hits exactly those cells (sparks now jolt 2d6 electric); sponsor boxes carry a sequence number so a
+game resumed from an older save refunds undelivered boxes and never double-charges. **Correction:** the
+earlier record said a burst covered 6–14 cells; it placed 3 cloud cells for 6–14 turns, and spark bursts were
+harmless on dry floor.
+- Native: `m05-sponsorship.lua 1 3` 0 failures (new: catwalk dry access + arc from the catwalk hits only the
+  water; exact-cell warning, a rat on a spark cell takes damage); `m04-kettleworks.lua 1 3` 0 failures;
+  `e01-gen.lua 1 5` failures=0. Unit 84/84 (new: box charged once per sequence; refund of undelivered boxes);
+  typecheck, lint, check-sources pass.
+- Browser, local build (`tools/m05/run.cjs`): spark (desktop) 15/15; flood (phone, touch only, opens the console
+  through the chip) 7/7, 0 key fallbacks; death 8/8 (new check: the office reports the captive's fate exactly
+  as the game recorded it); **nurse** (new) 6/6 ×3 — sedate the ogre, free Nell, climb out alive, note "cells"
+  answered; **integrity** (new) 8/8 — achievements/views/deeds/box tokens identical after save+reload; buy a
+  box, close the tab without saving → game resumes before the purchase, ledger refunds it (122→88→122 cr);
+  buy again + save/reload → exactly one phial, one charge.
+- M03 regressions (local build): `slice` 18/18, `desk` 11/11, `interrupt` 5/5.
+- Survival study (`tools/m05/survival.cjs`, novice bot: autoexplore, fight adjacent, potion < 35 %, rest,
+  back off when hurt; fixed seeds 201–205, Playwright, fresh profile each):
+  | Config | Before fix | After fix |
+  |---|---|---|
+  | Plain DCSS D:1 Human Fighter (control) | 2/2 finished runs survived the floor (seeds 201, 203); seeds 202, 204 alive at turn ~350 when interrupted (harness) | — |
+  | Plain DCSS D:1 Human Wanderer (control) | 1/3 survived (2 jackal deaths) | — |
+  | Sponsored Electrician / Plumber / Nurse in the Kettleworks | 5/5 died, turns 19–180, 0–3 kills (iron imp ×2, eel ×1, 2 unattributed) | 15/15 died, turns 21–487 (median ~300), 0–7 kills, 5 reached XL2 |
+  After-fix killers: Lamplighter crew camp (2 cutters + Orrin Lisk, hostile unless the crawler has crew
+  friendship or the Lamplighters sponsor) ≈ 8; the remaining electric eel ≈ 5 (Electrical Bolt 3d(3+pow/12),
+  to-hit 35, can swim up the deep channel to see the catwalk) — mostly nurse runs; jackal 1; endoplasm 1.
+  (Kill counts come from the sponsored run state, so controls show 0.) Interpretation: removing the out-of-depth monsters roughly doubled survival time, but a novice who autoexplores
+  into the crew camp or the eel gallery still dies. Both threats are visible and avoidable (planned-route bots
+  survive: spark, flood, nurse above); the bot over-engages. Whether the Works should stay this hard for an
+  XL1 crawler is a design decision → ChatGPT (see handoff).
+
 ### M05 findings / not verified (for ChatGPT review)
-- Balance (not assessed, observed only): XL1 Earth crawlers (15–18 HP) often die to ordinary Kettleworks
-  monsters (jackals, hobgoblins) in bot runs; the bot is not a skilled player.
-- The pump console can only be used standing in the electric-eel pool (M04 layout): lethal at XL1, so the
-  back-flow route is rarely viable; the phone path uses the phial instead.
-- Phone: the console card covers part of the map; map-cell taps can hit the card (walking with the thumb
-  pad works).
-- Reactor hazard: telegraphed one turn ahead (mist + direction message + `hazard` event); a burst covers 6–14
-  cells around the warned cell, so standing still 2 cells away can still be hit; stepping away avoids it.
-  Earned power unchanged.
+- Difficulty: see survival study above (crew camp hostility by default; one Lair-depth eel).
+- Crawler agency is expressed only through notes and attribution (D20).
 - Morgue / high-score lines still say "Human Wanderer" (the job slot is emptied, not a new job); the in-game
   title and the office use the trade.
 - Achievement and box items land on the crawler's tile with other loot (pickup works; can pile up).
-- Not verified: real Android device (emulation
-  only); iOS; nurse cells/arc-breaker path completing alive (the nurse died first in each run).
+- `tools/check-sources.py` gives false "identical to a donor file" errors when committing from a linked git
+  worktree (D21); safeguard not changed.
+- Not verified: real Android device (emulation only); iOS; arc-breaker kill of crew through the pool by hand.
 
 ## Milestone 04 — sponsor–crawler adventure "the Kettleworks" (EXPERIMENT branch, not in production)
 - Branch `ccr-c6879142-3sgpfa` (from M03 `claude/modern-rpg-interface-h3fkaq`; contains M03 and E01 unchanged;

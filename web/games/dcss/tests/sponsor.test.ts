@@ -15,6 +15,7 @@ import {
   loadState,
   noteHonoured,
   parseDce,
+  reconcileBoxes,
   recordSnapshot,
   saveState,
   settleRun,
@@ -139,6 +140,40 @@ describe('sponsor ledger (Milestone 05)', () => {
     const charged = chargeBox(state, name, 40);
     expect(charged.credits).toBe(state.credits - 30);
     expect(charged.active[name]?.spent).toBe(30);
+  });
+
+  it('charges each box once and refunds boxes a resumed older save never delivered', () => {
+    const won = auction(freshState(), 'plumber-2', { bid: 'above', gift: 'none', note: '' }, [], 1);
+    if (!won.won) throw new Error(won.text);
+    const name = won.run.name;
+    const c0 = won.state.credits;
+    let s = chargeBox(won.state, name, 40, 1);
+    const price = c0 - s.credits;
+    expect(price).toBeGreaterThan(0);
+    // The same purchase reported twice (a repeated event) is charged once.
+    expect(chargeBox(s, name, 40, 1).credits).toBe(s.credits);
+    s = chargeBox(s, name, 40, 2);
+    expect(s.credits).toBe(c0 - 2 * price);
+    // The game still has both boxes: nothing changes.
+    expect(reconcileBoxes(s, name, 2).refunded).toBe(0);
+    // The game resumed from a save made after the first box only.
+    const back = reconcileBoxes(s, name, 1);
+    expect(back.refunded).toBe(price);
+    expect(back.state.credits).toBe(c0 - price);
+    expect(back.state.active[name]?.charges).toEqual([{ seq: 1, price }]);
+    // Bought again after the reload: the new purchase 2 is charged again.
+    const again = chargeBox(back.state, name, 40, 2);
+    expect(again.credits).toBe(c0 - 2 * price);
+    // Survives saving and loading the ledger.
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    } as unknown as Storage;
+    saveState(storage, again);
+    expect(reconcileBoxes(loadState(storage), name, 2).refunded).toBe(0);
+    expect(reconcileBoxes(loadState(storage), name, 0).refunded).toBe(2 * price);
   });
 
   it('passes the background, circumstances, note, rival and memorial to the game', () => {

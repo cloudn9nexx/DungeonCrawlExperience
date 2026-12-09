@@ -171,6 +171,58 @@ for seed = first, first + count - 1 do
   check(not dce_box("med"), "box sent without a token")
   report(seed, "conduction + deeds + boxes")
 
+  -- 2b. Pump catwalk (playtest pass): the pump console can be reached and
+  --     used from dry floor; the arc breaker then hurts what is in the water
+  --     and not the crawler on the catwalk.
+  problems = { }
+  st = setup(seed, "crawler=a;bg=plumber;views=0")
+  local function wet(x, y)
+    local f = dgn.feature_name(dgn.grid(x, y))
+    return f == "shallow_water" or f == "deep_water"
+  end
+  local pj = station("pump")
+  local dry, water
+  for dx = -1, 1 do
+    for dy = -1, 1 do
+      local x, y = pj.x + dx, pj.y + dy
+      if (dx ~= 0 or dy ~= 0) and dgn.is_passable(x, y) then
+        if wet(x, y) then water = water or { x = x, y = y }
+        elseif not dry then dry = { x = x, y = y } end
+      end
+    end
+  end
+  check(dry and water, "pump console needs dry and wet neighbours")
+  -- Reachable from the intake without stepping into water.
+  local u = station("uplink")
+  local seen, queue, found = { }, { { x = u.x + 1, y = u.y } }, false
+  seen[(u.x + 1) .. "," .. u.y] = true
+  while #queue > 0 and not found do
+    local c = table.remove(queue, 1)
+    if dry and c.x == dry.x and c.y == dry.y then found = true end
+    for dx = -1, 1 do
+      for dy = -1, 1 do
+        local x, y = c.x + dx, c.y + dy
+        local k = x .. "," .. y
+        if not seen[k] and dgn.is_passable(x, y) and not wet(x, y)
+           and dgn.feature_name(dgn.grid(x, y)) ~= "metal_statue" then
+          seen[k] = true
+          queue[#queue + 1] = { x = x, y = y }
+        end
+      end
+    end
+  end
+  check(found, "catwalk not reachable dry from the intake")
+  if dry and water then
+    you.moveto(dry.x, dry.y)
+    local hp0 = you.hp()
+    local rats0 = dce.count_named("rat")
+    check(dgn.create_monster(water.x, water.y, "rat"), "rat not placed")
+    dce_act("pump", "arc")
+    check(you.hp() == hp0, "crawler on the catwalk was hit")
+    check(dce.count_named("rat") <= rats0, "rat in the water survived the arc")
+  end
+  report(seed, "pump catwalk: dry access, arc hits the water")
+
   -- 3. Beam path: a real lightning bolt over water conducts once.
   problems = { }
   st = setup(seed, "crawler=a;bg=electrician;views=0")
@@ -308,6 +360,7 @@ for seed = first, first + count - 1 do
   check(st.core == "primed", "not primed")
   check(st.rival_box, "board rival box on priming")
   local seen, bursts = 0, 0
+  local sparks_hit = 0
   for _ = 1, 200 do
     local px, py = you.pos()
     tick(1)
@@ -317,10 +370,28 @@ for seed = first, first + count - 1 do
       check(not (p.x == px and p.y == py), "telegraphed on the crawler")
       check(math.max(math.abs(p.x - px), math.abs(p.y - py)) >= 2,
             "telegraph too close")
+      -- Every cell of the burst is marked now, none is the crawler's.
+      check(p.cells and #p.cells >= 1, "burst cells not announced")
+      local bait
+      for i, c in ipairs(p.cells or { }) do
+        check(dgn.cloud_at(c.x, c.y) ~= nil, "burst cell not marked")
+        check(not (c.x == px and c.y == py), "burst cell on the crawler")
+        -- A rat waits on a spark cell: the burst must jolt it.
+        if p.kind == "sparks" and not bait and not dgn.mons_at(c.x, c.y) then
+          bait = dgn.create_monster(c.x, c.y, "rat")
+          if bait then bait = { x = c.x, y = c.y, hp = bait.hp, mon = bait } end
+        end
+      end
       tick(1)
       bursts = bursts + 1
-      check(dgn.cloud_at(p.x, p.y) == p.kind
-            or dgn.cloud_at(p.x, p.y) ~= nil, "no burst at the announced spot")
+      for _, c in ipairs(p.cells or { }) do
+        check(dgn.cloud_at(c.x, c.y) ~= nil, "no burst on an announced cell")
+      end
+      if bait then
+        local m = dgn.mons_at(bait.x, bait.y)
+        check(not m or m.hp < bait.hp, "spark burst did not jolt the rat")
+        sparks_hit = sparks_hit + 1
+      end
       -- Clear clouds so the next case is clean.
     end
     if you.hp() < 10 then
@@ -329,6 +400,7 @@ for seed = first, first + count - 1 do
     end
   end
   check(seen >= 10, "too few telegraphs: " .. seen)
+  check(sparks_hit >= 1, "no spark burst tested")
   report(seed, "reactor hazard telegraphed")
 
   -- 10. Interface data carries the run's deeds and offers.

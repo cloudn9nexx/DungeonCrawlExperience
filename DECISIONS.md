@@ -196,3 +196,36 @@ SOURCES.md "Milestone 05 research"; DCC reference summarised for the handoff. Ch
   economy, polished dialogue.
 Revert: drop the branch; the engine hooks are `beam.cc/h`, `spl-damage.cc`, `mon-death.cc`, `ng-setup.cc`,
 `startup.cc`, `tileweb.cc` (each a guarded call into `dce.cc`).
+
+## D21 — Milestone 05 playtest-readiness pass (engineering, experiment branch)
+Same branch as D20. Scope: essential usability/gameplay fixes before an owner playtest; the Kettleworks is a
+temporary systems-testing environment (CLAUDE.md DESIGN), so nothing here is content investment.
+- **Pump access**: a dry catwalk (4 floor cells) from the gallery door to the pump console. The console no longer
+  requires standing in eel water; the shallows stay dangerous. The arc breaker from the catwalk hits the water,
+  not the crawler.
+- **Out-of-depth fauna**: M04 placed DCSS monsters far outside D:1 depth (iron imp: Abyss/Pandemonium only, HD3,
+  12-damage hits, AC6; electric eel: Lair/Shoals/Snake, Electrical Bolt at line-of-sight range). In the seeded
+  survival study every sponsored XL1 run died (iron imp ×2, eel bolt ×1, 2 unattributed) while plain D:1
+  controls mostly survived. Iron imp removed from the random pool (endoplasm / ball python remain); two eels → one,
+  keeping the shock-the-pool interplay. Ordinary D:1 monsters, the ogre specimen and the reactor are unchanged;
+  earned power is unchanged.
+- **Mobile panels**: station consoles no longer auto-open. Standing at a station shows a small chip ("⚙ name ·
+  Use") bottom-left; the console opens only on tap, closes on ✕, on any choice, or on moving away. Objective pill
+  and desk button share one top strip; panels are height-capped; one toast at a time on narrow screens.
+- **Recognition** (existing in-tree DCSS art and effects only; no external donor, no new art): consoles use
+  DCSS's `dngn_enigmatic_dynamo`, the arc rig `dngn_nascence_circuit`, the Heartstone `fiery_conduit` →
+  `dngn_mystic_cage` when primed/attuned → `icy_conduit` when vented (vault `TILE:`/`COLOUR:` and
+  `dgn.tile_feat_changed`, as DCSS vaults do); conducted water shows DCSS's own `sparks` cloud on every
+  energized cell for 2 turns; reactor warnings mark every cell of the coming burst (thin mist), not only its
+  centre. Correction of an earlier record: the old burst placed a 3-cell cloud with random spread (not 6–14
+  cells); spark bursts were harmless visuals on dry floor. Now a burst hits exactly the warned cells: steam as
+  before, sparks jolt (2d6 electric, DCSS resistance applies) — a warned cell is now always a real threat and
+  an unwarned cell never is.
+- **Box delivery across saves**: DCSS saves only on save/exit or level change, but the sponsor ledger is in
+  localStorage, so closing the tab after buying a box rolled the game back while keeping the charge. Each box
+  now carries a sequence number; the ledger records charges by sequence and refunds any charge the resumed game
+  never delivered (`reconcileBoxes`). Charges are idempotent per sequence.
+- **Known tooling defect (not changed; safeguard)**: `tools/check-sources.py` reports false "identical to a
+  donor file" errors when committing from a linked `git worktree` (git exports an absolute `GIT_DIR`, which the
+  donor `git ls-files` calls inherit). Commit from an ordinary clone or the main checkout. Fix (clear `GIT_DIR`/
+  `GIT_INDEX_FILE` in the donor calls) needs owner approval because the script is a safeguard.

@@ -60,7 +60,8 @@ SOURCES.md in the same commit. Copy only GPL-2.0(+)/LGPL/MIT/BSD/zlib/ISC/CC0/pu
   `core.hooksPath=.githooks`.
 
 ## Traps
-- Claude sessions cannot push tags, call GitHub's Actions/settings APIs, or set branch protection; the
+- Claude sessions cannot push tags, delete branches, call GitHub's Actions/settings APIs, or set branch
+  protection (owner does these on github.com, Desktop site view); the
   workflow recreates tag `0.34.1` (needed by `git describe`; the `webserver` target fails without it).
 - The wasm build compiles inside `crawl-ref/source` (objects git-ignored); a native build in the same tree
   overwrites them: use a separate worktree.

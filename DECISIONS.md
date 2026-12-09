@@ -67,3 +67,9 @@ saves: not for playtesting. Only the branch named exactly `main` publishes produ
 `main` (e.g. `Main`) fails the build. Every push builds (no path filters), so creating a branch builds it.
 Sessions reach these hosts through the personal cloud environment `dungeoncrawlexperience`, whose allowlist
 names exact hosts; a new preview address must be added there before a session can test it.
+
+## D13 — `main` protection (engineering, owner-applied)
+`main` is the default branch with a classic protection rule: pull request required (1 approval), no
+force-push, no deletion, admins not enforced. The owner is the only account and cannot approve their own pull
+request, so they merge with GitHub's "bypass rules" tick box after playing the preview. Claude-side hooks also
+refuse pushes to `main`.

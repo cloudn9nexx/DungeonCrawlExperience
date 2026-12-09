@@ -1,6 +1,6 @@
 # STATE
 
-_Last updated: 2026-12-09 (Milestone 03 — RPG interface on its own preview, awaiting owner playtest; E01 still awaiting playtest)_
+_Last updated: 2026-12-09 (Milestone 04 — sponsor–crawler adventure on its own preview, engineering-verified, awaiting ChatGPT design review; M03 and E01 unchanged)_
 
 ## Implementation
 - Unmodified Dungeon Crawl Stone Soup 0.34.1 compiled to WebAssembly; runs only in the player's browser
@@ -55,6 +55,92 @@ one-off hash address lists none of them.
 - Cloudflare lists an idle "queued" entry when a source branch changes; it never builds. Harmless; cleared
   by Claude when seen.
 - Claude sessions cannot delete branches, push tags or change GitHub settings (proxy refuses).
+
+## Milestone 04 — sponsor–crawler adventure "the Kettleworks" (EXPERIMENT branch, not in production)
+- Branch `ccr-c6879142-3sgpfa` (from M03 `claude/modern-rpg-interface-h3fkaq`; contains M03 and E01 unchanged;
+  not merged). Preview: PREVIEW_LINE
+- Approach: DECISIONS D17 (architecture), D18 (ink + ZzFX), D19 (DCC design reference). Donors/research:
+  SOURCES.md "Milestone 04 research". No save-format change (state in `dgn.persist`, already saved).
+- Flow: start screen → "Back a crawler" → sponsor's office (ink story: news of the last run, ledger, choice
+  of patron → crawler → aid) → "Send X down" creates the character (species/background/weapon set, no
+  creation screens) → D:1 is the Kettleworks (only for sponsored games; plain "New character" games keep an
+  ordinary D:1) → stations used from a console card (tap/click) when standing next to them → leaving by the
+  Downshaft, death or abandoning settles the run → the office shows the outcome and the next visit changes.
+- Content: `dat/des/dce/kettleworks.des` (72×44 encompass vault; layout from `tools/m04/kettleworks-map.py`,
+  connectivity-checked), `dat/dlua/dce.lua` (state, 11 stations, sight texts, unstable-reactor hazards),
+  `dce.cc/h` (Lua helpers + browser bridge), hooks in `dlua.cc`, `startup.cc`, `tileweb.cc`, `dungeon.cc`,
+  `Makefile.obj`. Shell: `web/games/dcss/adapter/sponsor/` (office `hub.ts`, in-run layer `run-layer.ts`,
+  ledger `sponsor-state.ts`, story `sponsor.ink` → `.ink.json`, sounds `sfx.ts`), wiring in `index.ts`,
+  `launcher.ts`, `worker.ts`, `protocol.ts`, `ui-data.ts`.
+- What sponsor choices change in the dungeon: patron (crew hostile/peaceful at start; lift destinations and
+  payment; objective text), crawler (Mountain Dwarf Fighter / Human Air Elementalist / Kobold Brigand; Marrow
+  reads console labels; Pell can pick the archive; supply-drop contents), aid (schematics = full map +
+  labels; supply drop on the pad, loud; escort NPC; Board warrant opens the archive quietly, offered only at
+  Board standing ≥ 2). Ledger feedback into later runs: debt/credits, standing −3..3 with three patrons
+  (patrons at ≤ −2 refuse you; Lamplighter crew starts hostile/friendly at ≤ −2/≥ 2), fallen crawler's cache
+  in the next run, office news of the last run.
+- Dungeon interactions: freight lift (deliver Heartstone to Board or Lamplighters), pressure console (steam
+  on either manifold), pump console (drain gallery and open a sunken route / electrify all water), containment
+  console (open cells, purge with gas, free the captive), arc rig (brand weapon / plate armour, needs power),
+  archive lock (warrant, badge, pick, or force with shock + noise), instruction archive (one manual; shutdown
+  log), broker (ask, promise the Heartstone, hire a crew member, loot strongbox if crew dead), Heartstone
+  (prime → lift; bond: mutations + contamination + XP; vent: power off, archive opens, grates drop unless the
+  log was read), uplink (aid, report). Caged specimens are passive until released (DCSS treats monsters
+  behind grates as in view, which stopped travel), then hostile to everyone.
+
+### M04 verification
+Native (separate worktree build, same source): `./crawl -script m04-kettleworks.lua 1 3` — 9 sponsored set-ups
+(3 seeds × Board/Lamplighters/Quay) generate the vault with all stations, water, grates, seals, crew attitude,
+escort, memorial, passive specimens; run aid, boiler, drain, archive, manual, log, captive and each ending;
+check the text the engine sends to the browser; per seed also betrayal (promise, then send to the Board →
+crew hostile), bonding (regeneration + electricity resistance) and purge (gas in the cells); plus 3 plain
+games keep an ordinary D:1: **0 failures**.
+A real native new game with the sponsor file lands in the Kettleworks and removes the file.
+
+Browser (local production build of this branch, Playwright Chromium; desktop 1366×850 keys/clicks; phone =
+Pixel 7 emulation, taps for office, consoles and menus, keys for walking; `tools/m04/run.cjs`, one browser
+profile carried through all runs in this order):
+| Run | Checks | Result |
+|---|---|---|
+| Board / Marrow / schematics (desktop) | crawler created without prompts; Kettleworks + Board contract; uplink map (1 turn); walk to reactor, prime; save → reload → continue (state kept); lift → Board; Downshaft → D:2 settles: debt 300→50, Board 0→2, ledger toast | 8/8 PASS |
+| Lamplighters / Ysolde / beacon (phone) | Board standing from run 1 unlocks the warrant aid; Human Air Elementalist; crew peaceful; supply drop (1 turn); vent without log: power off, archive opens, grates drop; abandon via dock → office outcome ("gave up the writ", till +40, Board −1, Quay +2) | 7/7 PASS |
+| Quay / Pell / escort (phone) | escort present; crawler stands in the gallery and throws the arc breaker until dead → office: burial levy, Quay −1, memorial = Pell, news "Pell died in the dark" | 4/4 PASS |
+| Next crawler (desktop) | office news of Pell's death; fallen crawler's cache present and taken (1 turn) | 2/2 PASS |
+| Plain game (desktop) | "New character" starts DCSS character creation (no sponsor layer) | PASS |
+| Page errors | all runs | none |
+Regression on the same build: M03 `slice.cjs` 18/18, `desk.cjs` 11/11, `interrupt.cjs` 5/5; E01
+`e01-gen.lua 1 5` native (vault on D:3 in all 5 seeds); `pnpm typecheck`, `pnpm test` 73/73 (11 new
+sponsor tests: ledger, settlement, env text, ink story compiled and playable), `pnpm lint`,
+`python3 tools/check-sources.py` pass.
+Size: adapter chunk 236 KB (66 KB gzip, includes inkjs runtime and ZzFX); game data and wasm sizes
+essentially unchanged (5.9 MB + 6.3 MB gzip).
+PREVIEW_RESULTS
+
+### M04 not verified / limits
+- Browser runs did not exercise: pressure console, archive (warrant/badge/pick/force), rig, manuals, broker
+  promise/hire/loot, purge, captive release, bonding with the Heartstone, Lamplighter delivery by lift, the
+  betrayal path (promise then send to Board). These are covered by the native script only (bonding's experience
+  gain is applied by DCSS on the next turn and is not checked there).
+- Walking in browser tests uses keys (phone too); touch walking was verified in M03, not repeated here.
+- Real phones, Safari/Firefox; balance (e.g. how often a crawler dies before the reactor) not assessed.
+- Sounds (ZzFX) not heard in tests (headless); sound toggle stored, default on.
+- Ledger is per browser and per address, like saves; clearing site data resets it.
+
+### M04 design discrepancies (for ChatGPT review; CLAUDE.md DESIGN, D19 — gameplay not changed)
+Built to the M04 brief before DCC was made the primary reference. Against DCC's sponsorship as the reference:
+1. Recruitment, not sponsorship: three crawlers "answer your notice" and the player picks one; in DCC sponsors
+   choose crawlers already in the dungeon, drawn by their performance and popularity.
+2. No audience: no viewers/followers/popularity; nothing the crawler does is "watched" or changes what a
+   sponsor will give.
+3. Support is a one-time pre-run package (schematics, crate, escort, warrant), not sponsor boxes or messages
+   sent during the run in response to events.
+4. Patrons are quest-givers paying for a delivery (Heartstone contract), with standing as faction reputation;
+   DCC sponsors are backers with their own agendas and demands on the crawler.
+5. The player-sponsor is a local pawnbroker in debt (original framing); it is not a DCC-style entity.
+6. No achievements/loot-box reward layer from the dungeon itself.
+Reusable whatever the redesign: the engine bridge (stations, `dce_act`, `ui.dce`, `dce_event` feed/effects,
+file handoff at character creation, `dgn.persist` state), the Kettleworks map and mechanisms, the run layer
+(console card, feed, objective), the ledger/settlement pattern and the ink office.
 
 ## Milestone 03 — modern RPG interface (EXPERIMENT branch, not in production)
 - Branch `claude/modern-rpg-interface-h3fkaq` (contains E01 unchanged; not merged). Preview: https://site-claude-modern-rpg-inter.dungeoncrawlexperience.pages.dev
@@ -170,7 +256,8 @@ Findings (not changed; for design review):
 ## Blocked
 - None.
 
-## Open questions for the owner
+## Open questions
+- M04: ChatGPT design review of the deliverable and the design discrepancies above (no owner playtest requested).
 - E01: playtest the preview (see Milestone 02 report), then design review before any merge.
 - M03: playtest the RPG interface preview (pickup, skills, spells/aiming) on the phone.
 - Game name (replaces "Working Title").

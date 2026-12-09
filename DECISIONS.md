@@ -122,7 +122,8 @@ master add no interaction API beyond 0.34.1's markers, triggerables, clouds and 
   `ui` data carries its options; the browser shows a console card and sends `dce_act`, which the engine
   validates (adjacency, command mode) and runs as a turn. No new key commands; tap and mouse both work.
 - **Outside**: the sponsor's office is an ink story (inkjs, MIT) compiled at build time; choices of patron,
-  crawler and aid reach the engine through one environment variable (`DCE_SPONSOR`) read at character
+  crawler and aid reach the engine as one line of text (the browser writes `/dce-sponsor.txt` in the
+  game's memory file system; native builds may use `DCE_SPONSOR`) read and removed at character
   creation and kept in `dgn.persist` (saved with the game; no save-format change, no `tag-version.h` bump).
 - **Consequences**: the engine reports the run state; the browser keeps a small ledger in localStorage
   (`dce.sponsor.v1`: debt, credits, standing with three patrons, last runs, a memorial). It settles a run when

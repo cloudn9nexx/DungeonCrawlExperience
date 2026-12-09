@@ -188,6 +188,58 @@ for seed = first, first + count - 1 do
   end
 end
 
+-- Paths the sequence above does not take: betrayal, bonding, purge.
+local function fresh(seed, setup)
+  debug.reset_rng(seed)
+  dgn.reset_level()
+  debug.reset_player_data()
+  debug.dungeon_setup()
+  dce_new_game(setup)
+  debug.goto_place("D:1")
+  debug.generate_level()
+  return dgn.persist.dce.st
+end
+local function has_event(id)
+  for _, e in ipairs(dgn.persist.dce.ev) do
+    if e.id == id then return true end
+  end
+  return false
+end
+for seed = first, first + count - 1 do
+  problems = { }
+  -- Betrayal: promise the Lamplighters the Heartstone, then send it to the Board.
+  local st = fresh(seed, "patron=lamp;recruit=ysolde;aid=beacon")
+  act("broker", "promise")
+  check(st.promise == "lamp", "promise not recorded")
+  act("core", "prime")
+  act("lift", "board")
+  local _, att = dce.count_named("Lamplighter")
+  check(st.core == "sent_board" and att == "hostile" and has_event("betrayed"),
+        "betrayal: core=" .. tostring(st.core) .. " crew=" .. tostring(att))
+  -- Bonding: mutations (its experience goes to DCSS's pool, applied next turn).
+  st = fresh(seed, "patron=quay;recruit=pell;aid=escort")
+  act("core", "attune_regen")
+  check(st.core == "attuned"
+        and you.get_base_mutation_level("regeneration") > 0
+        and you.get_base_mutation_level("electricity resistance") > 0,
+        "bonding: core=" .. tostring(st.core))
+  -- Purge: gas fills the specimen cells.
+  st = fresh(seed, "patron=board;recruit=marrow;aid=schematics")
+  act("cells", "purge")
+  local gassed = 0
+  for _, p in ipairs(dgn.find_marker_positions_by_prop("dce_zone", "cell")) do
+    if dgn.cloud_at(p.x, p.y) ~= "none" then gassed = gassed + 1 end
+  end
+  check(st.purged and gassed >= 20, "purge: clouds in " .. gassed .. " cells")
+  local line = string.format("seed %d betrayal/bonding/purge", seed)
+  if #problems > 0 then
+    failures = failures + 1
+    print(line .. "  FAIL: " .. table.concat(problems, "; "))
+  else
+    print(line .. "  ok")
+  end
+end
+
 -- A plain game (no sponsor) keeps an ordinary D:1.
 for seed = first, first + count - 1 do
   debug.reset_rng(seed)

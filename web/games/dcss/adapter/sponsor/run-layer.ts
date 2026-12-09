@@ -7,7 +7,7 @@
  * messages (dce.cc / dce.lua). Original code for this project.
  */
 import { play } from './sfx.ts';
-import type { DceData, Station } from './sponsor-state.ts';
+import type { BoxOffer, DceData, Station } from './sponsor-state.ts';
 
 export interface RunLayerHost {
   /** A control message for the game. */
@@ -19,6 +19,11 @@ export interface RunLayerView {
   ready: boolean;
   playing: boolean;
   dce: DceData | null;
+  /** Milestone 05: the sponsor's credits and box price factor (from the bid). */
+  credits?: number;
+  priceFactor?: number;
+  /** This crawler is the player's sponsored crawler. */
+  sponsored?: boolean;
 }
 
 const STYLE = `
@@ -57,6 +62,16 @@ const STYLE = `
 .dce-toast__text{font-size:13px}
 @keyframes dce-in{from{transform:translateY(-8px);opacity:0}}
 .dce-flash{position:absolute;inset:0;pointer-events:none;opacity:0}
+.dce-deskbtn{position:absolute;right:8px;pointer-events:auto;min-height:40px;padding:4px 10px;border-radius:12px;border:1px solid rgba(214,150,64,.7);
+  background:rgba(20,15,10,.88);color:#f3cf8a;font:700 12px/1.2 var(--font-display,system-ui,sans-serif);letter-spacing:.03em;cursor:pointer;
+  box-shadow:0 2px 10px rgba(0,0,0,.45);text-align:right}
+.dce-deskbtn[data-ready=true]{border-color:#7fc77a;color:#c8f0c0;animation:dce-pulse 1.6s ease-in-out infinite}
+@keyframes dce-pulse{50%{box-shadow:0 0 0 4px rgba(127,199,122,.35)}}
+.dce-deskbtn small{display:block;font-weight:600;color:#cbbd9f}
+.dce-desk{position:absolute;left:8px;right:8px;pointer-events:auto;max-width:30rem;margin:0 auto;box-sizing:border-box;padding:10px;
+  border:1px solid #7fc77a;border-radius:14px;background:rgba(18,22,16,.97);box-shadow:0 6px 24px rgba(0,0,0,.6);display:grid;gap:6px}
+.dce-desk h3{margin:0;font:700 14px/1.2 var(--font-display,system-ui,sans-serif);letter-spacing:.06em;text-transform:uppercase;color:#c8f0c0}
+.dce-desk p{margin:0;font-size:12px;color:#bfb299}
 @media (prefers-reduced-motion:reduce){.dce-console,.dce-toast{animation:none}}
 `;
 
@@ -70,6 +85,8 @@ const FLASH: Record<string, string> = {
   attune: 'rgba(200,120,255,.55)',
   drain: 'rgba(90,150,200,.4)',
   shake: 'rgba(255,140,60,.3)',
+  hazard: 'rgba(255,200,80,.25)',
+  achievement: 'rgba(255,230,120,.35)',
 };
 
 function h<K extends keyof HTMLElementTagNameMap>(
@@ -94,12 +111,17 @@ export class DceRunLayer {
   readonly #console: HTMLDivElement;
   readonly #feed: HTMLDivElement;
   readonly #flash: HTMLDivElement;
+  readonly #deskButton: HTMLButtonElement;
+  readonly #desk: HTMLDivElement;
   readonly #host: RunLayerHost;
   readonly #shakeTarget: HTMLElement;
   #signature = '';
   #collapsed = false;
   #lastStation = '';
   #ready = false;
+  #deskOpen = false;
+  #deskSignature = '';
+  #view: RunLayerView | null = null;
 
   constructor(container: HTMLElement, host: RunLayerHost) {
     this.#host = host;
@@ -121,9 +143,36 @@ export class DceRunLayer {
       'data-testid': 'dce-feed',
     });
     this.#flash = h('div', { class: 'dce-flash' });
-    this.#root = h('div', { class: 'dce-layer' }, [this.#flash, this.#objective, this.#feed, this.#console]);
+    this.#deskButton = h('button', {
+      class: 'dce-deskbtn',
+      type: 'button',
+      'data-testid': 'dce-desk-open',
+      'aria-label': 'Sponsor desk',
+    });
+    this.#deskButton.addEventListener('click', () => {
+      this.#deskOpen = !this.#deskOpen;
+      this.#deskSignature = '';
+      play('choose');
+      if (this.#view) this.update(this.#view);
+    });
+    this.#desk = h('div', {
+      class: 'dce-desk',
+      role: 'dialog',
+      'aria-label': 'Sponsor desk',
+      'data-testid': 'dce-desk',
+    });
+    this.#root = h('div', { class: 'dce-layer' }, [
+      this.#flash,
+      this.#objective,
+      this.#feed,
+      this.#console,
+      this.#deskButton,
+      this.#desk,
+    ]);
     this.#objective.hidden = true;
     this.#console.hidden = true;
+    this.#deskButton.hidden = true;
+    this.#desk.hidden = true;
     container.append(this.#style, this.#root);
   }
 
@@ -137,10 +186,14 @@ export class DceRunLayer {
     this.#objective.style.top = `${top + 6}px`;
     this.#feed.style.top = `${top + 34}px`;
     this.#console.style.bottom = `${bottom + 8}px`;
+    this.#deskButton.style.top = `${top + 34}px`;
+    this.#desk.style.top = `${top + 84}px`;
   }
 
   update(view: RunLayerView): void {
+    this.#view = view;
     this.#ready = view.ready;
+    this.#updateDesk(view);
     const run = view.dce?.run;
     const objective = view.playing && run?.here ? (run.objective ?? '') : '';
     this.#objective.hidden = !objective;
@@ -161,6 +214,76 @@ export class DceRunLayer {
     if (station.id !== this.#lastStation) this.#collapsed = false;
     this.#lastStation = station.id;
     this.#renderConsole(station, view.ready);
+  }
+
+  /** Milestone 05: the sponsor's side during the run (views, box tokens, boxes). */
+  #updateDesk(view: RunLayerView): void {
+    const run = view.dce?.run;
+    const show = view.playing && !!view.sponsored && !!run?.bg;
+    this.#deskButton.hidden = !show;
+    if (!show || !run) {
+      this.#desk.hidden = true;
+      this.#deskOpen = false;
+      return;
+    }
+    const tokens = run.tokens ?? 0;
+    const label = `${run.title ? `${run.title} · ` : ''}${(run.views ?? 0).toLocaleString('en')} views`;
+    const sub = tokens > 0 ? `${tokens} box${tokens > 1 ? 'es' : ''} ready` : 'Sponsor desk';
+    if (this.#deskButton.dataset.label !== label + sub) {
+      this.#deskButton.dataset.label = label + sub;
+      this.#deskButton.replaceChildren(label, h('small', {}, [sub]));
+    }
+    this.#deskButton.dataset.ready = String(tokens > 0);
+    const boxes = view.dce?.boxes ?? [];
+    const credits = view.credits ?? 0;
+    const factor = view.priceFactor ?? 1;
+    const signature = JSON.stringify([this.#deskOpen, tokens, boxes, credits, factor, view.ready, run.ask]);
+    if (signature === this.#deskSignature) return;
+    this.#deskSignature = signature;
+    this.#desk.hidden = !this.#deskOpen;
+    if (!this.#deskOpen) return;
+    const items: Node[] = [
+      h('h3', {}, ['Sponsor desk']),
+      h('p', {}, [
+        `${credits} cr. ${tokens > 0 ? 'The audience is watching: you can send a box.' : 'Views earn the next box.'}` +
+          (run.ask ? ` Your crawler asked for ${run.ask}.` : ''),
+      ]),
+    ];
+    if (tokens > 0) {
+      for (const box of boxes) items.push(this.#boxButton(box, credits, factor, view.ready));
+    }
+    const close = h('button', { class: 'dce-opt', type: 'button', 'data-testid': 'dce-desk-close' }, [
+      h('b', {}, ['Close']),
+    ]);
+    close.addEventListener('click', () => {
+      this.#deskOpen = false;
+      this.#deskSignature = '';
+      this.#updateDesk(view);
+    });
+    items.push(close);
+    this.#desk.replaceChildren(...items);
+  }
+
+  #boxButton(box: BoxOffer, credits: number, factor: number, ready: boolean): HTMLButtonElement {
+    const price = Math.round(box.cost * factor);
+    const button = h(
+      'button',
+      { class: 'dce-opt', type: 'button', 'data-box': box.id, 'data-testid': `dce-box-${box.id}` },
+      [
+        h('b', {}, [`${box.label} · ${price} cr${box.asked ? ' · asked for' : ''}`]),
+        h('span', {}, [box.note]),
+      ],
+    );
+    const off = !ready || price > credits;
+    if (off) button.setAttribute('disabled', '');
+    button.addEventListener('click', () => {
+      if (off || !this.#ready) return;
+      play('stamp');
+      this.#deskOpen = false;
+      this.#deskSignature = '';
+      this.#host.send('dce_box', { id: box.id });
+    });
+    return button;
   }
 
   #renderConsole(station: Station, ready: boolean): void {
@@ -211,6 +334,7 @@ export class DceRunLayer {
     const event = data as { type?: string; from?: string; text?: string; kind?: string };
     if (event.type === 'feed' && event.text) this.toast(event.from ?? '', event.text, event.kind ?? 'info');
     else if (event.type === 'fx' && event.kind) this.effect(event.kind);
+    else if (event.type === 'hazard') this.effect('hazard');
   }
 
   toast(from: string, text: string, kind = 'info'): void {

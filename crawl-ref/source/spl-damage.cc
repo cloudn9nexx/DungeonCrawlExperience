@@ -19,6 +19,7 @@
 #include "cloud.h"
 #include "colour.h"
 #include "coordit.h"
+#include "dce.h"
 #include "delay.h"
 #include "directn.h"
 #include "english.h"
@@ -3348,6 +3349,35 @@ spret cast_thunderbolt(actor *caster, int pow, coord_def aim, bool fail)
     }
 
     beam.glyph = 0; // FIXME: a hack to avoid "appears out of thin air"
+
+    // Dungeon Crawl Experience: the arc nearest the caster that touches
+    // water discharges into it, once.
+    if (dce_world_active())
+    {
+        for (const auto &entry : hitfunc.zapped)
+            if (entry.second > 0)
+                dce_shock_device(entry.first);
+        coord_def ground;
+        int best = INT_MAX;
+        for (const auto &entry : hitfunc.zapped)
+        {
+            const int d = entry.first.distance_from(hitfunc.origin);
+            if (entry.second > 0 && feat_is_water(env.grid(entry.first))
+                && d < best)
+            {
+                best = d;
+                ground = entry.first;
+            }
+        }
+        if (best != INT_MAX)
+        {
+            const int arc = hitfunc.arc_length[best];
+            dce_conduct(ground, thunderbolt_damage(pow, max(arc, 1)).roll()
+                                * 2 / 3,
+                        caster, "a thunderbolt in the water", 5, 40,
+                        actor_at(ground));
+        }
+    }
 
     for (const auto &entry : hitfunc.zapped)
     {

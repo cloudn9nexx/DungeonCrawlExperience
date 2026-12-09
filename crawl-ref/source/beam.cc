@@ -18,6 +18,7 @@
 
 #include "act-iter.h"
 #include "areas.h"
+#include "dce.h"
 #include "attack.h"
 #include "attitude-change.h"
 #include "bloodspatter.h"
@@ -1096,6 +1097,10 @@ void bolt::affect_cell()
         return;
 
     fake_flavour();
+
+    // Dungeon Crawl Experience: electricity entering water spreads through it.
+    if (flavour == BEAM_ELECTRICITY && !is_tracer() && !dce_grounded)
+        dce_grounded = dce_beam_cell(*this, pos());
 
     monster *m = monster_at(pos());
 

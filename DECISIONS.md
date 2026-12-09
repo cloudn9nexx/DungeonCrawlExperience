@@ -146,3 +146,53 @@ grounded in its actual mechanics, relationships and their purpose plus ChatGPT's
 with departures justified here; no silent generic-RPG substitutions; sponsorship is not recruitment.
 ChatGPT owns design, Claude optimizes implementation and flags consequential design conflicts. Acceptance and
 review include design fidelity. Original IP and the reuse-first strategy are unchanged; safeguards unchanged.
+
+## D20 — Milestone 05: sponsorship of existing crawlers, Earth backgrounds, water + electricity (engineering, experiment branch)
+Branch `ccr-411e465e-esq4jg` from M04 `4540f14` (M04 stays on `ccr-c6879142-3sgpfa`). Research and donors:
+SOURCES.md "Milestone 05 research"; DCC reference summarised for the handoff. Choices:
+- **Sponsorship replaces recruitment.** The office lists crawlers already in the dungeon (Earth people with a
+  public record, view count and circumstances). The player bids for a crawler's sponsor slot against a rival
+  sponsor's bid (Assay Board, Lamplighters, Quay Mutual, each with its own agenda); a tie or lower bid loses
+  the slot to the rival until the week turns. The winning bid sets a box-price factor for the whole run
+  (below 1.25×, standard 1×, above 0.75×) — adapted from DCC's bid-vs-fee discount/surcharge. A won slot with
+  a rival present makes the rival a co-sponsor who sends its own box when the crawler does what it wants.
+- **Player as sponsor, then crawler.** After winning, the player takes direct control. In the run, deeds earn
+  views (kills, kills through water, big kills, clutch kills, chains, achievements, set-piece moments); views
+  pass thresholds that unlock box tokens; the sponsor desk (in-run panel) spends a token plus credits on a box
+  chosen from offers that depend on what the crawler has done (water/spark boxes only after conduction or for
+  trades who use them, brawler box after kills, armour after big kills, an exceptional box after an
+  exceptional achievement). This is the "performance-driven opportunity / exceptional support" loop.
+- **Crawler agency.** The sponsor's pre-run note is a one-way vague hint; the crawler (the player in control)
+  may ignore it; honouring it pays a bonus, ignoring it is recorded as "had their own ideas". Uplink "ask"
+  options let the crawler request a kind of box; the sponsor decides. Departure from DCC: DCC's crawler is a
+  character the reader never controls; here the player controls the crawler, so agency is expressed as the
+  absence of any obligation (notes and boxes never force or block an action).
+- **Earth backgrounds, not fantasy jobs.** Species Human, DCSS job Wanderer as an empty shell; the background
+  (Electrician, Plumber, ER Nurse) sets stats, skills, ordinary kit, title (restored on load because DCSS
+  does not save the job title) and *knowledge* that changes console text and options (electrician: hot-wire
+  the rig, bypass the archive lock, reads conduction; plumber: hand-crank the drain without power, quiet
+  valves, back-flow the lab drains to flood the cable trench; nurse: release and stabilise the captive, sedate
+  the ogre, read the reactor's medical risk). Circumstances (a lightning rod, a phial, shears, a crew debt or
+  friendship, a permit) vary crawlers of the same trade.
+- **Reusable environmental interaction: electricity conducts through water** (`dce.cc dce_conduct`), only in
+  sponsored games (plain games stay DCSS). Any electric beam that crosses water (lightning bolt, any
+  BEAM_ELECTRICITY beam), a lightning rod arc touching water, or the arc breaker discharges into the connected
+  water body (8-way, ≤ 5 cells from the entry, ≤ 40 cells): non-flying actors standing in it take falloff
+  damage after DCSS's own electricity resistance; the player too. Kills credit the zapper. Devices react: the
+  archive's junction box shorts (lock fails open) when water reaches it (Phial of Floods, the plumber's
+  back-flow, any temporary flood) or when current or a lightning arc reaches it; the arc rig takes a charge
+  from a jolt. Water sources are native DCSS (deep/shallow water, Phial of Floods' temporary flood,
+  `temp_change_terrain`). Result: several unscripted routes to the same lock and to fights (flood a group,
+  then zap it).
+- **Settlement defects fixed.** Leaving the Kettleworks settles the Works chapter once and the run stays in
+  play; the run ends on death, abandoning, or leaving the dungeon ("bailed out"/"won" were ignored in M04 → a
+  run never settled). Crew/captive blame only for deaths the crawler caused (by hand, current, ally, or a
+  specimen the crawler released); captive credit only if she is alive and out.
+- **Reactor hazard readability.** Same damage and frequency once primed (earned power not weakened), but each
+  burst is announced one turn ahead: a directional warning message, a mist marker on the cell and a screen cue;
+  bursts never target the crawler's own or adjacent cells at warning time. A crawler who moves avoids it.
+- **No save-format change**: state in `dgn.persist` and `you.props`; ledger `dce.sponsor.v1` now version 2
+  (M04 ledgers migrate: credits, regard, memorial kept). Deferred per brief: audience simulation, permanent
+  economy, polished dialogue.
+Revert: drop the branch; the engine hooks are `beam.cc/h`, `spl-damage.cc`, `mon-death.cc`, `ng-setup.cc`,
+`startup.cc`, `tileweb.cc` (each a guarded call into `dce.cc`).

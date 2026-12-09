@@ -43,6 +43,19 @@
 #include "state.h"
 #include "stringutil.h"
 #include "view.h"
+#include "beam.h"
+#include "item-name.h"
+#include "mapdef.h"
+#include "mon-behv.h"
+#include "mon-death.h"
+#include "ng-setup.h"
+#include "skills.h"
+#include "spl-damage.h"
+#include "terrain.h"
+#include "tilepick.h"
+#include "unwind.h"
+#include <deque>
+#include <set>
 #ifdef USE_TILE_WEB
 #include "tileweb.h"
 #endif
@@ -62,12 +75,19 @@ bool dce_sponsored()
 // (its runtime reads the process environment only once, at start-up).
 static const char *SPONSOR_FILE = "/dce-sponsor.txt";
 
+// Read once per new game: the background (ng-setup) needs it before
+// dce_new_game hands it to Lua; the file is removed on reading.
+static string s_sponsor;
+static bool s_sponsor_read = false;
+
 static string _sponsor_data()
 {
+    if (s_sponsor_read)
+        return s_sponsor;
     string data;
     if (FILE *f = fopen(SPONSOR_FILE, "r"))
     {
-        char buf[512];
+        char buf[1024];
         const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
         fclose(f);
         data.assign(buf, n);
@@ -76,15 +96,53 @@ static string _sponsor_data()
     if (data.empty())
         if (const char *raw = getenv("DCE_SPONSOR"))
             data = raw;
-    return trimmed_string(data);
+    s_sponsor = trimmed_string(data);
+    s_sponsor_read = true;
+    return s_sponsor;
+}
+
+static const char *ACTIVE_KEY = "dce_active";
+
+bool dce_world_active()
+{
+    return you.props.exists(ACTIVE_KEY);
 }
 
 void dce_new_game()
 {
     const string raw = _sponsor_data();
+    // The next new game (native test scripts) reads afresh.
+    s_sponsor_read = false;
+    s_sponsor.clear();
     lua_stack_cleaner cln(dlua);
     if (!dlua.callfn("dce_new_game", "s", raw.c_str()))
         mprf(MSGCH_ERROR, "dce_new_game: %s", dlua.error.c_str());
+    dce_restore_title();
+}
+
+bool dce_give_background()
+{
+    const string raw = _sponsor_data();
+    if (raw.empty())
+        return false;
+    lua_stack_cleaner cln(dlua);
+    bool done = false;
+    if (!dlua.callfn("dce_give_background", "s>b", raw.c_str(), &done))
+    {
+        mprf(MSGCH_ERROR, "dce_give_background: %s", dlua.error.c_str());
+        return false;
+    }
+    return done;
+}
+
+void dce_restore_title()
+{
+    lua_stack_cleaner cln(dlua);
+    string title;
+    if (!dlua.callfn("dce_title", ">s", &title))
+        return;
+    if (!title.empty())
+        you.chr_class_name = title;
 }
 
 /// Stations on or next to the player, as "id@x,y" separated by ';'.
@@ -155,6 +213,18 @@ bool dce_handle_act(const JsonNode *node)
         mprf(MSGCH_ERROR, "dce_act: %s", dlua.error.c_str());
     }
     return true;
+}
+
+bool dce_handle_box(const JsonNode *node)
+{
+    JsonWrapper id = json_find_member(node, "id");
+    if (!id.node || id->tag != JSON_STRING || !dce_world_active())
+        return false;
+    lua_stack_cleaner cln(dlua);
+    bool sent = false;
+    if (!dlua.callfn("dce_box", "s>b", id->string_, &sent))
+        mprf(MSGCH_ERROR, "dce_box: %s", dlua.error.c_str());
+    return sent;
 }
 
 // ---------------------------------------------------------------------------
@@ -265,8 +335,12 @@ LUAFN(dce_set_attitude)
     int n = 0;
     for (monster_iterator mi; mi; ++mi)
     {
-        if (mi->mname.find(part) == string::npos || mi->attitude == att)
+        if ((mi->mname.find(part) == string::npos
+             && mi->name(DESC_PLAIN, true).find(part) == string::npos)
+            || mi->attitude == att)
+        {
             continue;
+        }
         mi->attitude = att;
         if (att == ATT_FRIENDLY)
             mi->flags |= MF_NO_REWARD;
@@ -288,8 +362,11 @@ LUAFN(dce_count_named)
     string att;
     for (monster_iterator mi; mi; ++mi)
     {
-        if (mi->mname.find(part) == string::npos)
+        if (mi->mname.find(part) == string::npos
+            && mi->name(DESC_PLAIN, true).find(part) == string::npos)
+        {
             continue;
+        }
         if (!n)
         {
             att = mi->friendly() ? "friendly"
@@ -360,8 +437,355 @@ LUAFN(dce_shock)
     return 1;
 }
 
+
+// ---------------------------------------------------------------------------
+// Milestone 05: conduction, devices and deeds
+// ---------------------------------------------------------------------------
+
+static const char *DEVICE_KEY = "dce_device";
+static bool s_conducting = false;
+
+/// Tells the content that a device was wetted or shocked.
+static void _device_event(const string &id, const char *what,
+                          const coord_def &c)
+{
+    lua_stack_cleaner cln(dlua);
+    if (!dlua.callfn("dce_device", "ssdd", id.c_str(), what, c.x, c.y))
+        mprf(MSGCH_ERROR, "dce_device: %s", dlua.error.c_str());
+}
+
+int dce_conduct(const coord_def &origin, int raw, const actor *agent,
+                const string &source, int maxdist, int cap, const actor *skip,
+                const actor *skip2)
+{
+    if (s_conducting || !in_bounds(origin) || raw <= 0
+        || !feat_is_water(env.grid(origin)))
+    {
+        return 0;
+    }
+    unwind_bool guard(s_conducting, true);
+
+    // The connected water within reach (8-way, like movement).
+    vector<coord_def> pool;
+    set<coord_def> seen = { origin };
+    deque<coord_def> todo = { origin };
+    while (!todo.empty() && (int)pool.size() < cap)
+    {
+        const coord_def c = todo.front();
+        todo.pop_front();
+        pool.push_back(c);
+        for (adjacent_iterator ai(c); ai; ++ai)
+        {
+            if (seen.count(*ai) || !in_bounds(*ai)
+                || !feat_is_water(env.grid(*ai))
+                || grid_distance(origin, *ai) > maxdist)
+            {
+                continue;
+            }
+            seen.insert(*ai);
+            todo.push_back(*ai);
+        }
+    }
+
+    bool visible = false;
+    for (const coord_def &c : pool)
+        if (you.see_cell(c))
+        {
+            visible = true;
+            flash_tile(c, LIGHTCYAN, 0);
+        }
+    if (visible)
+    {
+        mprf(MSGCH_WARN, "Electricity races through the water!");
+        animation_delay(120, true);
+        view_clear_overlays();
+    }
+    else
+        mprf(MSGCH_SOUND, "You hear a crackle over water.");
+
+    // Who stands in it.
+    vector<actor*> victims;
+    for (const coord_def &c : pool)
+        if (actor *a = actor_at(c))
+            if (a != skip && a != skip2 && !a->airborne())
+                victims.push_back(a);
+
+    int hits = 0, kills = 0;
+    const bool by_you = agent && agent->is_player();
+    for (actor *a : victims)
+    {
+        if (!a->alive())
+            continue;
+        const int dist = grid_distance(origin, a->pos());
+        const int dmg = max(1, raw * max(40, 100 - 15 * dist) / 100);
+        const int dealt = resist_adjust_damage(a, BEAM_ELECTRICITY, dmg);
+        if (dealt <= 0)
+        {
+            if (a->is_player())
+                mpr("The current runs over you harmlessly.");
+            continue;
+        }
+        hits++;
+        if (a->is_player())
+        {
+            mprf("You are jolted by %s!", source.c_str());
+            ouch(dealt, KILLED_BY_SOMETHING, MID_NOBODY, source.c_str());
+            continue;
+        }
+        monster *mon = a->as_monster();
+        if (you.can_see(*mon))
+            mprf("%s is jolted!", mon->name(DESC_THE).c_str());
+        mon->props["dce_conducted"] = by_you ? 1 : 2;
+        mon->hurt(agent, dealt, BEAM_ELECTRICITY, KILLED_BY_BEAM, "",
+                  source);
+        if (!mon->alive())
+            kills++;
+        else
+        {
+            mon->props.erase("dce_conducted");
+            if (agent)
+                behaviour_event(mon, ME_WHACK, const_cast<actor*>(agent));
+        }
+    }
+
+    // Machinery touching the charged water.
+    set<string> devices;
+    for (const coord_def &c : pool)
+        for (radius_iterator ri(c, 1, C_SQUARE); ri; ++ri)
+        {
+            const string id = env.markers.property_at(*ri, MAT_ANY,
+                                                      DEVICE_KEY);
+            if (!id.empty() && !devices.count(id))
+            {
+                devices.insert(id);
+                _device_event(id, "shock", *ri);
+            }
+        }
+
+    lua_stack_cleaner cln(dlua);
+    dlua.callfn("dce_on_conduct", "ddbds", hits, kills, by_you,
+                (int)pool.size(), source.c_str());
+    return hits;
+}
+
+bool dce_beam_cell(const bolt &beam, const coord_def &c)
+{
+    if (!dce_world_active() || s_conducting)
+        return false;
+    if (!in_bounds(c))
+        return false;
+    const string id = env.markers.property_at(c, MAT_ANY, DEVICE_KEY);
+    if (!id.empty())
+        _device_event(id, "shock", c);
+    if (!feat_is_water(env.grid(c)))
+        return false;
+    const int raw = beam.damage.roll() * 2 / 3;
+    // The actor in this cell and the beam's target take the beam itself,
+    // not the current as well.
+    const actor *target = in_bounds(beam.target) ? actor_at(beam.target)
+                                                 : nullptr;
+    dce_conduct(c, raw, beam.agent(), "a " + beam.name + " in the water", 5,
+                40, actor_at(c), target);
+    return true;
+}
+
+bool dce_shock_device(const coord_def &c)
+{
+    if (!dce_world_active() || s_conducting || !in_bounds(c))
+        return false;
+    const string id = env.markers.property_at(c, MAT_ANY, DEVICE_KEY);
+    if (id.empty())
+        return false;
+    _device_event(id, "shock", c);
+    return true;
+}
+
+void dce_monster_died(const monster &mons, int killer_raw, int killer_index)
+{
+    if (!dce_world_active())
+        return;
+    const killer_type killer = static_cast<killer_type>(killer_raw);
+    string by = "other";
+    string killer_name;
+    if (mons.props.exists("dce_conducted"))
+        by = mons.props["dce_conducted"].get_int() == 1 ? "conduct" : "current";
+    else if (YOU_KILL(killer))
+        by = "you";
+    else if (MON_KILL(killer) && !invalid_monster_index(killer_index))
+    {
+        const monster &k = env.mons[killer_index];
+        if (k.alive() || k.type != MONS_NO_MONSTER)
+        {
+            killer_name = k.name(DESC_PLAIN, true);
+            by = k.friendly() ? "ally" : "monster";
+        }
+    }
+    const string att = mons.friendly() ? "friendly"
+                     : mons.attitude == ATT_GOOD_NEUTRAL ? "peaceful"
+                     : mons.neutral() ? "neutral" : "hostile";
+    lua_stack_cleaner cln(dlua);
+    if (!dlua.callfn("dce_on_kill", "sdssssb",
+                     mons.name(DESC_PLAIN, true).c_str(),
+                     mons.get_experience_level(), by.c_str(),
+                     killer_name.c_str(), att.c_str(),
+                     mons.mname.c_str(), mons.is_summoned()))
+    {
+        mprf(MSGCH_ERROR, "dce_on_kill: %s", dlua.error.c_str());
+    }
+}
+
+// --- Lua helpers for Earth backgrounds (only during character creation) ---
+
+/// Gives an item from a spec ("potion of curing q:2") as starting kit.
+LUAFN(dce_give)
+{
+    item_list items;
+    const string err = items.add_item(luaL_checkstring(ls, 1));
+    if (!err.empty() || !items.size())
+        return luaL_error(ls, "bad item spec: %s", err.c_str());
+    const item_spec spec = items.get_item(0);
+    int plus = 0;
+    if (spec.props.exists(PLUS_KEY))
+        plus = spec.props[PLUS_KEY];
+    if (spec.props.exists(CHARGES_KEY))
+        plus = spec.props[CHARGES_KEY];
+    item_def *item = newgame_make_item(spec.base_type, spec.sub_type,
+                                       max(spec.qty, 1), plus, spec.ego);
+    lua_pushboolean(ls, item != nullptr);
+    return 1;
+}
+
+/// Sets a starting skill level (converted to points by the new-game code).
+LUAFN(dce_set_skill)
+{
+    const skill_type sk = str_to_skill_safe(luaL_checkstring(ls, 1));
+    if (sk == SK_NONE)
+        return luaL_error(ls, "unknown skill");
+    you.skills[sk] = luaL_safe_checkint(ls, 2);
+    return 0;
+}
+
+LUAFN(dce_set_stats)
+{
+    you.base_stats[STAT_STR] = luaL_safe_checkint(ls, 1);
+    you.base_stats[STAT_INT] = luaL_safe_checkint(ls, 2);
+    you.base_stats[STAT_DEX] = luaL_safe_checkint(ls, 3);
+    return 0;
+}
+
+/// Knows every kind of potion (or scroll) by sight.
+LUAFN(dce_know_all)
+{
+    const string what = luaL_checkstring(ls, 1);
+    const object_class_type cls = what == "scroll" ? OBJ_SCROLLS : OBJ_POTIONS;
+    const int n = cls == OBJ_SCROLLS ? (int)NUM_SCROLLS : (int)NUM_POTIONS;
+    for (int i = 0; i < n; i++)
+        identify_item_type(cls, i);
+    return 0;
+}
+
+/// Temporary shallow water on an open floor cell (like a phial's splash).
+LUAFN(dce_flood)
+{
+    const coord_def c(luaL_safe_checkint(ls, 1), luaL_safe_checkint(ls, 2));
+    const int dur = luaL_safe_checkint(ls, 3);
+    bool done = false;
+    if (in_bounds(c) && env.grid(c) == DNGN_FLOOR)
+    {
+        temp_change_terrain(c, DNGN_SHALLOW_WATER, dur, TERRAIN_CHANGE_FLOOD);
+        done = true;
+    }
+    lua_pushboolean(ls, done);
+    return 1;
+}
+
+/// Electricity into water at a cell: conduct(x, y, raw, maxdist, cap,
+/// source, by_player). Returns how many were hit.
+LUAFN(dce_conduct_lua)
+{
+    const coord_def c(luaL_safe_checkint(ls, 1), luaL_safe_checkint(ls, 2));
+    const int raw = luaL_safe_checkint(ls, 3);
+    const int maxdist = luaL_safe_checkint(ls, 4);
+    const int cap = luaL_safe_checkint(ls, 5);
+    const string source = lua_isstring(ls, 6) ? lua_tostring(ls, 6)
+                                              : "a live current";
+    const bool by_you = lua_toboolean(ls, 7);
+    lua_pushnumber(ls, dce_conduct(c, raw, by_you ? &you : nullptr, source,
+                                   maxdist, cap));
+    return 1;
+}
+
+/// Whether a cell holds water (permanent or temporary).
+LUAFN(dce_is_water)
+{
+    const coord_def c(luaL_safe_checkint(ls, 1), luaL_safe_checkint(ls, 2));
+    lua_pushboolean(ls, in_bounds(c) && feat_is_water(env.grid(c)));
+    return 1;
+}
+
+/// The player's title ("Electrician"), shown wherever the job name is.
+LUAFN(dce_set_title)
+{
+    you.chr_class_name = luaL_checkstring(ls, 1);
+    return 0;
+}
+
+/// Marks this game as sponsored (or not): the world rules follow.
+LUAFN(dce_set_active)
+{
+    if (lua_toboolean(ls, 1))
+        you.props[ACTIVE_KEY] = true;
+    else
+        you.props.erase(ACTIVE_KEY);
+    return 0;
+}
+
+/// The player's title as shown (tests).
+LUAFN(dce_title_lua)
+{
+    lua_pushstring(ls, you.chr_class_name.c_str());
+    return 1;
+}
+
+/// Names of the items in the pack, joined by "|" (tests).
+LUAFN(dce_inv)
+{
+    string names;
+    for (const item_def &item : you.inv)
+        if (item.defined())
+            names += item.name(DESC_PLAIN, false, true) + "|";
+    lua_pushstring(ls, names.c_str());
+    return 1;
+}
+
+/// Fires a lightning bolt from the player at a cell (tests of the beam
+/// path; content never calls this).
+LUAFN(dce_test_bolt)
+{
+    const coord_def target(luaL_safe_checkint(ls, 1), luaL_safe_checkint(ls, 2));
+    const int power = luaL_safe_checkint(ls, 3);
+    bolt beam;
+    zappy(ZAP_LIGHTNING_BOLT, power, false, beam);
+    beam.source = you.pos();
+    beam.target = target;
+    beam.set_agent(&you);
+    beam.range = LOS_RADIUS;
+    beam.fire();
+    return 0;
+}
+
+// Tests only: the player zaps a lightning rod's thunderbolt at a cell.
+LUAFN(dce_test_rod)
+{
+    const coord_def target(luaL_safe_checkint(ls, 1), luaL_safe_checkint(ls, 2));
+    const int power = luaL_safe_checkint(ls, 3);
+    PLUARET(boolean, cast_thunderbolt(&you, power, target, false)
+                     == spret::success);
+}
+
 static const struct luaL_Reg dce_dlib[] =
 {
+    { "test_rod",       dce_test_rod },
     { "take_turn",      dce_take_turn },
     { "ui_json",        dce_ui_json_lua },
     { "map_level",      dce_map_level },
@@ -374,6 +798,18 @@ static const struct luaL_Reg dce_dlib[] =
     { "event",          dce_event },
     { "getenv",         dce_getenv },
     { "shock",          dce_shock },
+    { "give",           dce_give },
+    { "set_skill",      dce_set_skill },
+    { "set_stats",      dce_set_stats },
+    { "know_all",       dce_know_all },
+    { "flood",          dce_flood },
+    { "conduct",        dce_conduct_lua },
+    { "is_water",       dce_is_water },
+    { "set_title",      dce_set_title },
+    { "set_active",     dce_set_active },
+    { "title",          dce_title_lua },
+    { "inv",            dce_inv },
+    { "test_bolt",      dce_test_bolt },
     { nullptr, nullptr }
 };
 

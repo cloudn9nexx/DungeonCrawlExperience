@@ -3,6 +3,7 @@
 #include "ng-setup.h"
 
 #include "adjust.h"
+#include "dce.h"
 #include "dungeon.h"
 #include "end.h"
 #include "files.h"
@@ -240,6 +241,11 @@ void give_items_skills(const newgame_def& ng)
     // Set available equipment slots for the player before trying to give them
     // any items.
     you.equipment.update();
+
+    // Dungeon Crawl Experience: an Earth background brings its own kit and
+    // skills instead of the job's.
+    if (dce_give_background())
+        return;
 
     create_wanderer();
 

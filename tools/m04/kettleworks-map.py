@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the Kettleworks map (Milestone 04) and checks its connectivity.
+"""Draws the Kettleworks map (Milestones 04-05) and checks its connectivity.
 
 Prints the MAP block used in crawl-ref/source/dat/des/dce/kettleworks.des.
 Edit the layout here, run `python3 tools/m04/kettleworks-map.py > /tmp/map`,
@@ -105,6 +105,12 @@ put(52, 18, 'S')                    # sealed door from the labs side
 put(60, 14, 'S')                    # sealed door from the camp side
 corridor(47, 27, 51, 27); corridor(51, 18, 51, 27)
 put(50, 17, 'E')                    # door console
+# Milestone 05: cable trench (x) under the archive lock, junction box (b).
+for y in range(19, 28):
+    put(51, y, 'x')
+for x in range(44, 51):
+    put(x, 27, 'x')
+put(51, 18, 'b')
 corridor(60, 10, 60, 13); put(60, 10, '+')
 put(65, 16, 'M')                    # instruction archive
 put(56, 16, '*'); put(62, 20, '*'); put(58, 20, '$'); put(64, 20, '%')
@@ -138,7 +144,7 @@ rows = [''.join(r) for r in g]
 
 
 def passable(c, drained=False, unsealed=False):
-    if c in '.+{([})]pqgekW$%*1234567PYCfijrszaN':
+    if c in '.+{([})]pqgekW$%*1234567PYCfijrszaNxb':
         return True
     if drained and c in 'wy':
         return True

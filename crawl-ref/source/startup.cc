@@ -305,6 +305,10 @@ static void _post_init(bool newc)
             set_shafted();
     }
 
+    // Dungeon Crawl Experience: the background's title is not in the save.
+    if (!newc)
+        dce_restore_title();
+
     // XXX: Any invalid level_id should do.
     level_id old_level;
     old_level.branch = NUM_BRANCHES;

@@ -12,7 +12,8 @@
 # O Heartstone reactor, u fallen crawler's cache (only after a death here).
 # g/e steam manifolds, p drop pad, q lift pad, y sunken passage, # grates,
 # h captive's grate, P captive (Nell), k cell floor, S archive seals, f escort, Y/C Lamplighters,
-# i j r s z a sight lines, N turn ticker.
+# i j r s z a sight lines, N turn ticker. Milestone 05: x cable trench
+# (floodable), b junction box (shorts the archive lock when wet or shocked).
 ###############################################################################
 
 NAME:    dce_kettleworks
@@ -23,9 +24,11 @@ KFEAT:   QLKJHREMZO = metal_statue
 KFEAT:   #h = iron_grate
 KFEAT:   S = sealed_door
 KFEAT:   y = deep_water
-KFEAT:   gepqkfijrszaNCYP = floor
+KFEAT:   gepqkfijrszaNCYPxb = floor
 FTILE:   pq = floor_metal_gold
 FTILE:   k = floor_metal_silver
+FTILE:   x = floor_iron
+FTILE:   b = floor_cage
 MARKER:  Q = lua:portal_desc { desc = "sponsor uplink", dce_station = "uplink", \
            feature_description_long = "A brass relay box bolted to the wall, its aerial threaded up the shaft. It carries your crawler's voice to the sponsor's office on Brindle Quay." }
 MARKER:  L = lua:portal_desc { desc = "freight lift controls", dce_station = "lift", \
@@ -36,8 +39,8 @@ MARKER:  J = lua:portal_desc { desc = "pump console", dce_station = "pump", \
            feature_description_long = "Controls for the gallery pumps and an arc breaker someone taped over." }
 MARKER:  H = lua:portal_desc { desc = "containment console", dce_station = "cells", \
            feature_description_long = "Cell controls for the Works' specimen labs. The Board bought and sold what was kept here." }
-MARKER:  R = lua:portal_desc { desc = "arc-welding rig", dce_station = "rig", \
-           feature_description_long = "A gantry welder wired straight to the reactor bus." }
+MARKER:  R = lua:portal_desc { desc = "arc-welding rig", dce_station = "rig", dce_device = "rig", \
+           feature_description_long = "A gantry welder wired straight to the reactor bus. Its capacitor would take a charge from any jolt of lightning." }
 MARKER:  E = lua:portal_desc { desc = "archive lock", dce_station = "archive", \
            feature_description_long = "A security lock. It takes Board warrants and staff badges." }
 MARKER:  M = lua:portal_desc { desc = "instruction archive", dce_station = "manuals", \
@@ -46,6 +49,9 @@ MARKER:  Z = lua:portal_desc { desc = "broker's table", dce_station = "broker", 
            feature_description_long = "The Lamplighters' ledger and pay chest." }
 MARKER:  O = lua:portal_desc { desc = "the Heartstone reactor", dce_station = "core", \
            feature_description_long = "A fist of red-gold crystal in a copper cage. The whole Works runs on it, and it is running too hot." }
+MARKER:  b = lua:portal_desc { desc = "junction box in the cable trench", dce_device = "junction", dce_zone = "trench", \
+           feature_description_long = "The archive lock's junction box, set in a shallow cable trench. Water or a jolt of current would short it, and the lock fails open." }
+MARKER:  x = lua:props_marker { dce_zone = "trench" }
 MARKER:  g = lua:props_marker { dce_zone = "steam_w" }
 MARKER:  e = lua:props_marker { dce_zone = "steam_e" }
 MARKER:  p = lua:props_marker { dce_zone = "pad" }
@@ -107,16 +113,16 @@ XvWWWWWWWWWJXXXXXXXXXXXv...........vXXXXXXXXXXXXXXXXvvvvvvvvSvvvvvvvv.vX
 XvWWwwwwwWWvXXXXXXXXXXXv.R.....2...vXXXXXXXXXXXXXXXXv..............vv.vX
 XvWWwwwwwWWvXXXXXXXXXXXv...........vXXXXXXXXXXXXXXXXv...*........M.vv.vX
 XvWWwwwwwWWvXXXXXXXXXXXv........%..vXXXXXXXXXXXXXXEvv..............vv.vX
-XvWWwwwwwWWvXXXXXXXXXXXv...........vXXXXXXXXXXXXXXv.S..............vv.vX
-XvWWwwwwwWWvXXXXXXXXXXXvvvvvv+vvvvvvXXXXXXXXXXXXXXv.v..............vv.vX
-XvWWwwwwwWWvXXvvvvvvvXvvvvvvv.vvvvvvvvXvvvvvvvXXXXv.v.....$...*.%..vv.vX
-XvWWwwwwwWWvXXvkkkkkvXvkkkkvv.vvkkkkkvXvkkkkkvXXXXv.v..............vv.vX
-XvWWww4wwWWvXXvkk5kkvXvkkkkvv.vvkk7kkvXvkk5kkvXXXXv.vvvvvvvvvvvvvvvvv.vX
-XvWWwwwwwWWvXXvkkkkkvXvkk6kvv.vvkkkkkvXvkkkkkvXXXXv.vXXXXXXXXXXXXXXXv.vX
-XvWWwwwwwWWvXXvkkkkkvXvkkkkvv.vvkkkkkvXvkkkkkvXXXXv.vXXXXXXXXXXXXXXXv.vX
-XvWWwwwwwWWvvvv#####vvv####vv.vv#####vvv#####vvXXXv.vXXXXXXXXXXXXXXXv.vX
-XvWWwwwwwWWv.........H.........................vvvv.vXXXXXXXXXXXXXXXv.vX
-XvWWwwwwwWW+....r...................................vXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWvXXXXXXXXXXXv...........vXXXXXXXXXXXXXXvbS..............vv.vX
+XvWWwwwwwWWvXXXXXXXXXXXvvvvvv+vvvvvvXXXXXXXXXXXXXXvxv..............vv.vX
+XvWWwwwwwWWvXXvvvvvvvXvvvvvvv.vvvvvvvvXvvvvvvvXXXXvxv.....$...*.%..vv.vX
+XvWWwwwwwWWvXXvkkkkkvXvkkkkvv.vvkkkkkvXvkkkkkvXXXXvxv..............vv.vX
+XvWWww4wwWWvXXvkk5kkvXvkkkkvv.vvkk7kkvXvkk5kkvXXXXvxvvvvvvvvvvvvvvvvv.vX
+XvWWwwwwwWWvXXvkkkkkvXvkk6kvv.vvkkkkkvXvkkkkkvXXXXvxvXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWvXXvkkkkkvXvkkkkvv.vvkkkkkvXvkkkkkvXXXXvxvXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWvvvv#####vvv####vv.vv#####vvv#####vvXXXvxvXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWWv.........H.........................vvvvxvXXXXXXXXXXXXXXXv.vX
+XvWWwwwwwWW+....r...........................xxxxxxxxvXXXXXXXXXXXXXXXv.vX
 XvWWwwwwwWWv...................................v.vvvXXXXXXXXXXXXXXXXv.vX
 XvWWwwwwwWWvvvvhhhhhvvv####vvvvv#####vvvvvvvvvvv.vXXXXXXXXXXXXXXXXXXv.vX
 XvWWw4wwwWWvXXvkkkkkvXvkkkkvXXXvkkkkkvXXXXvvvvvv+vvvvvvvvvvvvvvvvvvvv+vX

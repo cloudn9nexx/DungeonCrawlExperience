@@ -631,6 +631,12 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
     {
         c = dce_handle_act(obj.node) ? CK_MOUSE_CMD : CK_REDRAW;
     }
+    else if (msgtype == "dce_box"
+             && mouse_control::current_mode() == MOUSE_MODE_COMMAND)
+    {
+        // A sponsor box (Milestone 05): no turn passes.
+        c = dce_handle_box(obj.node) ? CK_MOUSE_CMD : CK_REDRAW;
+    }
     else if (msgtype == "set_option")
     {
         // this is an extremely brute force approach...

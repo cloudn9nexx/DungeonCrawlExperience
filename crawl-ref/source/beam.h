@@ -235,6 +235,7 @@ struct bolt
     mon_attitude_type attitude = ATT_HOSTILE; // attitude of whoever fired the bolt
     int foe_ratio = 0;           // 100* foe ratio (see mons_should_fire())
     map<mid_t, int> hit_count;   // how many times targets were affected
+    bool dce_grounded = false;   // electricity already went into water
     int foes_hurt = 0;               // number of foes actually hurt
     int foes_helped = 0;             // number of foes actually helped
     int friends_hurt = 0;            // number of friends actually hurt

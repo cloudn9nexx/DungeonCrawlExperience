@@ -57,6 +57,23 @@ Kettleworks content, `dce.cc`, `dce.lua`, the sponsor story and the shell layers
 | Calinou/kenney-interface-sounds @ 4596a49eaf5a533948d49a47467f606bcdea70ff | CC0 | UI sound samples | Compatible; not used (synthesized sounds kept the download small) |
 | google/fonts @ 1179807583d55291a13604e30b6affd988d08bb4 | OFL-1.1 (per family) | Display faces | Not added in M04; Special Elite there is Apache-2.0 (flag) |
 
+## Milestone 05 research (sponsorship, backgrounds, water + electricity): consulted, nothing copied
+
+Cloned outside the repo (`/home/user/donors/`), source read. Question: is there a mature, licence-compatible
+implementation of electricity conducting through water (or of temporary-water + lightning interplay) to reuse
+for the Kettleworks? None compatible exists; the conduction in `dce.cc` (8-way flood fill over water cells,
+distance falloff, DCSS's own `resist_adjust_damage`) is original. Sponsorship/background mechanics are original
+adaptations of the DCC reference (D20); no text or expression from the books is used.
+
+| Project @ commit | Licence | Looked at | Verdict |
+|---|---|---|---|
+| crawl/crawl master @ 852fe7fb8598569440e76e212df390a92d4f42bb | GPL-2.0-or-later | Phial of Floods / lightning rod / thunderbolt / `AF_CONTAM_WATER` temp water after 0.34.1 | No changes to backport; 0.34.1's `create_feat_splash`, `temp_change_terrain` and `cast_thunderbolt` are used as they are |
+| b-crawl/bcrawl @ d9800d219b5e0ab840c8065e44f875fa19dd63ff, Hellmonk/hellcrawl @ 1886dd7e54ed54f9cfa2baff6c7f3b7d5ef9a806, DungeonCrawl-org/DungeonCrawlChili @ 7559859906788834f46109a3d98b294e32d39138 | GPL-2.0-or-later | Water/electric interactions, backgrounds in forks | Nothing matching (no water conduction; backgrounds are ordinary jobs) |
+| 00-Evan/shattered-pixel-dungeon @ 0fbf411d7e785c4cd99e2459d5361e2c534d65f6 | GPL-3.0-or-later | `Electricity.java` (current spreads 4-way through water) | Closest design precedent; **blocked for copying** (GPL-3.0 → flag); idea only, re-designed for DCSS |
+| tmewett/BrogueCE @ 66231522a04d5fc71f91e338582e295b1c680ab7 | AGPL-3.0-or-later | Terrain promotion / dungeon features (flooding, machines) | Blocked for copying (AGPL → flag); reference only, no electricity-in-water system there |
+| NetHack/NetHack @ 88bd60674cd8e4e57ef7d8805c732da21f02ddc2 | NetHack General Public License | Pools, wands of lightning | Not GPL-compatible for copying; no conduction system |
+| CleverRaven/Cataclysm-DDA @ 3ff137a3df4be4bf2e288d1642802847c3c0861e | CC BY-SA 3.0 | Electricity fields, professions with skills/kit | Reimplement-only licence; ideas only (Earth professions with skills, kit and knowledge) |
+
 ## Libraries bundled into the website (installed by pnpm, not stored here)
 
 | Package | License |

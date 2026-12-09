@@ -22,6 +22,7 @@
 #include "corpse.h"
 #include "dactions.h"
 #include "database.h"
+#include "dce.h"
 #include "delay.h"
 #include "describe.h"
 #include "dgn-overview.h"
@@ -2587,6 +2588,9 @@ item_def* monster_die(monster& mons, killer_type killer,
                             && !mons_is_tentacle_segment(mons.type);
     const bool real_death    = !(timeout && mons.is_abjurable())
                                && !mons_reset && !was_banished;
+    // Dungeon Crawl Experience: deeds for the sponsor layer.
+    if (real_death && !silent)
+        dce_monster_died(mons, killer, killer_index);
     // Award experience for suicide if the suicide was caused by the
     // player.
     if (MON_KILL(killer) && monster_killed == killer_index)

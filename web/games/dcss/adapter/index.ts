@@ -27,12 +27,13 @@ import {
 import { DcssHud } from './hud.ts';
 import { DcssRpg, type SheetId } from './rpg.ts';
 import { DcssLauncher } from './launcher.ts';
-import { SponsorHub, type SponsorChoice } from './sponsor/hub.ts';
+import { SponsorHub } from './sponsor/hub.ts';
 import { DceRunLayer } from './sponsor/run-layer.ts';
 import {
-  RECRUITS,
-  beginRun,
-  crawlerName,
+  BIDS,
+  auction,
+  chargeBox,
+  drift,
   loadState,
   parseDce,
   recordSnapshot,
@@ -41,6 +42,7 @@ import {
   sponsorEnv,
   type DceData,
   type Fate,
+  type Offer,
   type RunRecord,
   type SponsorState,
 } from './sponsor/sponsor-state.ts';
@@ -200,6 +202,7 @@ class DcssAdapter implements GameAdapter {
   #sponsor: SponsorState = loadState(globalThis.localStorage);
   #dceText = '';
   #dce: DceData | null = null;
+  #pendingMemorial: string | undefined;
   #characters: SavedCharacter[] = [];
   /** A game process is running (the launcher is hidden). */
   #playing = false;
@@ -383,27 +386,38 @@ class DcssAdapter implements GameAdapter {
     if (!mount) return;
     this.#sponsor = loadState(globalThis.localStorage);
     this.#hub ??= new SponsorHub(mount, {
-      stake: (choice) => this.#stake(choice),
+      auction: (crawlerId, offer) => this.#auction(crawlerId, offer),
+      stake: (run) => this.#stake(run),
+      wait: () => {
+        this.#sponsor = drift(loadState(globalThis.localStorage));
+        saveState(globalThis.localStorage, this.#sponsor);
+        return this.#sponsor;
+      },
       close: () => this.#hub?.hide(),
     });
     this.#hub.show(this.#sponsor, settled);
   }
 
-  /** The writ is signed: a new character for the chosen crawler, with the sponsor's choices. */
-  #stake(choice: SponsorChoice): void {
-    const recruit = RECRUITS[choice.recruit];
-    if (!recruit) return;
-    const name = crawlerName(
-      choice.recruit,
-      this.#characters.map((c) => c.name),
-    );
-    const env = sponsorEnv(this.#sponsor, choice);
-    this.#sponsor = beginRun(this.#sponsor, name, choice);
+  /** Milestone 05: bid for a crawler's sponsor slot (the ledger is saved at once). */
+  #auction(crawlerId: string, offer: Offer) {
+    const state = loadState(globalThis.localStorage);
+    const taken = [...this.#characters.map((c) => c.name), ...Object.keys(state.active)];
+    const result = auction(state, crawlerId, offer, taken);
+    // Winning clears the ledger's memorial: the cache goes to this crawler.
+    if (result.won) this.#pendingMemorial = state.memorial;
+    this.#sponsor = result.state;
     saveState(globalThis.localStorage, this.#sponsor);
+    return result;
+  }
+
+  /** The slot is won: the player takes control of the crawler (an Earth-origin Human). */
+  #stake(run: RunRecord): void {
+    const env = sponsorEnv(this.#sponsor, run, this.#pendingMemorial);
+    this.#pendingMemorial = undefined;
     this.#hub?.hide();
-    const extra = ['-species', recruit.species, '-background', recruit.background];
-    if (recruit.weapon) extra.push('-extra-opt-first', `weapon=${recruit.weapon}`);
-    this.#launch(name, extra, { DCE_SPONSOR: env });
+    // The job underneath is replaced by the background (dce.lua dce_give_background).
+    const extra = ['-species', 'Human', '-background', 'Wanderer'];
+    this.#launch(run.name, extra, { DCE_SPONSOR: env });
   }
 
   /** Keeps the ledger's copy of the crawler's run up to date; settles it when they leave the Works. */
@@ -416,11 +430,11 @@ class DcssAdapter implements GameAdapter {
     if (!this.#dce || !this.#sponsor.active[name]) return;
     let next = recordSnapshot(this.#sponsor, name, this.#dce);
     if (this.#dce.run?.left) {
+      // The Works chapter settles once; the crawler stays in play.
+      const had = !!next.active[name]?.chapter;
       next = settleRun(next, name);
-      const settled = next.history[next.history.length - 1];
-      if (!next.active[name] && settled?.outcome) {
-        this.#runLayer?.toast('Ledger', settled.outcome.lines.join(' '), 'good');
-      }
+      const chapter = next.active[name]?.chapter;
+      if (!had && chapter) this.#runLayer?.toast('Ledger', chapter.lines.join(' '), 'good');
     }
     this.#sponsor = next;
     saveState(globalThis.localStorage, next);
@@ -429,7 +443,14 @@ class DcssAdapter implements GameAdapter {
   /** The game ended (death, abandonment): settle a sponsored crawler and show the office. */
   #settleOnExit(reason: string): RunRecord | undefined {
     const name = this.#launchName;
-    const fate: Fate | undefined = reason === 'dead' ? 'dead' : reason === 'quit' ? 'quit' : undefined;
+    // Escaping the dungeon by the arrival stairs ("bailed out") or winning ends the run alive.
+    const fates: Record<string, Exclude<Fate, 'alive'>> = {
+      dead: 'dead',
+      quit: 'quit',
+      'bailed out': 'out',
+      won: 'out',
+    };
+    const fate = fates[reason];
     if (!fate) return undefined;
     const before = this.#sponsor;
     const wasActive = !!before.active[name];
@@ -766,7 +787,7 @@ class DcssAdapter implements GameAdapter {
     let changed = false;
     for (const message of parseLines(lines)) {
       if (this.#tracker.apply(message)) changed = true;
-      if (message.msg === 'dce_event') this.#runLayer?.event((message as { data?: unknown }).data);
+      if (message.msg === 'dce_event') this.#dceEvent((message as { data?: unknown }).data);
       if (message.msg === 'msgs') {
         const update = this.#log.apply(
           message as { messages?: GameMessage[]; rollback?: number; old_msgs?: number },
@@ -781,6 +802,19 @@ class DcssAdapter implements GameAdapter {
     this.#hud?.update(this.#tracker.player);
     this.#publishContext();
     this.#updateRpg();
+  }
+
+  /** A game event for the run layer; a delivered sponsor box is charged to the ledger. */
+  #dceEvent(data: unknown): void {
+    const event = data as { type?: string; cost?: number } | null;
+    if (event?.type === 'box' && typeof event.cost === 'number') {
+      const name = this.#launchName;
+      if (this.#sponsor.active[name]) {
+        this.#sponsor = chargeBox(loadState(globalThis.localStorage), name, event.cost);
+        saveState(globalThis.localStorage, this.#sponsor);
+      }
+    }
+    this.#runLayer?.event(data);
   }
 
   /** Brings the RPG interface up to date with the game; re-fits the frame if the bar appeared or went. */
@@ -800,10 +834,14 @@ class DcssAdapter implements GameAdapter {
     if (rpg.height !== before) this.#applyPresentation();
     this.#trackDce();
     const context = this.#playing ? (this.debug.context ?? tracker.context()) : 'launcher';
+    const run = this.#sponsor.active[this.#launchName];
     this.#runLayer?.update({
       ready: context === 'map' && !rpg.openSheet,
       playing: this.#playing && tracker.inGame && context !== 'game-over',
       dce: this.#dce,
+      credits: this.#sponsor.credits,
+      priceFactor: BIDS[run?.bid ?? 'standard'].boxes,
+      sponsored: !!run,
     });
   }
 

@@ -111,9 +111,19 @@ string dce_ui_json()
         return "";
     lua_stack_cleaner cln(dlua);
     const string near = _stations_near_player();
-    if (!dlua.callfn("dce_ui", "s", near.c_str()) || !lua_isstring(dlua, -1))
+    string out;
+    if (!dlua.callfn("dce_ui", "s>s", near.c_str(), &out))
+    {
+        // Reported once per distinct error, so a content bug is visible.
+        static string last_error;
+        if (dlua.error != last_error)
+        {
+            last_error = dlua.error;
+            mprf(MSGCH_ERROR, "dce_ui: %s", dlua.error.c_str());
+        }
         return "";
-    return lua_tostring(dlua, -1);
+    }
+    return out;
 }
 
 bool dce_handle_act(const JsonNode *node)
@@ -150,6 +160,13 @@ bool dce_handle_act(const JsonNode *node)
 // ---------------------------------------------------------------------------
 // dlua library "dce"
 // ---------------------------------------------------------------------------
+
+/// What the browser receives (dce_ui_json), for tests of the C++ path.
+LUAFN(dce_ui_json_lua)
+{
+    lua_pushstring(ls, dce_ui_json().c_str());
+    return 1;
+}
 
 /// The action used the player's turn.
 LUAFN(dce_take_turn)
@@ -346,6 +363,7 @@ LUAFN(dce_shock)
 static const struct luaL_Reg dce_dlib[] =
 {
     { "take_turn",      dce_take_turn },
+    { "ui_json",        dce_ui_json_lua },
     { "map_level",      dce_map_level },
     { "contaminate",    dce_contaminate },
     { "brand_weapon",   dce_brand_weapon },

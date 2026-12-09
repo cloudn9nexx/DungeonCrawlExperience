@@ -167,6 +167,11 @@ for seed = first, first + count - 1 do
     end
     local ui = dce_ui("")
     check(ui:find('"core":"' .. st.core .. '"', 1, true), "ui lacks core state")
+    -- The same through the engine (what tileweb.cc sends), next to a station.
+    stand_by("uplink")
+    local sent = dce.ui_json()
+    check(sent:find('"id":"uplink"', 1, true) and sent:find('"core":"' .. st.core .. '"', 1, true),
+          "engine ui json wrong: " .. sent:sub(1, 80))
 
     local line = string.format("seed %d %-40s core=%s crew=%s ev=%d",
                                seed, setup[1], st.core, tostring(crew_att),

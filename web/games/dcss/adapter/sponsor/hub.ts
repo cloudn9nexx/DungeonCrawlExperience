@@ -55,6 +55,7 @@ const STYLE = `
 .dce-pips[data-neg=true]{color:#e06a5a}
 .dce-story{display:grid;gap:10px;padding:14px;border:1px solid rgba(239,230,210,.12);border-radius:14px;background:rgba(20,16,12,.9)}
 .dce-story p{margin:0}
+.dce-story p.dce-picked{color:#e7b34a;font-weight:600;padding-left:.6em;border-left:2px solid #e7b34a}
 .dce-story p.dce-fresh{animation:dce-fade .35s ease-out}
 @keyframes dce-fade{from{opacity:0;transform:translateY(4px)}}
 .dce-choices{display:grid;gap:8px}
@@ -240,6 +241,8 @@ export class SponsorHub {
         const button = h('button', { class: 'dce-choice', type: 'button' }, choiceLabel(choice.text));
         button.addEventListener('click', () => {
           play('choose');
+          // The chosen line stays in the transcript, so the writ reads back.
+          this.#story.append(h('p', { class: 'dce-picked' }, [choice.text.split(' — ')[0] ?? choice.text]));
           ink.ChooseChoiceIndex(choice.index);
           this.#continue();
           button.blur();

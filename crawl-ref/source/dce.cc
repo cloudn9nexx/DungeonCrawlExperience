@@ -18,6 +18,7 @@
 
 #include "dce.h"
 
+#include <cstdio>
 #include <cstdlib>
 
 #include "act-iter.h"
@@ -57,11 +58,32 @@ bool dce_sponsored()
     return active;
 }
 
+// The browser writes the sponsor's choices here before a new game starts
+// (its runtime reads the process environment only once, at start-up).
+static const char *SPONSOR_FILE = "/dce-sponsor.txt";
+
+static string _sponsor_data()
+{
+    string data;
+    if (FILE *f = fopen(SPONSOR_FILE, "r"))
+    {
+        char buf[512];
+        const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+        fclose(f);
+        data.assign(buf, n);
+        remove(SPONSOR_FILE);
+    }
+    if (data.empty())
+        if (const char *raw = getenv("DCE_SPONSOR"))
+            data = raw;
+    return trimmed_string(data);
+}
+
 void dce_new_game()
 {
-    const char *raw = getenv("DCE_SPONSOR");
+    const string raw = _sponsor_data();
     lua_stack_cleaner cln(dlua);
-    if (!dlua.callfn("dce_new_game", "s", raw ? raw : ""))
+    if (!dlua.callfn("dce_new_game", "s", raw.c_str()))
         mprf(MSGCH_ERROR, "dce_new_game: %s", dlua.error.c_str());
 }
 

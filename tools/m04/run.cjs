@@ -151,12 +151,12 @@ async function stake(page, phone) {
   else await button.click();
   await waitCtx(page, /start|map/, 240000);
   for (let i = 0; i < 10 && (await rpg(page)).context !== 'map'; i++) await page.waitForTimeout(1000);
-  const s = await waitCtx(page, 'map', 30000);
+  await waitCtx(page, 'map', 30000);
   await page.waitForTimeout(1500);
   const p = await playerPos(page);
   const arrival = glyph('{');
   origin = { x: p.x - arrival.x, y: p.y - arrival.y };
-  return s;
+  return rpg(page);
 }
 
 async function saveAndResume(page, name) {
@@ -204,7 +204,7 @@ async function saveAndResume(page, name) {
       await hubPick(page, phone, [/Assay Board/, /Marrow/, /Schematics/]);
       await shot(page, `${out}/${tag}-stake.png`);
       let s = await stake(page, phone);
-      check('Staked crawler is a Mountain Dwarf Fighter', /Mountain Dwarf/.test(s.player.species) && /Fighter/.test(s.player.title + s.player.job), `${s.player.species} ${s.player.title}`);
+      check('Staked crawler: Mountain Dwarf with a war axe, no creation prompts', /Mountain Dwarf/.test(s.player.species) && s.items.some((i) => /war axe/.test(i.name)), `${s.player.name}: ${s.player.species} ${s.player.title}; ${s.items.map((i) => i.name).join(', ')}`);
       let d = await dce(page);
       check('Kettleworks with Board contract', d?.run?.patron === 'board' && d.run.here, JSON.stringify(d?.run));
       await shot(page, `${out}/${tag}-arrival.png`);

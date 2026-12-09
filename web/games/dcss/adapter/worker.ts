@@ -79,6 +79,8 @@ let mod: CrawlModule | null = null;
 let args: string[] = [];
 /** Environment for the next game (DCE_SPONSOR: the sponsor's choices, dce.cc). */
 let env: Record<string, string> = {};
+/** Read and removed by the engine when it creates a character (dce.cc). */
+const SPONSOR_FILE = '/dce-sponsor.txt';
 let running = false;
 let syncChain: Promise<void> = Promise.resolve();
 
@@ -380,6 +382,11 @@ function start(): void {
   // The client attaches first, like a WebTiles server connecting the player.
   deliver(ATTACH);
   // Each game is a fresh module, so nothing carries over between games.
+  // Sponsor data for a new game (Milestone 04) goes in a file: the runtime
+  // reads its environment once, at start-up, so ENV set now may be too late.
+  const sponsor = mod.FS.analyzePath(SPONSOR_FILE).exists;
+  if (sponsor) mod.FS.unlink(SPONSOR_FILE);
+  if (env.DCE_SPONSOR) mod.FS.writeFile(SPONSOR_FILE, new TextEncoder().encode(env.DCE_SPONSOR));
   if (mod.ENV) Object.assign(mod.ENV, env);
   env = {};
   try {

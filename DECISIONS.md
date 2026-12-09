@@ -73,3 +73,14 @@ names exact hosts; a new preview address must be added there before a session ca
 force-push, no deletion, admins not enforced. The owner is the only account and cannot approve their own pull
 request, so they merge with GitHub's "bypass rules" tick box after playing the preview. Claude-side hooks also
 refuse pushes to `main`.
+
+## D14 — Experiment E01 built from one DCSS vault, forced onto D:3 (engineering, experiment only)
+Milestone 02 asks whether earlier access to a powerful situational tool makes better decisions. Built with
+DCSS's own vault language only (`dat/des/experiments/e01_opportunity.des`), no engine code: one optional side
+area (guarded hall → back room; narrow passage past a lone guard → dead-end alcove). The tool is one of DCSS's
+experience-recharging evokers, so it stays useful after the encounter; the pool honours DCSS's per-game item
+sets. Variant A puts it in the back room, B in the alcove; the other spot gets one consumable, so layout,
+monsters, trap and loot are the same in both. `PLACE: D:3` forces it onto every D:3 so every playtest meets it
+(normal DCSS would place it rarely). Variant is a seeded coin flip, overridable by a character name ending
+`-a`/`-b` so the owner and tests can pick it. Lives only on the experiment branch and its preview address;
+not a design approval; remove the file to revert.

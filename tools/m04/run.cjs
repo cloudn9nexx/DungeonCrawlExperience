@@ -58,7 +58,7 @@ const toGame = (p) => ({ x: p.x + origin.x, y: p.y + origin.y });
 const BLOCKED = new Set([...'XvhwySlnu#QLKJHREMZO']);
 const passable = (x, y) => y >= 0 && y < MAP.length && x >= 0 && x < MAP[y].length && !BLOCKED.has(MAP[y][x]);
 /** Shortest 8-way route over the vault's map (static terrain; dry land only). */
-function route(from, to) {
+function route(from, to, avoid = new Set()) {
   const key = (p) => `${p.x},${p.y}`;
   const prev = new Map([[key(from), null]]);
   const queue = [from];
@@ -68,7 +68,7 @@ function route(from, to) {
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++) {
         const q = { x: p.x + dx, y: p.y + dy };
-        if ((dx || dy) && passable(q.x, q.y) && !prev.has(key(q))) {
+        if ((dx || dy) && passable(q.x, q.y) && !avoid.has(key(q)) && !prev.has(key(q))) {
           prev.set(key(q), p);
           queue.push(q);
         }
@@ -83,14 +83,25 @@ const STEP = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', 
 
 /** Walks to a map cell one step at a time (fighting whatever stands in the way). */
 async function travel(page, target, label) {
+  // A peaceful crew member can stand in a corridor indefinitely (DCSS will not
+  // swap places with non-allies): after a few steps without moving, route around
+  // the blocked cell; clear the detour once the crawler moves again.
+  const avoid = new Set();
+  let last = null;
+  let still = 0;
   for (let tries = 0; tries < 600; tries++) {
     const s = await rpg(page);
     if (!s || s.context === 'game-over') throw new Error(`${label}: game over`);
     if (s.context !== 'map') {
       // "Really walk into that cloud of steam?": yes (standing still in the
-      // reactor's steam is worse than walking through it). Anything else
-      // (attack a peaceful?): no, and wait a turn. DCSS wants uppercase here.
+      // reactor's steam is worse than walking through it). --more--: continue.
+      // Anything else (attack a peaceful?): no, and wait a turn. DCSS wants
+      // uppercase here.
       const prompt = await page.evaluate(() => window.__rogueArchive.adapter.debug.text());
+      if (/--more--/.test(prompt)) {
+        await key(page, 'Enter', 300);
+        continue;
+      }
       const cloud = /Really walk into/.test(prompt);
       await key(page, cloud ? 'Y' : 'N', 300);
       if (!cloud) await key(page, 's', 300);
@@ -99,7 +110,22 @@ async function travel(page, target, label) {
     const g = await playerPos(page);
     const here = { x: g.x - origin.x, y: g.y - origin.y };
     if (here.x === target.x && here.y === target.y) return true;
-    const next = route(here, target)[0];
+    const at = `${here.x},${here.y}`;
+    still = at === last ? still + 1 : 0;
+    if (!still) avoid.clear();
+    last = at;
+    let path = route(here, target, avoid);
+    if (still >= 3) {
+      avoid.add(`${path[0].x},${path[0].y}`);
+      try {
+        path = route(here, target, avoid);
+      } catch {
+        avoid.clear();
+        await key(page, 's', 150);
+        continue;
+      }
+    }
+    const next = path[0];
     await key(page, STEP[`${next.x - here.x},${next.y - here.y}`], 120);
   }
   throw new Error(`${label}: could not reach ${JSON.stringify(target)}`);

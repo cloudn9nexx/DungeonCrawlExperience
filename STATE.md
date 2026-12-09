@@ -128,6 +128,11 @@ harmless on dry floor.
   box, close the tab without saving → game resumes before the purchase, ledger refunds it (122→88→122 cr);
   buy again + save/reload → exactly one phial, one charge.
 - M03 regressions (local build): `slice` 18/18, `desk` 11/11, `interrupt` 5/5.
+- **Live preview** (CI "Web build" run 48405043595 success; runtime manifest `0.34.1-33-g79da3cc6c7`;
+  production still `0.34.1-8-g6d7af98af2` = main 6d7af98, unchanged): spark (desktop) 15/15; flood (phone,
+  touch only, chip-opened console) 7/7, 0 key fallbacks; nurse 6/6; integrity 8/8; death 8/8.
+- Docs-only PR #1 to `main` (`claude/directives-1796849260`, CLAUDE.md + AGENTS.md only; CI success) awaits the
+  owner's merge.
 - Survival study (`tools/m05/survival.cjs`, novice bot: autoexplore, fight adjacent, potion < 35 %, rest,
   back off when hurt; fixed seeds 201–205, Playwright, fresh profile each):
   | Config | Before fix | After fix |

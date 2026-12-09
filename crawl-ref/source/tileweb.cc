@@ -16,6 +16,7 @@
 #include <unistd.h>
 #endif
 
+#include "ability.h"
 #include "artefact.h"
 #include "branch.h"
 #include "command.h"
@@ -29,6 +30,7 @@
 #include "invent.h"
 #include "item-name.h"
 #include "item-prop.h" // is_weapon()
+#include "items.h"
 #include "json.h"
 #include "json-wrapper.h"
 #include "lang-fake.h"
@@ -47,6 +49,8 @@
 #include "scroller.h"
 #include "showsymb.h"
 #include "skills.h"
+#include "spl-cast.h"
+#include "spl-util.h"
 #include "state.h"
 #include "stringutil.h"
 #include "throw.h"
@@ -377,6 +381,12 @@ static int _handle_cell_target(const coord_def &gc)
     return 0;
 }
 
+static void _ra_handle_skill(const JsonNode *node);
+static int _ra_handle_item(const JsonNode *node);
+// describe.cc: the description popup's item actions (browser interface).
+vector<pair<int, string>> ra_item_actions(const item_def &item);
+bool ra_item_action(item_def &item, int key);
+
 static int _handle_cell_click(const coord_def &gc, int button, bool force)
 {
     // describe
@@ -603,6 +613,17 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
             }
             c = CK_MOUSE_CMD;
         }
+    }
+    else if (msgtype == "ra_skill"
+             && mouse_control::current_mode() == MOUSE_MODE_COMMAND)
+    {
+        _ra_handle_skill(obj.node);
+        c = CK_REDRAW;
+    }
+    else if (msgtype == "ra_item"
+             && mouse_control::current_mode() == MOUSE_MODE_COMMAND)
+    {
+        c = _ra_handle_item(obj.node);
     }
     else if (msgtype == "set_option")
     {
@@ -1054,6 +1075,296 @@ template<class T> static bool _update_int(bool force, T& current, T next,
         return false;
 }
 
+// ---------------------------------------------------------------------------
+// Dungeon Crawl Experience: structured interface data (presentation only).
+//
+// The browser interface shows skills, spells, abilities, equipment and the
+// items underfoot from engine state instead of reading screen text. Sent as
+// the "ui" field of the player message, only when it changed. Nothing here
+// changes game state or what is saved. The spell and ability lists follow
+// Super Dungeon Crawl's webtiles-spells.patch (GPL-2.0-or-later, see
+// SOURCES.md); skills, floor items, equipment and the "ra_skill" control
+// message are this project's own.
+// ---------------------------------------------------------------------------
+
+/// The last "ui" object sent (its JSON text), to send it only when it changes.
+static string _ra_ui_last;
+
+static void _ra_write_tile(tileidx_t tile)
+{
+    tiles.json_open_array("tile");
+    const tileidx_t base_tile = tileidx_known_base_item(tile);
+    if (base_tile)
+        tiles.json_write_int(base_tile);
+    tiles.json_write_int(tile);
+    tiles.json_close_array();
+}
+
+static void _ra_write_actions(const item_def &item)
+{
+    tiles.json_open_array("actions");
+    for (const auto &action : ra_item_actions(item))
+    {
+        tiles.json_open_array();
+        tiles.json_write_string(string(1, (char) action.first));
+        tiles.json_write_string(action.second);
+        tiles.json_close_array();
+    }
+    tiles.json_close_array();
+}
+
+static void _ra_write_ui()
+{
+
+    // Memorised spells, in the cast menu's letter order.
+    vector<pair<int, spell_type>> spells;
+    for (const spell_type spell : you.spells)
+        if (spell != SPELL_NO_SPELL)
+            spells.emplace_back(get_spell_letter(spell), spell);
+    sort(spells.begin(), spells.end());
+    tiles.json_open_array("spells");
+    for (const auto &entry : spells)
+    {
+        const spell_type spell = entry.second;
+        tiles.json_open_object();
+        tiles.json_write_string("key", entry.first > 0
+                                        ? string(1, (char) entry.first) : "");
+        tiles.json_write_string("name", spell_title(spell));
+        tiles.json_write_string("schools", spell_schools_string(spell));
+        tiles.json_write_int("level", spell_difficulty(spell));
+        tiles.json_write_int("mp", spell_mana(spell));
+        tiles.json_write_int("fail", failure_rate_to_int(raw_spell_fail(spell)));
+        tiles.json_write_int("power", spell_power_percent(spell));
+        tiles.json_write_int("range", spell_range(spell, &you, -1, true));
+        tiles.json_write_bool("usable", you.magic_points >= spell_mana(spell)
+                                        && !spell_is_useless(spell, true, false));
+        const tileidx_t tile = tileidx_spell(spell);
+        tiles.json_write_int("tile", (int) tile);
+        tiles.json_write_int("tex", (int) get_tile_texture(tile));
+        tiles.json_close_object();
+    }
+    tiles.json_close_array();
+
+    // Every ability, in the ability menu's order.
+    tiles.json_open_array("abilities");
+    for (const talent &t : your_talents(true))
+    {
+        tiles.json_open_object();
+        tiles.json_write_string("key", t.hotkey > 0
+                                        ? string(1, (char) t.hotkey) : "");
+        tiles.json_write_string("name", ability_name(t.which));
+        tiles.json_write_string("cost", make_cost_description(t.which));
+        tiles.json_write_int("fail", failure_rate_to_int(t.fail));
+        tiles.json_write_bool("usable", check_ability_possible(t.which, true));
+        tiles.json_write_bool("god", t.is_invocation);
+        const tileidx_t tile = tileidx_ability(t.which);
+        tiles.json_write_int("tile", (int) tile);
+        tiles.json_write_int("tex", (int) get_tile_texture(tile));
+        tiles.json_close_object();
+    }
+    tiles.json_close_array();
+
+    // Skills in the skill menu's order, with training state.
+    tiles.json_write_bool("auto_training", you.auto_training);
+    // Gnolls train every skill at once: nothing can be changed (skill-menu.cc).
+    const bool fixed = you.has_mutation(MUT_DISTRIBUTED_TRAINING);
+    tiles.json_write_bool("fixed_training", fixed);
+    tiles.json_open_array("skills");
+    for (int i = 0; i < ndisplayed_skills; ++i)
+    {
+        const skill_type sk = skill_display_order[i];
+        if (is_invalid_skill(sk) || is_removed_skill(sk))
+            continue;
+        tiles.json_open_object();
+        tiles.json_write_int("id", (int) sk);
+        tiles.json_write_string("name", skill_name(sk));
+        tiles.json_write_int("level", you.skill(sk, 10, true));
+        tiles.json_write_int("effective", you.skill(sk, 10));
+        tiles.json_write_int("progress", get_skill_progress(sk, 100));
+        tiles.json_write_int("apt", species_apt(sk));
+        tiles.json_write_int("train", (int) you.train[sk]);
+        tiles.json_write_int("percent", (int) you.training[sk]);
+        tiles.json_write_int("target", (int) you.training_targets[sk]);
+        tiles.json_write_bool("can", !fixed && you.can_currently_train[sk]
+                                     && you.skills[sk] < MAX_SKILL_LEVEL);
+        tiles.json_write_bool("useless", is_useless_skill(sk));
+        tiles.json_write_bool("shown", (bool) you.should_show_skill[sk]);
+        tiles.json_write_int("manual", you.skill_manual_points[sk] > 0);
+        const tileidx_t tile = tileidx_skill(sk, you.train[sk]);
+        tiles.json_write_int("tile", (int) tile);
+        tiles.json_write_int("tex", (int) get_tile_texture(tile));
+        tiles.json_close_object();
+    }
+    tiles.json_close_array();
+
+    // What each inventory item's description offers (slot: [[key, verb]]).
+    tiles.json_open_object("item_actions");
+    for (int i = 0; i < ENDOFPACK; ++i)
+    {
+        const item_def &item = you.inv[i];
+        if (!item.defined())
+            continue;
+        tiles.json_open_array(to_string(i));
+        for (const auto &action : ra_item_actions(item))
+        {
+            tiles.json_open_array();
+            tiles.json_write_string(string(1, (char) action.first));
+            tiles.json_write_string(action.second);
+            tiles.json_close_array();
+        }
+        tiles.json_close_array();
+    }
+    tiles.json_close_object();
+
+    // Equipped inventory slots.
+    tiles.json_open_array("equipped");
+    for (int i = 0; i < ENDOFPACK; ++i)
+    {
+        const item_def &item = you.inv[i];
+        if (item.defined()
+            && you.equipment.find_equipped_slot(item) != SLOT_UNUSED)
+        {
+            tiles.json_write_int(i);
+        }
+    }
+    tiles.json_close_array();
+
+    // Items on the player's square, top first.
+    tiles.json_open_array("floor");
+    if (in_bounds(you.pos()))
+    {
+        for (stack_iterator si(you.pos(), true); si; ++si)
+        {
+            tiles.json_open_object();
+            tiles.json_write_string("name", si->name(DESC_A));
+            tiles.json_write_int("quantity", si->quantity);
+            tiles.json_write_int("base_type", si->base_type);
+            tiles.json_write_bool("useless", is_useless_item(*si, true));
+            _ra_write_tile(tileidx_item(*si));
+            _ra_write_actions(*si);
+            tiles.json_close_object();
+        }
+    }
+    tiles.json_close_array();
+}
+
+/// Writes the "ui" field into the open player message if it changed.
+static void _ra_send_ui(bool force_full)
+{
+    if (!you.on_current_level || you.species == SP_UNKNOWN)
+        return;
+    const size_t start = tiles.get_message().size();
+    tiles.json_open_object("ui");
+    _ra_write_ui();
+    const string written = tiles.get_message().substr(start);
+    // Unchanged: drop it (an object treated as empty is erased on close).
+    if (!force_full && written == _ra_ui_last)
+        tiles.json_treat_as_empty();
+    else
+        _ra_ui_last = written;
+    tiles.json_close_object(true);
+}
+
+/**
+ * "ra_item": an item's description action without the popup, while the game
+ * waits for a command: {slot: inventory slot | floor: n-th item underfoot,
+ * key: the popup's action key, or "?" for the description itself}.
+ */
+static int _ra_handle_item(const JsonNode *node)
+{
+    JsonWrapper key = json_find_member(node, "key");
+    if (!key.node || key->tag != JSON_STRING || !*key->string_)
+        return 0;
+    const int k = (unsigned char) key->string_[0];
+
+    item_def *item = nullptr;
+    JsonWrapper slot = json_find_member(node, "slot");
+    JsonWrapper floor = json_find_member(node, "floor");
+    if (slot.node && slot->tag == JSON_NUMBER)
+    {
+        const int s = (int) slot->number_;
+        if (s >= 0 && s < ENDOFPACK && you.inv[s].defined())
+            item = &you.inv[s];
+    }
+    else if (floor.node && floor->tag == JSON_NUMBER && in_bounds(you.pos()))
+    {
+        int n = (int) floor->number_;
+        for (stack_iterator si(you.pos(), true); si; ++si)
+            if (n-- == 0)
+            {
+                item = &*si;
+                break;
+            }
+    }
+    if (!item)
+        return CK_REDRAW;
+
+    if (k == '?')
+        describe_item(*item);
+    else
+        ra_item_action(*item, k);
+    return CK_MOUSE_CMD;
+}
+
+/**
+ * "ra_skill": the skill menu's training changes without the menu, while the
+ * game waits for a command (they take no time, like the menu):
+ * {skill, train: 0|1|2} sets a skill's training, {skill, target: tenths}
+ * its training target (0 clears it), {auto: bool} the training mode.
+ */
+static void _ra_handle_skill(const JsonNode *node)
+{
+    if (you.has_mutation(MUT_DISTRIBUTED_TRAINING))
+        return;
+
+    JsonWrapper autotrain = json_find_member(node, "auto");
+    if (autotrain.node && autotrain->tag == JSON_BOOL)
+    {
+        if (you.auto_training != autotrain->bool_)
+        {
+            you.auto_training = autotrain->bool_;
+            Options.default_manual_training = !you.auto_training;
+            Options.prefs_dirty = true;
+            FixedVector<training_status, NUM_SKILLS> tmp = you.train;
+            you.train = you.train_alt;
+            you.train_alt = tmp;
+            reset_training();
+        }
+        return;
+    }
+
+    JsonWrapper skill = json_find_member(node, "skill");
+    if (!skill.node || skill->tag != JSON_NUMBER)
+        return;
+    const int id = (int) skill->number_;
+    if (id < SK_FIRST_SKILL || id >= NUM_SKILLS)
+        return;
+    const skill_type sk = (skill_type) id;
+    if (is_removed_skill(sk))
+        return;
+
+    JsonWrapper train = json_find_member(node, "train");
+    if (train.node && train->tag == JSON_NUMBER)
+    {
+        const int st = (int) train->number_;
+        if (you.can_currently_train[sk] && you.skills[sk] < MAX_SKILL_LEVEL
+            && st >= 0
+            && st < NUM_TRAINING_STATUSES)
+        {
+            set_training_status(sk, (training_status) st);
+            reset_training();
+        }
+    }
+
+    JsonWrapper target = json_find_member(node, "target");
+    if (target.node && target->tag == JSON_NUMBER)
+    {
+        const int tenths = (int) target->number_;
+        if (tenths >= 0 && tenths <= MAX_SKILL_LEVEL * 10)
+            you.set_training_target(sk, tenths, false);
+    }
+}
+
 static bool _update_statuses(player_info& c)
 {
     bool changed = false;
@@ -1327,6 +1638,8 @@ void TilesFramework::_send_player(bool force_full)
                     you.quiver_action.get()->is_valid()
                                 && you.quiver_action.get()->is_enabled(),
                 "quiver_available");
+
+    _ra_send_ui(force_full);
 
     json_close_object(true);
 

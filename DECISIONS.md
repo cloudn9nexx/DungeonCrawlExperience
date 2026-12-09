@@ -84,3 +84,19 @@ monsters, trap and loot are the same in both. `PLACE: D:3` forces it onto every 
 (normal DCSS would place it rarely). Variant is a seeded coin flip, overridable by a character name ending
 `-a`/`-b` so the owner and tests can pick it. Lives only on the experiment branch and its preview address;
 not a design approval; remove the file to revert.
+
+## D15 — Milestone 03 interface: keep engine, client and saves; add an RPG layer fed by engine data (engineering, experiment branch)
+Compared selective reuse, substantial client adaptation and client replacement (donors pinned in SOURCES.md).
+Super Dungeon Crawl's mobile overlay targets DCSS trunk and a native app, is tied to its own HUD/renderer, and
+reads skills and the character screen from text; Polished Crawl and PocketZot are AGPL (reference only;
+copying would force a licence change) and replace the client wholesale, which would discard the working
+WebTiles map, menus, save/restore and conformance tests. Chosen: keep the engine, saves and upstream WebTiles
+client as the map and fallback for every screen; add presentation-only structured data in `tileweb.cc` (a `ui`
+object in the `player` message, sent only on change) and two command-mode control messages (`ra_item`,
+`ra_skill`) that run the engine's own item actions and training calls; build a native DOM layer in the adapter
+(`rpg.ts`: action bar with Bag / Here / Magic / Skills / Hero and quick slots; panels for inventory by
+category with item cards, ground items with selective pickup, spells and abilities, skills and training, hero
+summary). Targeting on touch: first tap previews (upstream `target_cursor`), a second tap on the same cell
+confirms (`click_cell`); Cancel/Escape backs out. Nothing new is written to saves (no `tag-version.h` change).
+Every panel offers the full DCSS screen as a fallback. Lives on branch `claude/modern-rpg-interface-h3fkaq` and
+its preview only; not merged.

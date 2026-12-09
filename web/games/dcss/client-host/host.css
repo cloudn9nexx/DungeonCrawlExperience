@@ -222,3 +222,12 @@ html.compact .newgame-choice .descriptions {
 html.compact .newgame-choice .descriptions:empty {
   display: none;
 }
+
+/*
+ * The shell's action bar (adapter/rpg.ts quick slots) replaces upstream's
+ * action panel of usable items, which would otherwise cover the map's corner.
+ */
+#action-panel,
+#action-panel-settings {
+  display: none !important;
+}

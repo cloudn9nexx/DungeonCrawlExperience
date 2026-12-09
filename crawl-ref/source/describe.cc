@@ -3936,6 +3936,57 @@ static bool _do_action(item_def &item, const command_type action)
     return false;
 }
 
+// Dungeon Crawl Experience (browser interface): an item's description
+// actions without its popup, for tileweb.cc's structured interface data
+// ("ui") and its "ra_item" control message. Same actions, keys and effects as
+// the description popup's; declared where used.
+vector<pair<int, string>> ra_item_actions(const item_def &item)
+{
+    static const map<command_type, pair<int, string>> act =
+    {
+        { CMD_WIELD_WEAPON,     { 'w', "wield" } },
+        { CMD_UNWIELD_WEAPON,   { 'u', "unwield" } },
+        { CMD_QUIVER_ITEM,      { 'q', "quiver" } },
+        { CMD_WEAR_ARMOUR,      { 'w', "wear" } },
+        { CMD_REMOVE_ARMOUR,    { 't', "take off" } },
+        { CMD_EVOKE,            { 'v', "evoke" } },
+        { CMD_READ,             { 'r', "read" } },
+        { CMD_WEAR_JEWELLERY,   { 'p', "put on" } },
+        { CMD_REMOVE_JEWELLERY, { 'r', "remove" } },
+        { CMD_QUAFF,            { 'q', "quaff" } },
+        { CMD_DROP,             { 'd', "drop" } },
+        { CMD_INSCRIBE_ITEM,    { 'i', "inscribe" } },
+        { CMD_PICKUP,           { 'g', "pick up" } },
+        { CMD_ADJUST_INVENTORY, { '=', "adjust" } },
+        { CMD_SET_SKILL_TARGET, { 's', "skill target" } },
+        { CMD_MAP_GOTO_TARGET,  { 'g', "go to" } },
+    };
+    vector<pair<int, string>> out;
+    bool push_quiver = false;
+    for (const command_type cmd : _allowed_actions(item))
+    {
+        const auto it = act.find(cmd);
+        if (it == act.end())
+            continue;
+        if (cmd == CMD_QUAFF)
+            push_quiver = true;
+        if (push_quiver && cmd == CMD_QUIVER_ITEM)
+            out.emplace_back('v', it->second.second);
+        else
+            out.push_back(it->second);
+    }
+    return out;
+}
+
+bool ra_item_action(item_def &item, int key)
+{
+    const command_type action = _get_action(key, _allowed_actions(item));
+    if (action == CMD_NO_CMD)
+        return false;
+    _do_action(item, action);
+    return true;
+}
+
 void target_item(item_def &item)
 {
     const skill_type skill = _item_training_skill(item);

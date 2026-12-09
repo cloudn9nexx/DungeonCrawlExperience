@@ -61,8 +61,15 @@ function usePortrait(): boolean {
   useEffect(() => {
     const media = window.matchMedia(query);
     const onChange = () => setPortrait(media.matches);
+    // Some browsers resize without a "change" event for the query: check on
+    // resize too, so the sideways layout never misses a rotation.
+    onChange();
     media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
+    window.addEventListener('resize', onChange);
+    return () => {
+      media.removeEventListener('change', onChange);
+      window.removeEventListener('resize', onChange);
+    };
   }, []);
   return portrait;
 }

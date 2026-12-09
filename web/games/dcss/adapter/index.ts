@@ -25,6 +25,7 @@ import {
   waitUntil,
 } from '@rogue-archive/game-api';
 import { DcssHud } from './hud.ts';
+import { DcssRpg, type SheetId } from './rpg.ts';
 import { DcssLauncher } from './launcher.ts';
 import {
   DCSS_COMMANDS,
@@ -38,6 +39,7 @@ import {
   type ControlState,
   type DcssContext,
   type KeyInput,
+  type KeySpec,
 } from './input.ts';
 import { MessageLog, type GameMessage } from './messages.ts';
 import type { FromWorker, SavedCharacter, ToWorker } from './protocol.ts';
@@ -58,6 +60,12 @@ interface ClientApi {
   /** Phones: show or hide the minimap popup; returns whether it is open. */
   toggleMinimap(): boolean;
   relayout(): void;
+  /** A control message for the game (upstream comm.send_message). */
+  send(msg: string, data?: Record<string, unknown>): void;
+  /** A data URL picture of tiles from a tile sheet ('' until the sheets load). */
+  tileImage(tiles: readonly number[], tex: number): string;
+  /** What a tap on the map does (client-host/host.js tap_policy). */
+  setTapMode(mode: 'aim' | 'look' | 'map' | null): void;
 }
 
 interface ClientBridge {
@@ -69,6 +77,10 @@ interface ClientBridge {
   zoom: number;
   /** Phones: a pinch ended at this zoom. */
   zoomChanged(zoom: number): void;
+  /** The player's own cell was tapped on the map. */
+  selfTap(): void;
+  /** A target was previewed by a tap while aiming or looking. */
+  targetPreview(pos: { x: number; y: number }): void;
 }
 
 export interface DcssDebugState {
@@ -82,10 +94,26 @@ export interface DcssDebugState {
   map: MapContext;
   /** The latched modifier for the next direction. */
   latch: 'run' | 'attack' | null;
+  /** The engine's structured interface data, for tests. */
+  readonly ui: unknown;
+  /** The inventory, for tests. */
+  readonly items: unknown;
+  /** The RPG panel open, if any. */
+  readonly sheet: string | null;
   /** The client's document (same origin), for tests. */
   document(): Document | null;
   /** Visible text of the client (map excluded), for tests. */
   text(): string;
+}
+
+/** Commands for the RPG interface's panels (`rpg:bag`...), from the dock. */
+const RPG = 'rpg:';
+
+/** "a", "Enter", "Ctrl+o" → a key. */
+function keySpec(name: string): KeySpec {
+  const ctrl = /^Ctrl\+(.)$/.exec(name);
+  if (ctrl) return { key: ctrl[1]!, code: `Key${ctrl[1]!.toUpperCase()}`, ctrl: true };
+  return { key: name };
 }
 
 function findFile(files: RuntimeFile[], path: string): RuntimeFile {
@@ -145,6 +173,9 @@ class DcssAdapter implements GameAdapter {
   #busyTimer: ReturnType<typeof setTimeout> | undefined;
   #presentation: Presentation | null = null;
   #hud: DcssHud | null = null;
+  /** The RPG interface: action bar, panels, aiming banner (rpg.ts). */
+  #rpg: DcssRpg | null = null;
+  #tapMode: 'aim' | 'look' | 'map' | null = null;
   #launcher: DcssLauncher | null = null;
   #characters: SavedCharacter[] = [];
   /** A game process is running (the launcher is hidden). */
@@ -181,12 +212,20 @@ class DcssAdapter implements GameAdapter {
       get inputMode() {
         return tracker.inputMode;
       },
+      get ui() {
+        return tracker.ui;
+      },
+      get items() {
+        return tracker.inventory.items();
+      },
+      sheet: null,
       document: () => this.#frame?.contentDocument ?? null,
       text: () => this.#frame?.contentDocument?.body.innerText ?? '',
     };
     Object.defineProperties(this.debug, {
       map: { get: () => ({ ...this.#map }), enumerable: true },
       latch: { get: () => this.#latch, enumerable: true },
+      sheet: { get: () => this.#rpg?.openSheet ?? null, enumerable: true },
     });
   }
 
@@ -263,6 +302,8 @@ class DcssAdapter implements GameAdapter {
           this.#settings = { ...this.#settings, mapZoom: zoom };
           this.#host?.emit({ type: 'setting-changed', key: 'mapZoom', value: zoom });
         },
+        selfTap: () => this.#rpg?.selfTap(),
+        targetPreview: () => undefined,
       };
       (frame as HTMLIFrameElement & { raBridge?: ClientBridge }).raBridge = bridge;
     });
@@ -272,6 +313,20 @@ class DcssAdapter implements GameAdapter {
 
     await Promise.all([ready, clientReady]);
     if (signal.aborted) return;
+    this.#rpg = new DcssRpg(
+      options.mount,
+      {
+        send: (msg, data) => this.#client?.send(msg, data),
+        keys: (keys) => {
+          for (const key of keys) this.#press(keyInput(keySpec(key)));
+        },
+        menuThen: (first, tag, then, prompt) => this.#menuThen(first, tag, then, prompt),
+        tile: (tiles, tex) => this.#client?.tileImage(tiles, tex) ?? '',
+        haptic: () => undefined,
+      },
+      () => this.#applyPresentation(),
+    );
+    this.#rpg.listenForKeys(frame.contentWindow);
     this.#attachFrameEvents(frame);
     this.#applyPresentation();
     host.emit({ type: 'status', status: { stage: 'ready' } });
@@ -332,6 +387,10 @@ class DcssAdapter implements GameAdapter {
       return;
     }
     if (input.type !== 'command') return;
+    if (input.commandId.startsWith(RPG)) {
+      this.#rpg?.toggle(input.commandId.slice(RPG.length) as SheetId);
+      return;
+    }
     // Latches for the next direction: Run (Shift) and Attack (Ctrl), one at a time.
     if (input.commandId === 'run' || input.commandId === 'attack') {
       const latch = input.commandId;
@@ -418,12 +477,15 @@ class DcssAdapter implements GameAdapter {
     if (!frame || !mount) return;
     const presentation = this.#presentation;
     const compact = !!presentation?.compact;
+    const bar = Math.round(this.#rpg?.height ?? 0);
     if (!compact) {
       this.#hud?.destroy();
       this.#hud = null;
       this.#drawer = false;
-      frame.style.inset = '0';
-      frame.style.width = frame.style.height = '100%';
+      frame.style.inset = '0 auto auto 0';
+      frame.style.width = '100%';
+      frame.style.height = `calc(100% - ${bar}px)`;
+      this.#rpg?.place(0, 0);
     } else {
       if (!this.#hud) {
         this.#hud = new DcssHud(
@@ -446,7 +508,8 @@ class DcssAdapter implements GameAdapter {
       // its default 300x150 size, not the space between the insets.
       frame.style.inset = `${top}px auto auto ${left}px`;
       frame.style.width = `calc(100% - ${left + right}px)`;
-      frame.style.height = `calc(100% - ${top + bottom}px)`;
+      frame.style.height = `calc(100% - ${top + bottom + bar}px)`;
+      this.#rpg?.place(top, bottom);
     }
     this.#client?.setClasses(
       [compact ? 'compact' : '', compact && this.#drawer ? 'drawer' : ''].filter(Boolean),
@@ -501,6 +564,8 @@ class DcssAdapter implements GameAdapter {
     clearTimeout(this.#busyTimer);
     this.#hud?.destroy();
     this.#hud = null;
+    this.#rpg?.destroy();
+    this.#rpg = null;
     this.#launcher?.destroy();
     this.#launcher = null;
     this.#frame?.remove();
@@ -609,6 +674,45 @@ class DcssAdapter implements GameAdapter {
     if (!changed) return;
     this.#hud?.update(this.#tracker.player);
     this.#publishContext();
+    this.#updateRpg();
+  }
+
+  /** Brings the RPG interface up to date with the game; re-fits the frame if the bar appeared or went. */
+  #updateRpg(): void {
+    const rpg = this.#rpg;
+    if (!rpg) return;
+    const before = rpg.height;
+    const tracker = this.#tracker;
+    rpg.update({
+      context: this.#playing ? (this.debug.context ?? tracker.context()) : 'launcher',
+      ui: tracker.ui,
+      items: tracker.inventory.items(),
+      player: tracker.player,
+      map: this.#map,
+      aimPrompt: tracker.aimPrompt,
+    });
+    if (rpg.height !== before) this.#applyPresentation();
+  }
+
+  /**
+   * Presses `first`, waits for the menu tagged `tag`, then presses `then`.
+   * If the game refuses the command (no menu opens), nothing more is pressed,
+   * so the next keys never become commands of their own.
+   */
+  async #menuThen(first: string, tag: string, then: readonly string[], prompt = false): Promise<boolean> {
+    this.#press(keyInput(keySpec(first)));
+    const ready = (): boolean =>
+      this.#tracker.menu?.tag === tag || (prompt && this.#tracker.context() === 'prompt');
+    try {
+      await waitUntil(ready, 2000, `the ${tag} menu`);
+    } catch {
+      // Never leave the game sitting in an unexpected prompt or menu.
+      const context = this.#tracker.context();
+      if (context === 'prompt' || context === 'menu') this.#press(keyInput(keySpec('Escape')));
+      return false;
+    }
+    for (const key of then) this.#press(keyInput(keySpec(key)));
+    return true;
   }
 
   /**
@@ -628,6 +732,12 @@ class DcssAdapter implements GameAdapter {
 
   #emitContext(context: DcssContext, force = false): void {
     this.debug.context = context;
+    const tap = context === 'aim' ? 'aim' : context === 'look' ? 'look' : context === 'map' ? 'map' : null;
+    if (tap !== this.#tapMode) {
+      this.#tapMode = tap;
+      this.#client?.setTapMode(tap);
+    }
+    this.#updateRpg();
     // Cover the client with a progress screen until DCSS shows something.
     if (this.#playing) {
       if (context === 'loading') this.#launcher?.showPreparing(this.#launchName);
@@ -663,6 +773,7 @@ class DcssAdapter implements GameAdapter {
       statPrompt: tracker.statPrompt,
       startKeys: tracker.startKeys,
       confirmWord: tracker.confirmWord,
+      floor: tracker.ui.floor.length,
     };
   }
 

@@ -1,6 +1,6 @@
 # STATE
 
-_Last updated: 2026-12-09 (Milestone 02 — experiment E01 on preview, awaiting owner playtest)_
+_Last updated: 2026-12-09 (Milestone 03 — RPG interface on its own preview, awaiting owner playtest; E01 still awaiting playtest)_
 
 ## Implementation
 - Unmodified Dungeon Crawl Stone Soup 0.34.1 compiled to WebAssembly; runs only in the player's browser
@@ -55,6 +55,43 @@ one-off hash address lists none of them.
 - Cloudflare lists an idle "queued" entry when a source branch changes; it never builds. Harmless; cleared
   by Claude when seen.
 - Claude sessions cannot delete branches, push tags or change GitHub settings (proxy refuses).
+
+## Milestone 03 — modern RPG interface (EXPERIMENT branch, not in production)
+- Branch `claude/modern-rpg-interface-h3fkaq` (contains E01 unchanged; not merged). Preview: PREVIEW_URL
+  (own saves). Approach and rationale: DECISIONS D15. Donors: SOURCES.md.
+- Engine (presentation only, nothing saved): `tileweb.cc` `ui` data in the `player` message + control
+  messages `ra_item`, `ra_skill`; `describe.cc` `ra_item_actions`/`ra_item_action`. Client host: tile images
+  for the layer, tap policy (preview then confirm while aiming/looking; tap on yourself opens "Here"), upstream
+  action panel hidden. Adapter: `rpg.ts`, `ui-data.ts`; dock shows "Pick up (n)" when items lie underfoot.
+  Shell: sideways layout also re-checked on resize.
+- Revert: drop the branch (no save-format change).
+
+### M03 verification (local build of this branch, Playwright Chromium; phone = Pixel 7 emulation, taps only)
+| Check | Portrait 412×915 | Landscape 915×412 | Desktop 1366×850 |
+|---|---|---|---|
+| Skills: training Off/Train/Focus, target set, auto/manual switch, no turn | PASS | PASS | panel opens/closes |
+| Bag: item card, Details, take off, drop 2 items | PASS | PASS | card + Details PASS |
+| Ground items visible (Here badge, dock "Pick up (n)"), selective pickup (1 of 2), pickup via dock | PASS | PASS | — |
+| Spell quick slot → aim; one tap previews (no turn; engine holds the MP while aiming); Cancel refunds | PASS | PASS | click + Escape PASS |
+| Second tap/click on the same cell casts | PASS | PASS | PASS |
+| Look: tap previews and stays in look mode, no turn | PASS | PASS | — |
+| Save from menu, reload, continue (turn, items, skill target kept) | PASS | PASS | — |
+| Keyboard play unchanged (i, Escape, movement); Escape closes panels | — | — | PASS |
+| Page errors | none | none | none |
+- Scripts: `tools/m03/slice.cjs` (18 checks), `desk.cjs` (11), `interrupt.cjs` (5), `explore.cjs`; unit tests
+  `web/games/dcss/tests/ui-data.test.ts`; `pnpm typecheck`, `pnpm test` (62), `pnpm lint`, check-sources pass.
+- Interruption: page reloaded with a panel open, no save → character continues from its last save point
+  (DCSS saves on level change and `S`; 3 turns rolled back, as before M03); panel state rebuilt, Bag correct.
+- Gnoll (cannot choose training): training controls hidden with an explanation; engine ignores `ra_skill`.
+- E01 on this build: seed 3, `M3-b`, MiBe, bot → D:3, jackal pack then killed by the ogre: same as the M02
+  seed-3 run (theme/guard predicted natively). E01 files unchanged.
+
+### M03 not verified / limits
+- Real phones, Safari/Firefox. Performance of the `ui` data on low-end phones (sent only on change).
+- Old dock still shown beside the new bar (Look, Explore, stairs, More…); consolidating it is next.
+- Details/Full-screen buttons open DCSS's own screens (fallback); comparison of two items is DCSS's text only.
+- No new animation or sound. Panels open only at the main command prompt.
+- Unsaved turns are lost if the page is dropped (DCSS save points; unchanged).
 
 ## Experiment E01 "Opportunity under pressure" (Milestone 02) — EXPERIMENT, not in production
 - Branch `ccr-79aa7364-hjhxsj` (session-assigned name; not merged; do not merge before design review).
@@ -132,4 +169,5 @@ Findings (not changed; for design review):
 
 ## Open questions for the owner
 - E01: playtest the preview (see Milestone 02 report), then design review before any merge.
+- M03: playtest the RPG interface preview (pickup, skills, spells/aiming) on the phone.
 - Game name (replaces "Working Title").

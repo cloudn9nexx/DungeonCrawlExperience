@@ -58,7 +58,8 @@ one-off hash address lists none of them.
 
 ## Milestone 04 — sponsor–crawler adventure "the Kettleworks" (EXPERIMENT branch, not in production)
 - Branch `ccr-c6879142-3sgpfa` (from M03 `claude/modern-rpg-interface-h3fkaq`; contains M03 and E01 unchanged;
-  not merged). Preview: PREVIEW_LINE
+  not merged). Preview: https://site-ccr-c6879142-3sgpfa.dungeoncrawlexperience.pages.dev/
+  (verified at build `0.34.1-27-gbb0707fc51`; later commits on the branch are records only).
 - Approach: DECISIONS D17 (architecture), D18 (ink + ZzFX), D19 (DCC design reference). Donors/research:
   SOURCES.md "Milestone 04 research". No save-format change (state in `dgn.persist`, already saved).
 - Flow: start screen → "Back a crawler" → sponsor's office (ink story: news of the last run, ledger, choice
@@ -114,7 +115,15 @@ sponsor tests: ledger, settlement, env text, ink story compiled and playable), `
 `python3 tools/check-sources.py` pass.
 Size: adapter chunk 236 KB (66 KB gzip, includes inkjs runtime and ZzFX); game data and wasm sizes
 essentially unchanged (5.9 MB + 6.3 MB gzip).
-PREVIEW_RESULTS
+Live preview (https://site-ccr-c6879142-3sgpfa.dungeoncrawlexperience.pages.dev/, build
+`0.34.1-27-gbb0707fc51`, CI "Web build" run 48346588000 success; same four runs, one fresh profile, same order):
+board desktop 8/8, Lamplighters phone 7/7 (this time with Board standing 2 from run 1, so the warrant aid was
+really offered), death phone 4/4, next crawler desktop 2/2; no page errors. Production
+(https://dungeoncrawlexperience.pages.dev/, `0.34.1-8-g6d7af98af2`) checked unchanged: no sponsor entry.
+Saves are separate by address (browser storage is per site), so preview runs do not appear in production.
+Earlier live attempts that failed were test-bot faults, fixed in `tools/m04/run.cjs`: lowercase answer to the
+steam prompt (DCSS wants Y/N), waiting inside steam (bot died; see balance finding), and walking into a
+peaceful crew member in a corridor (now routes around).
 
 ### M04 not verified / limits
 - Browser runs did not exercise: pressure console, archive (warrant/badge/pick/force), rig, manuals, broker

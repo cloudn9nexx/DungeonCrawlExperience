@@ -34,6 +34,7 @@ const STAND = {
   broker: { x: 60, y: 5 },
   rig: { x: 25, y: 16 },
   boiler: { x: 35, y: 7 },
+  memorial: { x: 46, y: 12 },
 };
 
 async function frameEval(page, fn, arg) {
@@ -86,9 +87,12 @@ async function travel(page, target, label) {
     const s = await rpg(page);
     if (!s || s.context === 'game-over') throw new Error(`${label}: game over`);
     if (s.context !== 'map') {
-      // A question (step into a cloud? attack a peaceful?): no; wait a turn.
-      await key(page, s.context === 'yesno' ? 'n' : 'Escape', 300);
-      await key(page, 's', 300);
+      // "Really walk into that cloud of steam?": yes while healthy, else wait
+      // it out. Anything else (attack a peaceful?): no.
+      const prompt = await page.evaluate(() => window.__rogueArchive.adapter.debug.text());
+      const cloud = /Really walk into/.test(prompt);
+      await key(page, cloud && s.player.hp > s.player.hp_max / 2 ? 'y' : 'n', 300);
+      if (!cloud || s.player.hp <= s.player.hp_max / 2) await key(page, 's', 300);
       continue;
     }
     const g = await playerPos(page);
@@ -149,7 +153,46 @@ async function stake(page, phone) {
   return rpg(page);
 }
 
+/** Dismisses the end-of-game screens (more, inventory, Goodbye) until the office shows. */
+async function throughEndScreens(page, phone) {
+  const hub = page.locator('[data-testid=dce-hub]');
+  const dock = page.getByRole('group', { name: 'Actions' });
+  for (let i = 0; i < 30 && !(await hub.isVisible().catch(() => false)); i++) {
+    const c = (await rpg(page))?.context;
+    if (phone && (c === 'more' || c === 'game-over')) {
+      const cont = dock.getByRole('button', { name: /^Continue/ });
+      if (await cont.count()) await cont.first().tap();
+    } else if (c && c !== 'launcher') {
+      await key(page, 'Escape', 300);
+      await key(page, 'Enter', 300);
+    }
+    await page.waitForTimeout(700);
+  }
+  await hub.waitFor({ state: 'visible', timeout: 30000 });
+}
+
+/** Abandons the character the way a player does: phone through the dock, desktop by keys. */
+async function abandon(page, phone) {
+  if (phone) {
+    const dock = page.getByRole('group', { name: 'Actions' });
+    await dock.getByRole('button', { name: 'More', exact: true }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: /^Quit \(abandon/ }).tap();
+    await waitCtx(page, 'text', 20000);
+    await dock.getByRole('button', { name: /^Abandon character/ }).tap();
+  } else {
+    await key(page, 'Control+q', 800);
+    await waitCtx(page, 'text', 20000);
+    await page.frameLocator('iframe.dcss-client').locator('body').pressSequentially('quit', { delay: 80 });
+    await key(page, 'Enter', 800);
+  }
+  await throughEndScreens(page, phone);
+}
+
 async function saveAndResume(page, name) {
+  // WebTiles coordinates are relative to where the player stood when the
+  // game was loaded: remember the map cell and re-anchor after loading.
+  const g0 = await playerPos(page);
+  const here = { x: g0.x - origin.x, y: g0.y - origin.y };
   await key(page, 'S', 800);
   for (let i = 0; i < 4; i++) {
     const c = (await rpg(page))?.context;
@@ -164,6 +207,8 @@ async function saveAndResume(page, name) {
   await launcher.getByRole('button', { name: new RegExp(`^Continue ${name},`) }).click();
   await waitCtx(page, 'map', 180000);
   await page.waitForTimeout(1500);
+  const g1 = await playerPos(page);
+  origin = { x: g1.x - here.x, y: g1.y - here.y };
 }
 
 (async () => {
@@ -177,7 +222,7 @@ async function saveAndResume(page, name) {
       // A plain game is ordinary DCSS: no Kettleworks, no sponsor layer.
       const launcher = page.locator('.dcss-launcher');
       await launcher.waitFor({ timeout: 180000 });
-      await launcher.getByLabel(/Plain game|New character/).fill('PlainM04');
+      await launcher.getByLabel('New character').fill('PlainM04');
       await launcher.getByRole('button', { name: 'Start' }).click();
       await waitCtx(page, /start|map/, 240000);
       check('Plain game starts', true);
@@ -186,7 +231,7 @@ async function saveAndResume(page, name) {
 
     await openHub(page, phone);
     const story = await page.locator('[data-testid=dce-story]').innerText();
-    const before = await ledger(page);
+    const before = (await ledger(page)) ?? { debt: 300, credits: 60, standing: { board: 0, lamp: 0, quay: 0 } };
     console.log('office:', story.slice(0, 300).replace(/\n+/g, ' / '));
     await shot(page, `${out}/${tag}-office.png`);
 
@@ -239,18 +284,22 @@ async function saveAndResume(page, name) {
       check('Core vented without shutdown codes: power off, grates drop', d.run.core === 'vented' && !d.run.power && d.run.cells === 'open', JSON.stringify(d.run));
       await shot(page, `${out}/${tag}-vented.png`);
       // Quit (abandon) the run: the sponsor settles it as given up.
-      await key(page, 'Control+q', 800);
-      for (let i = 0; i < 6; i++) {
-        const c = (await rpg(page))?.context;
-        if (c === 'yesno' || c === 'text') await page.frameLocator('iframe.dcss-client').locator('body').pressSequentially('yes');
-        await key(page, 'Enter', 800);
-        if (await page.locator('[data-testid=dce-hub]').isVisible().catch(() => false)) break;
-      }
-      await page.locator('[data-testid=dce-hub]').waitFor({ state: 'visible', timeout: 60000 });
+      await abandon(page, phone);
       const outcome = await page.locator('[data-testid=dce-outcome]').innerText();
       console.log('outcome:', outcome.replace(/\n+/g, ' / '));
       check('Abandoned run shows its outcome in the office', /gave up the writ/.test(outcome));
       await shot(page, `${out}/${tag}-outcome.png`);
+    } else if (scenario === 'memorial') {
+      // The crawler after a death in the Works finds their cache.
+      const fallen = before.memorial;
+      await hubPick(page, phone, [/Assay Board|Quay/, /Marrow/, /Escort|Schematics/]);
+      let s = await stake(page, phone);
+      const t = await use(page, phone, 'memorial', 'take');
+      const d = await dce(page);
+      const card = await page.locator('[data-testid=dce-console]').innerText().catch(() => '');
+      check('Next crawler finds the fallen crawler\'s cache', !!fallen && t.after > t.before && d.events.some((e) => /memorial|cache|took/i.test(e.id + e.text)), `fallen=${fallen}; ${card.slice(0, 120).replace(/\n+/g, ' / ')}`);
+      await shot(page, `${out}/${tag}-memorial.png`);
+      await abandon(page, phone);
     } else if (scenario === 'death') {
       await hubPick(page, phone, [/Quay/, /Pell/, /Escort/]);
       let s = await stake(page, phone);
@@ -274,11 +323,7 @@ async function saveAndResume(page, name) {
         await page.waitForTimeout(1500);
         if (i === 0) await shot(page, `${out}/${tag}-arc.png`);
       }
-      for (let i = 0; i < 12 && !(await page.locator('[data-testid=dce-hub]').isVisible().catch(() => false)); i++) {
-        await key(page, 'Escape', 700);
-        await key(page, 'Enter', 700);
-      }
-      await page.locator('[data-testid=dce-hub]').waitFor({ state: 'visible', timeout: 60000 });
+      await throughEndScreens(page, phone);
       const outcome = await page.locator('[data-testid=dce-outcome]').innerText();
       console.log('outcome:', outcome.replace(/\n+/g, ' / '));
       const l = await ledger(page);

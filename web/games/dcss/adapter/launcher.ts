@@ -170,7 +170,9 @@ export class DcssLauncher {
     sponsorButton.append(sponsorTitle, sponsorText);
     sponsorButton.addEventListener('click', () => callbacks.sponsor?.());
     sponsorButton.hidden = !callbacks.sponsor;
-    label.textContent = 'Plain game (no sponsor)';
+    // The plain game keeps its "New character" label (tests and players know it).
+    if (callbacks.sponsor)
+      newSection.prepend(paragraph('dcss-launcher__hint', 'Or a plain game, without a sponsor:'));
 
     card.append(heading, this.#notice, sponsorButton, this.#savesSection, newSection);
 

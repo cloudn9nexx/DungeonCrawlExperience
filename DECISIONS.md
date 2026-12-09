@@ -57,3 +57,13 @@ lead engineer (implementation, infrastructure, verification); Codex = independen
 criteria scale with task type (investigation, docs, fix, implementation, experiment, deployment); builds,
 deploys and owner playtests only where the task warrants them. Experiments are reversible and are not design
 approvals. Save compatibility is preserved by default.
+
+## D12 — Deploy addresses and branch names (engineering)
+Cloudflare project `dungeoncrawlexperience`: production = deploy branch `site-main` at
+https://dungeoncrawlexperience.pages.dev; preview = `site-<branch-slug>` at
+`https://site-<branch-slug>.dungeoncrawlexperience.pages.dev` (stable per branch; keeps its saves across
+builds). Each build also gets a one-off `<hash>.dungeoncrawlexperience.pages.dev` address with its own empty
+saves: not for playtesting. Only the branch named exactly `main` publishes production; a branch whose slug is
+`main` (e.g. `Main`) fails the build. Every push builds (no path filters), so creating a branch builds it.
+Sessions reach these hosts through the personal cloud environment `dungeoncrawlexperience`, whose allowlist
+names exact hosts; a new preview address must be added there before a session can test it.

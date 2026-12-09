@@ -70,9 +70,9 @@ MONS:    rat / jackal
 MONS:    goblin / hobgoblin
 MONS:    endoplasm w:6 / iron imp w:2 / ball python w:3
 MONS:    electric eel
-MONS:    ogre name:specimen n_adj
-MONS:    bullfrog name:specimen n_adj
-MONS:    jackal name:specimen n_adj
+MONS:    ogre name:specimen n_adj att:good_neutral
+MONS:    bullfrog name:specimen n_adj att:good_neutral
+MONS:    jackal name:specimen n_adj att:good_neutral
 KMONS:   P = human hd:2 hp:14 name:Nell_Cask att:good_neutral ; dagger
 : local att = DCE.crew_start() == "peaceful" and " att:good_neutral" or ""
 : kmons("C = human hd:2 hp:15 name:Lamplighter_cutter n_rpl" .. att ..

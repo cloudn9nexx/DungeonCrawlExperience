@@ -100,7 +100,10 @@ for seed = first, first + count - 1 do
     local esc = dce.count_named("Tobin Reeve")
     check((esc > 0) == (sp.aid == "escort"), "escort mismatch")
     check((station("memorial") ~= nil) == (sp.memorial ~= nil), "memorial mismatch")
-    check(dce.count_named("specimen") >= 4, "specimens missing")
+    local nspec, spec_att = dce.count_named("specimen")
+    check(nspec >= 4, "specimens missing")
+    -- Caged specimens do not stop travel; they turn when released.
+    check(spec_att == "peaceful", "caged specimens " .. tostring(spec_att))
 
     -- Uplink: the aid.
     if sp.aid == "schematics" then

@@ -54,58 +54,48 @@ const ledger = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('dc
 let origin = null; // game coordinates of map (0,0)
 const toGame = (p) => ({ x: p.x + origin.x, y: p.y + origin.y });
 
-/** Fights whatever is next to the crawler (auto-fight), for a while. */
-async function fight(page, rounds = 30) {
-  for (let i = 0; i < rounds; i++) {
-    const s = await rpg(page);
-    if (!s || s.context === 'game-over' || !s.player) return;
-    const d = await page.evaluate(() => window.__rogueArchive.adapter.debug.map);
-    if (!d.hostiles) return;
-    if (s.context !== 'map') {
-      await key(page, 'Escape', 300);
-      continue;
-    }
-    await key(page, 'Tab', 400);
+const BLOCKED = new Set([...'XvhwySlnu#QLKJHREMZO']);
+const passable = (x, y) => y >= 0 && y < MAP.length && x >= 0 && x < MAP[y].length && !BLOCKED.has(MAP[y][x]);
+/** Shortest 8-way route over the vault's map (static terrain; dry land only). */
+function route(from, to) {
+  const key = (p) => `${p.x},${p.y}`;
+  const prev = new Map([[key(from), null]]);
+  const queue = [from];
+  while (queue.length) {
+    const p = queue.shift();
+    if (p.x === to.x && p.y === to.y) break;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++) {
+        const q = { x: p.x + dx, y: p.y + dy };
+        if ((dx || dy) && passable(q.x, q.y) && !prev.has(key(q))) {
+          prev.set(key(q), p);
+          queue.push(q);
+        }
+      }
   }
+  if (!prev.has(key(to))) throw new Error(`no route to ${key(to)}`);
+  const path = [];
+  for (let p = to; p && key(p) !== key(from); p = prev.get(key(p))) path.unshift(p);
+  return path;
 }
+const STEP = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' };
 
-/** Travels to a map cell with the level map (X, cursor, '.'), fighting on the way. */
+/** Walks to a map cell one step at a time (fighting whatever stands in the way). */
 async function travel(page, target, label) {
-  const goal = toGame(target);
-  for (let attempt = 0; attempt < 25; attempt++) {
+  for (let tries = 0; tries < 600; tries++) {
     const s = await rpg(page);
-    if (s.context === 'game-over' || !s.player) throw new Error(`${label}: game over`);
+    if (!s || s.context === 'game-over') throw new Error(`${label}: game over`);
     if (s.context !== 'map') {
-      await key(page, 'Escape', 300);
+      // A question (step into a cloud? attack a peaceful?): no; wait a turn.
+      await key(page, s.context === 'yesno' ? 'n' : 'Escape', 300);
+      await key(page, 's', 300);
       continue;
     }
-    const p = await playerPos(page);
-    let dx = goal.x - p.x;
-    let dy = goal.y - p.y;
-    if (!dx && !dy) return true;
-    const d = await page.evaluate(() => window.__rogueArchive.adapter.debug.map);
-    if (d.adjacent) {
-      await fight(page);
-      continue;
-    }
-    await key(page, 'X', 600);
-    const keys = [];
-    while (Math.abs(dx) >= 8) keys.push(dx > 0 ? 'L' : 'H'), (dx -= Math.sign(dx) * 8);
-    while (Math.abs(dy) >= 8) keys.push(dy > 0 ? 'J' : 'K'), (dy -= Math.sign(dy) * 8);
-    while (dx) keys.push(dx > 0 ? 'l' : 'h'), (dx -= Math.sign(dx));
-    while (dy) keys.push(dy > 0 ? 'j' : 'k'), (dy -= Math.sign(dy));
-    for (const k of keys) await key(page, k, 40);
-    await key(page, '.', 600);
-    // Travel runs until arrival or an interruption (a monster comes into view).
-    for (let i = 0; i < 40; i++) {
-      await page.waitForTimeout(250);
-      const c = (await rpg(page))?.context;
-      if (c === 'map' || c === 'game-over') break;
-    }
-    const after = await rpg(page);
-    if (after.context !== 'map') await key(page, 'Escape', 300);
-    const d2 = await page.evaluate(() => window.__rogueArchive.adapter.debug.map);
-    if (d2.hostiles) await fight(page);
+    const g = await playerPos(page);
+    const here = { x: g.x - origin.x, y: g.y - origin.y };
+    if (here.x === target.x && here.y === target.y) return true;
+    const next = route(here, target)[0];
+    await key(page, STEP[`${next.x - here.x},${next.y - here.y}`], 120);
   }
   throw new Error(`${label}: could not reach ${JSON.stringify(target)}`);
 }

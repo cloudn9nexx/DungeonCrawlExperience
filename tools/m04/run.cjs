@@ -87,12 +87,13 @@ async function travel(page, target, label) {
     const s = await rpg(page);
     if (!s || s.context === 'game-over') throw new Error(`${label}: game over`);
     if (s.context !== 'map') {
-      // "Really walk into that cloud of steam?": yes while healthy, else wait
-      // it out. Anything else (attack a peaceful?): no.
+      // "Really walk into that cloud of steam?": yes (standing still in the
+      // reactor's steam is worse than walking through it). Anything else
+      // (attack a peaceful?): no, and wait a turn. DCSS wants uppercase here.
       const prompt = await page.evaluate(() => window.__rogueArchive.adapter.debug.text());
       const cloud = /Really walk into/.test(prompt);
-      await key(page, cloud && s.player.hp > s.player.hp_max / 2 ? 'y' : 'n', 300);
-      if (!cloud || s.player.hp <= s.player.hp_max / 2) await key(page, 's', 300);
+      await key(page, cloud ? 'Y' : 'N', 300);
+      if (!cloud) await key(page, 's', 300);
       continue;
     }
     const g = await playerPos(page);

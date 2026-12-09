@@ -123,6 +123,10 @@ PREVIEW_RESULTS
   gain is applied by DCSS on the next turn and is not checked there).
 - Walking in browser tests uses keys (phone too); touch walking was verified in M03, not repeated here.
 - Real phones, Safari/Firefox; balance (e.g. how often a crawler dies before the reactor) not assessed.
+- Balance finding (not changed): once the reactor is primed, a steam or sparks burst lands within 5 cells of
+  the crawler on 1 turn in 5 and can cover them. On the live preview an XL1 Mountain Dwarf test bot died in
+  steam on the way back to the lift (the bot waited inside the cloud; a player would step out). Whether this
+  is too harsh is a design call.
 - Sounds (ZzFX) not heard in tests (headless); sound toggle stored, default on.
 - Ledger is per browser and per address, like saves; clearing site data resets it.
 

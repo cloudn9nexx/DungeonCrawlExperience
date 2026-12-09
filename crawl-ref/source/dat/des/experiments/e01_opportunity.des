@@ -1,0 +1,100 @@
+###############################################################################
+# e01_opportunity.des: Experiment E01 "Opportunity under pressure".
+#
+# EXPERIMENT ONLY (Milestone 02). Not a design approval; not for production.
+#
+# One optional side area on every D:3. A guarded hall leads to a back room;
+# a narrow side passage, past a lone guard, leads to a dead-end alcove.
+# One rechargeable evoker (the "resource") and one consumable are placed:
+#   Variant A: resource in the back room, consumable in the alcove.
+#   Variant B: resource in the alcove,    consumable in the back room.
+# Layout, monsters, trap and the back room's other loot are drawn the same way
+# in both variants. Variant is a coin flip from the game seed; a character
+# name ending in "-a" or "-b" (any case) forces it, for playtests and tests.
+# The draw is stored in dgn.persist.e01 for test inspection.
+###############################################################################
+
+NAME:   e01_opportunity
+TAGS:   no_monster_gen no_item_gen no_trap_gen uniq_e01
+PLACE:  D:3
+ORIENT: float
+{{
+  local name = string.lower(you.name())
+  local variant
+  if string.find(name, "%-a$") then
+    variant = "A"
+  elseif string.find(name, "%-b$") then
+    variant = "B"
+  else
+    variant = crawl.coinflip() and "A" or "B"
+  end
+
+  -- Rechargeable evokers (recharge with experience), only those this game
+  -- may still generate.
+  local pool = {}
+  for _, it in ipairs({ "phial of floods", "lightning rod",
+                        "tin of tremorstones", "phantom mirror",
+                        "box of beasts", "sack of spiders",
+                        "condenser vane", "Gell's gravitambourine" }) do
+    if items.pickable(it) then
+      table.insert(pool, it)
+    end
+  end
+  local resource = #pool > 0 and util.random_from(pool) or "wand of iceblast"
+  local consumable = util.random_from({ "potion of heal wounds",
+                                        "potion of haste",
+                                        "scroll of blinking",
+                                        "scroll of fog" })
+  if variant == "A" then
+    kitem("P = " .. resource)
+    kitem("Q = " .. consumable .. " q:1")
+  else
+    kitem("P = " .. consumable .. " q:1")
+    kitem("Q = " .. resource)
+  end
+
+  -- Hall occupants: 1 leader, 2 followers (x4), 3 support.
+  local themes = {
+    gnolls  = { "gnoll sergeant", "gnoll", "gnoll bouda" },
+    orcs    = { "orc warrior", "orc", "orc priest" },
+    kobolds = { "kobold brigand", "kobold", "kobold demonologist" },
+    beasts  = { "hound", "jackal", "hound" },
+  }
+  local theme = util.random_from({ "gnolls", "orcs", "kobolds", "beasts" })
+  mons(themes[theme][1])
+  mons(themes[theme][2])
+  mons(themes[theme][3])
+
+  -- Lone guard on the side passage.
+  local guard = util.random_from({ "ogre", "black bear", "orc warrior" })
+  kmons("S = " .. guard)
+
+  -- Side-passage trap: alarm, net, or none.
+  local trap = util.random_from({ "alarm trap", "net trap", "none" })
+  if trap == "none" then
+    subst("^ = .")
+  else
+    kfeat("^ = " .. trap)
+  end
+
+  dgn.persist.e01 = { variant = variant, resource = resource,
+                      consumable = consumable, theme = theme,
+                      guard = guard, trap = trap }
+}}
+NSUBST: J = 2=n / *=x
+NSUBST: K = 3=c / *=.
+MAP
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxx.....xxxxxxxx.....xx
+xxxxxxxxxxxx..S..xxxxxxxx...Q.xx
+xxxx....^.....................xx
+xxxx.xxxxxJxxJxxJxxJxxxxxxxxxxxx
+xxxx.xxx..............xxxxxxxxxx
+xx.....x...K......K...x.......xx
+xx.....x.......2....2.x.....$.xx
+@......+..K...2...1...+.....P.xx
+xx.....x.......2....3.x.....*.xx
+xx.....x...K......K...x.......xx
+xxxx.xxx..............xxxxxxxxxx
+xxxx@xxxxxxxxxxxxxxxxxxxxxxxxxxx
+ENDMAP

@@ -310,10 +310,13 @@ export class SponsorHub {
     const cards = state.roster.map((c) => this.#card(state, c));
     const open = state.roster.some((c) => c.status === 'available');
     const nodes: Node[] = [h('h3', {}, ['Crawlers with open slots']), ...cards];
-    if (!open && !this.#won) {
-      const wait = h('button', { class: 'dce-stake', type: 'button', 'data-testid': 'dce-wait' }, [
-        'Let a week pass',
-      ]);
+    if (!this.#won) {
+      // Always possible; the main action only when every slot is closed.
+      const wait = h(
+        'button',
+        { class: open ? 'dce-chip' : 'dce-stake', type: 'button', 'data-testid': 'dce-wait' },
+        ['Let a week pass'],
+      );
       wait.addEventListener('click', () => {
         play('choose');
         this.#state = this.#callbacks.wait();

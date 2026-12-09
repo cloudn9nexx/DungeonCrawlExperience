@@ -1,6 +1,6 @@
 # STATE
 
-_Last updated: 2026-12-09 (Milestone 04 — sponsor–crawler adventure on its own preview, engineering-verified, awaiting ChatGPT design review; M03 and E01 unchanged)_
+_Last updated: 2026-12-09 (Milestone 05 — sponsorship of Earth crawlers, trade backgrounds, water + electricity; own preview, engineering-verified, awaiting ChatGPT design review; M04, M03, E01 unchanged on their branches)_
 
 ## Implementation
 - Unmodified Dungeon Crawl Stone Soup 0.34.1 compiled to WebAssembly; runs only in the player's browser
@@ -55,6 +55,67 @@ one-off hash address lists none of them.
 - Cloudflare lists an idle "queued" entry when a source branch changes; it never builds. Harmless; cleared
   by Claude when seen.
 - Claude sessions cannot delete branches, push tags or change GitHub settings (proxy refuses).
+
+## Milestone 05 — integrated gameplay correction (EXPERIMENT branch, not in production)
+- Branch `ccr-411e465e-esq4jg` from M04 `4540f14` (M04 kept on `ccr-c6879142-3sgpfa`; not merged).
+  Preview: https://site-ccr-411e465e-esq4jg.dungeoncrawlexperience.pages.dev/ (own saves and ledger).
+  Decisions: D20. Donors/research: SOURCES.md "Milestone 05 research" (nothing copied; SPD GPL-3.0 flagged,
+  idea only). No save-format change (state in `dgn.persist`, `you.props`); ledger `dce.sponsor.v1` → version 2
+  (M04 ledgers migrate: credits, regard, memorial).
+- Flow: start screen → "Back a crawler" → sponsor's office: ledger, news, roster of three Earth-origin crawlers
+  already in the dungeon (record, views, circumstances, rival bid) → bid for a slot (below/standard/above +
+  opening gift + optional vague note) → lose to a higher rival bid or win (rival becomes co-sponsor) → "Take
+  control" creates a Human with the crawler's trade (Wanderer job emptied) → Kettleworks → deeds earn views →
+  box tokens → in-run sponsor desk sells boxes (price set by the bid) → leaving the Works settles the chapter;
+  death / abandon / leaving the dungeon settle the run → "Let a week pass" moves the roster on.
+- Engine: `dce.cc` conduction (8-way flood over connected water, ≤5 cells, ≤40 cells, falloff, DCSS electricity
+  resistance; flying immune; kills credited to the zapper; a beam's own target takes only the beam), device
+  reactions (junction box under the archive lock shorts when wet or shocked; arc rig charges), deed hooks
+  (`mon-death.cc` → `dce_on_kill`), background setup (`ng-setup.cc`), title restore on load (`startup.cc`),
+  sponsor box control message (`tileweb.cc`); hooks in `beam.cc` (any electric beam crossing water) and
+  `spl-damage.cc` (lightning rod arcs: water and devices). All inert in plain games.
+- Lua `dce.lua`: three backgrounds with knowledge-gated console options, circumstances, views/tokens,
+  achievements (ordinary and exceptional), offers that depend on deeds, rival co-sponsor boxes, uplink "ask",
+  blame/credit attribution, telegraphed reactor bursts.
+- Tests: `tools/m05/run.cjs` (spark/flood/death) replaces `tools/m04/run.cjs` on this branch (the M04 office
+  flow it drives no longer exists here); native `scripts/m05-sponsorship.lua`.
+
+### M05 verification
+Native (separate worktree build, same source): `./crawl -script m05-sponsorship.lua 1 3` (backgrounds + kits +
+circumstances, phial present across 40 seeds despite DCSS item sets, conduction incl. falloff/rElec/flying/
+skip of the beam's own target, junction short by water and by rod, deeds/views/tokens, boxes incl. water box,
+telegraphed bursts, settlement payload, plain games inert): **0 failures**; `m04-kettleworks.lua 1 3`: 0 failures;
+`e01-gen.lua 1 5`: failures=0.
+Unit: `pnpm typecheck && pnpm test && pnpm lint` — 83/83 (sponsor ledger v2: roster, M04 migration, auction
+lose/win, refusals, box price by bid, env handoff, contrasting outcomes, notes/agency, blame, co-sponsor,
+chapter→final settlement, bailed-out → out, memorial, drift incl. no reused names, ink). `check-sources` passes.
+
+Browser (local production build of this branch, Playwright Chromium; `tools/m05/run.cjs`, fresh profile per
+run; the bot walks by the vault map, rests, fights adjacent monsters (Fight / Tab), dodges warned cells):
+| Path | Checks | Result |
+|---|---|---|
+| spark — desktop keys/clicks: lose Amara to a higher rival bid (no credits spent); win Rosa above the rival (rival co-sponsors); Human Electrician + rod; **rod arcs into the junction box → archive lock shorts open** (emergent, no console); deeds → views 120→195 + box token; desk water box at the above-bid price 45→34 cr, delivered and picked up; save → reload (title + state kept); prime core; cross the unstable Works (6–9 telegraphs seen, bot stepped away 4–6×, 5–6 HP lost all causes); leave by the Downshaft → chapter settles, crawler stays in play; abandon → "gave up", final settlement once; week passes → rival-signed nurse open again | 15 | 3 runs: 15/15, 15/15; 1 run died right after priming (11/12; cause not captured — the death-cause log was added after it) |
+| flood — phone (Pixel 7), touch only: win the plumber above the rival (note "Quiet the heart"); Human Plumber + mace + phial; **phial floods the trench at the junction box → lock shorts open**; leave the reactor alone; climb out by the arrival stairs → run settles as "left the dungeon" (M04 bailed-out defect fixed), note reported unanswered ("had their own ideas"); 0 keyboard fallbacks | 7 | 2 runs: 1 died to a hobgoblin on the way back (bot did not fight back then; fight rule added), then 7/7 |
+| death — desktop: nurse slot won after waiting weeks for a winnable rival bid; Human ER Nurse + curing/heal kit; dies in the Works → slot closes, memorial left, roster replaces her with a new name (Wen), desk news reports it | 6 | 6/6 |
+| M03 regressions (`slice`, `desk`, `interrupt`) | 34 | 18/18, 11/11, 5/5 |
+Earlier in the session (same scenarios, before the last fixes): the pump back-flow short passed by touch twice;
+spark passed 15/15 once; death 6/6 once (then the dead nurse's replacement reused her name → fixed).
+
+### M05 findings / not verified (for ChatGPT review)
+- Balance (not assessed, observed only): XL1 Earth crawlers (15–18 HP) often die to ordinary Kettleworks
+  monsters (jackals, hobgoblins) in bot runs; the bot is not a skilled player.
+- The pump console can only be used standing in the electric-eel pool (M04 layout): lethal at XL1, so the
+  back-flow route is rarely viable; the phone path uses the phial instead.
+- Phone: the console card covers part of the map; map-cell taps can hit the card (walking with the thumb
+  pad works).
+- Reactor hazard: telegraphed one turn ahead (mist + direction message + `hazard` event); a burst covers 6–14
+  cells around the warned cell, so standing still 2 cells away can still be hit; stepping away avoids it.
+  Earned power unchanged.
+- Morgue / high-score lines still say "Human Wanderer" (the job slot is emptied, not a new job); the in-game
+  title and the office use the trade.
+- Achievement and box items land on the crawler's tile with other loot (pickup works; can pile up).
+- Not verified: live preview of this exact commit until the CI run below; real Android device (emulation
+  only); iOS; nurse cells/arc-breaker path completing alive (the nurse died first in each run).
 
 ## Milestone 04 — sponsor–crawler adventure "the Kettleworks" (EXPERIMENT branch, not in production)
 - Branch `ccr-c6879142-3sgpfa` (from M03 `claude/modern-rpg-interface-h3fkaq`; contains M03 and E01 unchanged;
@@ -270,7 +331,8 @@ Findings (not changed; for design review):
 - None.
 
 ## Open questions
-- M04: ChatGPT design review of the deliverable and the design discrepancies above (no owner playtest requested).
+- M05: ChatGPT design review of the M05 deliverable and findings (no owner playtest requested yet).
+- M04: superseded in design by M05 (its sponsorship was not accepted); engineering kept.
 - E01: playtest the preview (see Milestone 02 report), then design review before any merge.
 - M03: playtest the RPG interface preview (pickup, skills, spells/aiming) on the phone.
 - Game name (replaces "Working Title").

@@ -115,6 +115,23 @@ for seed = first, first + count - 1 do
     report(seed, "background " .. case[1])
   end
 
+  -- 1b. Item sets: the plumber's phial and the water box arrive in every
+  --     game, whichever evoker the game's item set excluded.
+  problems = { }
+  local missing = 0
+  for s2 = 1, 40 do
+    debug.reset_rng(seed * 100 + s2)
+    dgn.reset_level()
+    debug.reset_player_data()
+    local okb, applied = pcall(dce_give_background,
+                               "crawler=t;bg=plumber;circ=phial,crew_debt;views=1")
+    if not okb or not applied or not dce.inv():find("phial of floods", 1, true) then
+      missing = missing + 1
+    end
+  end
+  check(missing == 0, missing .. "/40 plumbers without a phial")
+  report(seed, "phial survives item sets")
+
   -- 2. Conduction (Lua source): a rat in the gallery water dies; deeds,
   --    achievement, views and a box token follow; the eels shrug it off.
   problems = { }

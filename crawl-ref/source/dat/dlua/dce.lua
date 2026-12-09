@@ -115,7 +115,9 @@ DCE.BACKGROUNDS = BACKGROUNDS
 -- Circumstances: what happened to this crawler before the sponsor found them.
 local CIRCUMSTANCES = {
   rod = { item = "lightning rod" },          -- took a dead crawler's rod
-  phial = { item = "phial of floods" },      -- pocketed a phial upstairs
+  -- no_exclude: DCSS 0.34 item sets drop the phial from some games; a
+  -- crawler's own phial (or a sponsor's) is not subject to that.
+  phial = { item = "no_exclude phial of floods" }, -- pocketed a phial upstairs
   shears = { item = "potion of heal wounds" }, -- a nurse's spare
   crew_debt = { crew = "hostile" },          -- owes the Lamplighters
   crew_friend = { crew = "peaceful" },       -- patched one of them up
@@ -413,7 +415,7 @@ local BOXES = {
   brawl = { "Brawler's box", "Two potions of might.", 30,
             { "potion of might", "potion of might" } },
   water = { "Plumber's box", "A phial of floods: water on demand.", 45,
-            { "phial of floods" } },
+            { "no_exclude phial of floods" } },
   spark = { "Lineman's box", "A lightning rod and a potion of resistance.", 50,
             { "lightning rod", "potion of resistance" } },
   armour = { "Plating box", "Two scrolls of enchant armour.", 40,
@@ -1571,6 +1573,8 @@ function dce_ui(near)
       big = (st.deeds or { }).big or 0,
       hazard = st.pending and (st.pending.kind .. "@" .. st.pending.x .. "," ..
                                st.pending.y) or "",
+      -- The crawler's cell (tests walk the vault map by it).
+      at = (function() local x, y = player_xy() return x .. "," .. y end)(),
       -- The warned cell relative to the crawler (interface and tests).
       hazard_d = st.pending and ((st.pending.x - ({ player_xy() })[1]) .. "," ..
                                  (st.pending.y - ({ player_xy() })[2])) or "",

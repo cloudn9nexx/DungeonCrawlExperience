@@ -728,6 +728,12 @@ export function settleRun(state: SponsorState, name: string, fate?: Exclude<Fate
  * Between runs the other crawlers keep crawling: their views grow, rivals
  * bid again, and the dead or departed are replaced by new arrivals.
  */
+/** 'an electrician', 'a plumber'. */
+function article(title: string): string {
+  const t = /^[A-Z]{2}/.test(title) ? title : title.toLowerCase();
+  return `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}`;
+}
+
 export function drift(state: SponsorState): SponsorState {
   const news: string[] = [];
   let seq = state.seq;
@@ -735,10 +741,20 @@ export function drift(state: SponsorState): SponsorState {
     if (c.status === 'yours') return c;
     if (c.status === 'dead' || c.status === 'out') {
       seq += 1;
-      const fresh = newCrawler(c.bg, seq, seq);
-      news.push(
-        `${fresh.name} ${fresh.surname}, a ${BACKGROUNDS[c.bg].title.toLowerCase()}, is new on the roster.`,
-      );
+      // A new arrival never reuses the departed crawler's name or a name
+      // already on the roster.
+      const used = new Set(state.roster.map((r) => r.name));
+      const pool = NAME_POOL[c.bg].length;
+      let pick = seq;
+      for (let k = 0; k < pool; k++) {
+        const [candidate] = NAME_POOL[c.bg][(seq + k) % pool] as [string, string];
+        if (!used.has(candidate)) {
+          pick = seq + k;
+          break;
+        }
+      }
+      const fresh = newCrawler(c.bg, pick, seq);
+      news.push(`${fresh.name} ${fresh.surname}, ${article(BACKGROUNDS[c.bg].title)}, is new on the roster.`);
       return { ...fresh, rival: rivalFor(state, fresh) };
     }
     const roll = mix(c.id, state.runs, index);

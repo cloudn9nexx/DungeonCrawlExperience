@@ -303,6 +303,23 @@ describe('sponsor ledger (Milestone 05)', () => {
     expect(liked.roster.every((c) => !c.rival)).toBe(true);
   });
 
+  it('replaces the dead with a new arrival who never reuses a name', () => {
+    let s = freshState();
+    for (let round = 0; round < 6; round++) {
+      const dead = s.roster.find((c) => c.bg === 'nurse') as Crawler;
+      const next = drift({
+        ...s,
+        roster: s.roster.map((c) => (c.id === dead.id ? { ...c, status: 'dead' as const } : c)),
+      });
+      const arrival = next.roster.find((c) => c.bg === 'nurse') as Crawler;
+      expect(arrival.id).not.toBe(dead.id);
+      expect(arrival.name).not.toBe(dead.name);
+      const names = next.roster.map((c) => c.name);
+      expect(new Set(names).size).toBe(names.length);
+      s = next;
+    }
+  });
+
   it('gives the office story what it needs to report the last run', () => {
     const { state, name } = play(
       freshState(),

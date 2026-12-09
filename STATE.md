@@ -58,8 +58,9 @@ one-off hash address lists none of them.
 
 ## Experiment E01 "Opportunity under pressure" (Milestone 02) — EXPERIMENT, not in production
 - Branch `ccr-79aa7364-hjhxsj` (session-assigned name; not merged; do not merge before design review).
-  Preview with its own saves: https://site-ccr-79aa7364-hjhxsj.dungeoncrawlexperience.pages.dev (build run
-  48217473615, version 0.34.1-11-g6493ea73df). Production untouched.
+  Preview with its own saves: https://site-ccr-79aa7364-hjhxsj.dungeoncrawlexperience.pages.dev (rebuilt on
+  every push to the branch; tests above ran on the build of 6493ea7, version 0.34.1-11-g6493ea73df; later
+  pushes changed only docs and test tools). Production untouched.
 - Content only, no engine code: `crawl-ref/source/dat/des/experiments/e01_opportunity.des` (one DCSS vault,
   `PLACE: D:3` so it is on every D:3) and `crawl-ref/source/scripts/e01-gen.lua` (generation check). Revert =
   delete both. Save format unchanged (new map only; no `tag-version.h` bump needed); experiment saves live only

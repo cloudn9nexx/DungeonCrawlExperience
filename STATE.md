@@ -33,12 +33,13 @@ _Last updated: 2026-12-09 (Milestone 01 — playable baseline delivered)_
 | Auto-explore | PASS | PASS |
 | Combat (auto-fight and direct attacks) | PASS | PASS |
 | Stairs: Dungeon:1 → Dungeon:2 | PASS | PASS |
-| Death → start screen; new game after death | see below | see below |
+| Game over (abandon character, Ctrl+Q) → start screen → new game | PASS | PASS |
 | Page errors | none | none |
 
-Death and new game: PASS on desktop on the preview build (same game files as production). On production,
-scripted characters survived the time limit in every run so far (the script cannot steer a character to its
-death reliably); not a game fault observed.
+Start screen on production reports version 0.34.1-8-g6d7af98af2 (= `main` 6d7af98).
+Death in combat → start screen → new game: PASS on desktop on an earlier preview build (same game code). On
+production, scripted characters survived every 22-minute run (Dungeon:3 at most); death by combat there is
+not yet observed. Game over by abandoning the character uses the same end-of-game screens and passes.
 
 Save isolation (one persistent browser profile): a save on production is listed there and not on the preview
 address; a save on the preview address is listed there and not on production; a preview save stays listed

@@ -1,6 +1,6 @@
 # STATE
 
-_Last updated: 2026-12-09 (Milestone 01 — playable baseline)_
+_Last updated: 2026-12-10 (content-expansion engineering investigation added)_
 
 ## Implementation
 - Unmodified Dungeon Crawl Stone Soup 0.34.1 compiled to WebAssembly; runs only in the player's browser
@@ -52,3 +52,15 @@ there after the browser is closed and reopened; the same build's one-off hash ad
 
 ## Open questions for the owner
 - Game name (replaces "Working Title").
+
+## Content expansion — engineering investigation (2026-12-10; experiment, nothing deployed)
+Report: `docs/engineering/content-expansion.md`. Recovered G3 report: `docs/engineering/G3-feasibility.md`.
+Fixtures (test content, not designs): `tools/content-probe/content-probe.patch` + scripts; applies to `main` 6d7af98.
+- Verified natively and in the browser (desktop + Pixel 7 emulation, local build): new species, background,
+  launcher weapon type, zap spell, monster, unrandart, vault with name/tile reskin; save → reload; old saves
+  (native ×2, and a production browser save via export/import) continue in the fixture build.
+- Limits found: weapon subtypes full (59/60; raise `MAX_SUBTYPES`, tested 60→64, old saves load); background menu
+  hardcoded in `newgame.cc`; job YAML must use `create_enum: false`; monster tiles must precede `MCACHE_START`;
+  player spells need registration; 8 unrandart slots left; saves with new content crash older builds (bump
+  `TAG_MINOR_VERSION` with every content batch). Tile edits are only validated by the web build.
+- Not tested: real phones, a Cloudflare preview of the fixtures, abilities/skills/forms, `MAX_UNRANDARTS` raise.

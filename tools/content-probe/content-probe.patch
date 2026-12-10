@@ -1,0 +1,629 @@
+diff --git a/crawl-ref/source/art-data.txt b/crawl-ref/source/art-data.txt
+index b5a8d06..407cea0 100644
+--- a/crawl-ref/source/art-data.txt
++++ b/crawl-ref/source/art-data.txt
+@@ -1933,6 +1933,19 @@ TILE:     urand_scarf_invisibility
+ TILE_EQ:  SCARF_INVISIBILITY
+ BOOL:     inv, nogen
+ 
++# content-probe fixture (engineering test, not a design): a reskinned launcher
++# artefact with its own item tile; data only.
++ENUM:     PROBE_PLASMA
++NAME:     hand cannon "Probe Plasma Caster"
++OBJ:      OBJ_WEAPONS/WPN_HAND_CANNON
++TILE:     probe_plasma
++TILE_EQ:  HAND_CANNON
++PLUS:     4
++COLOUR:   LIGHTMAGENTA
++BRAND:    SPWPN_ELECTROCUTION
++BOOL:     nogen
++DESCRIP:  A content-probe test artefact.
++
+ # This entry must always be last.
+ ENUM:   DUMMY2
+ NAME:   DUMMY UNRANDART 2
+diff --git a/crawl-ref/source/dat/des/probe/content_probe.des b/crawl-ref/source/dat/des/probe/content_probe.des
+new file mode 100644
+index 0000000..a8fab24
+--- /dev/null
++++ b/crawl-ref/source/dat/des/probe/content_probe.des
+@@ -0,0 +1,24 @@
++###############################################################################
++# content_probe.des: engineering fixture (content-extension probe), NOT a design.
++# Places one of each fixture on D:1 so native and browser tests can see them:
++#   d = probe pistol (new weapon type)        e = "Probe Plasma Caster" (new unrand)
++#   1 = probe drone (new monster, new tile)   2 = goblin reskinned by vault spec only
++###############################################################################
++
++NAME:   content_probe_d1
++TAGS:   no_monster_gen no_item_gen no_trap_gen uniq_content_probe
++PLACE:  D:1
++ORIENT: float
++ITEM:   probe pistol
++ITEM:   probe plasma caster
++MONS:   probe drone
++MONS:   goblin name:test_raider n_rpl tile:mons_probe_drone
++MAP
++xxxxxxxxx
++x.......x
++x.d...1.x
++x.......+
++x.e...2.x
++x.......x
++xxxxxxxxx
++ENDMAP
+diff --git a/crawl-ref/source/dat/descript/backgrounds.txt b/crawl-ref/source/dat/descript/backgrounds.txt
+index e2e2cb6..a03b231 100644
+--- a/crawl-ref/source/dat/descript/backgrounds.txt
++++ b/crawl-ref/source/dat/descript/backgrounds.txt
+@@ -127,3 +127,7 @@ Warper
+ Warpers start with a weapon of their choice, a scroll of blinking, darts of
+ disjunction, and some Translocation spells in their library.
+ %%%%
++Probe Gunner
++
++A content-probe test background with a probe pistol and the Probe Laser spell.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/items.txt b/crawl-ref/source/dat/descript/items.txt
+index 063c990..270d1f3 100644
+--- a/crawl-ref/source/dat/descript/items.txt
++++ b/crawl-ref/source/dat/descript/items.txt
+@@ -1849,3 +1849,7 @@ young poisoner's handbook
+ An introductory book for the magic arts of poison. Readers are recommended to
+ wear a pair of very thick, non-absorbent gloves.
+ %%%%
++%%%%
++probe pistol
++
++A content-probe test weapon: a light energy pistol.
+diff --git a/crawl-ref/source/dat/descript/monsters.txt b/crawl-ref/source/dat/descript/monsters.txt
+index 1c3cebd..2b96654 100644
+--- a/crawl-ref/source/dat/descript/monsters.txt
++++ b/crawl-ref/source/dat/descript/monsters.txt
+@@ -4030,3 +4030,7 @@ You hear the echoes of planets behind the deafening roar of stars as it
+ approaches. It is the jaws of the abyss. It brings forth crawling chaos from
+ within. It is the last sight you will ever see.
+ %%%%
++%%%%
++probe drone
++
++A content-probe test monster: a small hovering machine with a shocking touch.
+diff --git a/crawl-ref/source/dat/descript/species.txt b/crawl-ref/source/dat/descript/species.txt
+index 5c4d074..043529c 100644
+--- a/crawl-ref/source/dat/descript/species.txt
++++ b/crawl-ref/source/dat/descript/species.txt
+@@ -133,3 +133,7 @@ Vine Stalker
+ Frail symbionts, Vine Stalkers cannot regain health from potions. Their magical
+ reserves absorb damage, and they pack a magic-restoring bite.
+ %%%%
++Probe Synth
++
++A content-probe test species.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/spells.txt b/crawl-ref/source/dat/descript/spells.txt
+index fcd81ec..22a9dd7 100644
+--- a/crawl-ref/source/dat/descript/spells.txt
++++ b/crawl-ref/source/dat/descript/spells.txt
+@@ -2437,3 +2437,7 @@ destructive mutagenic radiation. The victim and anyone adjacent will be
+ blasted and heavily deformed, weakening them and reducing their armour.
+ Summoned creatures are particularly vulnerable, as the enchantments binding
+ them to this plane will unravel and cause them to be dismissed immediately.
++%%%%
++Probe Laser spell
++
++A content-probe test spell: fires a short-range laser beam.
+diff --git a/crawl-ref/source/dat/jobs/probe-gunner.yaml b/crawl-ref/source/dat/jobs/probe-gunner.yaml
+new file mode 100644
+index 0000000..daf533c
+--- /dev/null
++++ b/crawl-ref/source/dat/jobs/probe-gunner.yaml
+@@ -0,0 +1,24 @@
++# content-probe fixture (engineering test, not a design)
++enum: JOB_PROBE_GUNNER
++name: "Probe Gunner"
++short_name: PG
++category: Zealot
++category_priority: 1
++str: 4
++int: 3
++dex: 5
++spells:
++  - SPELL_PROBE_LASER
++equipment:
++  - "probe pistol"
++  - "leather armour"
++recommended_species:
++  - probe synth
++  - human
++skills:
++  fighting: 1
++  dodging: 2
++  ranged weapons: 3
++  spellcasting: 1
++  conjurations: 1
++create_enum: false
+diff --git a/crawl-ref/source/dat/mons/probe-drone.yaml b/crawl-ref/source/dat/mons/probe-drone.yaml
+new file mode 100644
+index 0000000..7e95d58
+--- /dev/null
++++ b/crawl-ref/source/dat/mons/probe-drone.yaml
+@@ -0,0 +1,17 @@
++# content-probe fixture (engineering test, not a design)
++name: "probe drone"
++enum: probe_drone
++glyph: {char: "D", colour: lightcyan}
++flags: [no_skeleton, see_invis]
++holiness: [nonliving]
++exp: 4
++will: 10
++attacks:
++ - {type: hit, damage: 3, flavour: elec}
++hd: 2
++hp_10x: 90
++ac: 2
++ev: 8
++intelligence: brainless
++size: small
++shape: misc
+diff --git a/crawl-ref/source/dat/species/probe-synth.yaml b/crawl-ref/source/dat/species/probe-synth.yaml
+new file mode 100644
+index 0000000..f626d46
+--- /dev/null
++++ b/crawl-ref/source/dat/species/probe-synth.yaml
+@@ -0,0 +1,35 @@
++# content-probe fixture (engineering test, not a design)
++enum: SP_PROBE_SYNTH
++monster: MONS_HUMAN
++name: Probe Synth
++short_name: Ps
++adjective: Synthetic
++genus: Synth
++difficulty: Simple
++difficulty_priority: 1
++species_flags:
++  - no_hair
++  - no_blood
++aptitudes:
++  xp: 0
++  hp: 0
++  mp_mod: 0
++  wl: 3
++  ranged weapons: 2
++  evocations: 2
++  spellcasting: -1
++  invocations: false
++str: 8
++int: 8
++dex: 8
++levelup_stat_frequency: 4
++mutations:
++  1:
++    MUT_SHOCK_RESISTANCE: 1
++fake_mutations:
++  - long: "Your chassis is a content-probe test fixture."
++    short: "test chassis"
++recommended_jobs:
++  - probe gunner
++  - artificer
++walking_verb: Clank
+diff --git a/crawl-ref/source/defines.h b/crawl-ref/source/defines.h
+index 54fa777..65fa766 100644
+--- a/crawl-ref/source/defines.h
++++ b/crawl-ref/source/defines.h
+@@ -62,7 +62,7 @@ enum extra_monster_index_type
+ #define PAN_MONS_ALLOC 10
+ #define MAX_MONS_ALLOC 20
+ 
+-#define MAX_SUBTYPES   60
++#define MAX_SUBTYPES   64 // content-probe fixture: was 60; weapons were full (NUM_WEAPONS 59)
+ 
+ // max size of item list {dlb}:
+ #define MAX_ITEMS 2000
+diff --git a/crawl-ref/source/item-prop-enum.h b/crawl-ref/source/item-prop-enum.h
+index e10f680..0e55495 100644
+--- a/crawl-ref/source/item-prop-enum.h
++++ b/crawl-ref/source/item-prop-enum.h
+@@ -740,6 +740,7 @@ enum weapon_type
+     WPN_ORCBOW,
+     WPN_PARTISAN,
+ #endif
++    WPN_PROBE_PISTOL, // content-probe fixture
+ 
+     NUM_WEAPONS,
+ 
+diff --git a/crawl-ref/source/item-prop.cc b/crawl-ref/source/item-prop.cc
+index dd29d97..953be58 100644
+--- a/crawl-ref/source/item-prop.cc
++++ b/crawl-ref/source/item-prop.cc
+@@ -817,6 +817,10 @@ static const weapon_def Weapon_prop[] =
+     { WPN_TRIPLE_CROSSBOW,   "triple crossbow",    23, -2, 23,
+         SK_RANGED_WEAPONS,   SIZE_SMALL, NUM_SIZE_LEVELS,
+         DAMV_NON_MELEE, 0, 13, 200, RANGED_BRANDS },
++    // content-probe fixture: a launcher with no random generation (commonness 0)
++    { WPN_PROBE_PISTOL,      "probe pistol",        9,  4, 12,
++        SK_RANGED_WEAPONS,   SIZE_LITTLE, SIZE_LITTLE,
++        DAMV_NON_MELEE, 0, 0, 60, RANGED_BRANDS },
+ 
+ };
+ 
+@@ -2208,6 +2212,9 @@ string launched_projectile_name(const item_def &item)
+         case WPN_HAND_CANNON:
+             return "slug";
+ 
++        case WPN_PROBE_PISTOL: // content-probe fixture
++            return "energy pellet";
++
+         default:
+             return "eggplant";
+     }
+diff --git a/crawl-ref/source/monster-type.h b/crawl-ref/source/monster-type.h
+index 31f3c1c..6afd06f 100644
+--- a/crawl-ref/source/monster-type.h
++++ b/crawl-ref/source/monster-type.h
+@@ -1413,6 +1413,7 @@ enum monster_type                      // env.mons[].type
+     MONS_STAR_JELLY,
+     MONS_BURSTSHROOM,
+ #endif
++    MONS_PROBE_DRONE, // content-probe fixture
+ 
+     NUM_MONSTERS,               // used for polymorph
+ 
+diff --git a/crawl-ref/source/newgame.cc b/crawl-ref/source/newgame.cc
+index 8ac5d80..f8e808c 100644
+--- a/crawl-ref/source/newgame.cc
++++ b/crawl-ref/source/newgame.cc
+@@ -1122,7 +1122,8 @@ static job_group jobs_order[] =
+     {
+         "Zealot",
+         coord_def(0, 6), 25,
+-        { JOB_BERSERKER, JOB_CINDER_ACOLYTE, JOB_CHAOS_KNIGHT }
++        { JOB_BERSERKER, JOB_CINDER_ACOLYTE, JOB_CHAOS_KNIGHT,
++          JOB_PROBE_GUNNER } // content-probe fixture: menu is hardcoded here
+     },
+     {
+         "Adventurer",
+diff --git a/crawl-ref/source/rltiles/dc-gui.txt b/crawl-ref/source/rltiles/dc-gui.txt
+index c9c1286..e91c504 100644
+--- a/crawl-ref/source/rltiles/dc-gui.txt
++++ b/crawl-ref/source/rltiles/dc-gui.txt
+@@ -192,6 +192,7 @@ AE JOB_RECOMMENDED_AIR_ELEMENTALIST
+ EE JOB_RECOMMENDED_EARTH_ELEMENTALIST
+ Al JOB_RECOMMENDED_ALCHEMIST
+ Fw JOB_RECOMMENDED_FORGEWRIGHT
++PG JOB_RECOMMENDED_PROBE_GUNNER
+ %syn LAST_RECOMMENDED_JOB
+ 
+ %texture disabled-fg
+@@ -221,6 +222,7 @@ AE JOB_AIR_ELEMENTALIST
+ EE JOB_EARTH_ELEMENTALIST
+ Al JOB_ALCHEMIST
+ Fw JOB_FORGEWRIGHT
++PG JOB_PROBE_GUNNER
+ %syn LAST_JOB
+ 
+ %sdir player
+@@ -339,6 +341,7 @@ base/octopode1 SP_RECOMMENDED_OCTOPODE
+ %compose base/coglin
+ %compose hair/short_brown
+ %finish SP_RECOMMENDED_COGLIN
++base/probe_synth SP_RECOMMENDED_PROBE_SYNTH
+ %syn LAST_RECOMMENDED_SPECIES
+ 
+ %sdir gui/backgrounds
+@@ -371,4 +374,5 @@ enum:SP_RECOMMENDED_VINE_STALKER SP_VINE_STALKER
+ enum:SP_RECOMMENDED_DJINNI SP_DJINNI
+ enum:SP_RECOMMENDED_METEORAN SP_METEORAN
+ enum:SP_RECOMMENDED_COGLIN SP_COGLIN
++enum:SP_RECOMMENDED_PROBE_SYNTH SP_PROBE_SYNTH
+ %syn LAST_SPECIES
+diff --git a/crawl-ref/source/rltiles/dc-item.txt b/crawl-ref/source/rltiles/dc-item.txt
+index 3281c38..2e167fc 100644
+--- a/crawl-ref/source/rltiles/dc-item.txt
++++ b/crawl-ref/source/rltiles/dc-item.txt
+@@ -280,6 +280,11 @@ hand_cannon WPN_HAND_CANNON
+ hand_cannon2 WPN_HAND_CANNON_MAGIC
+ %enchant_variation WPN_HAND_CANNON randart
+ hand_cannon3 WPN_HAND_CANNON_RANDART
++probe_pistol WPN_PROBE_PISTOL
++%enchant_variation WPN_PROBE_PISTOL shiny runed glowing
++probe_pistol WPN_PROBE_PISTOL_MAGIC
++%enchant_variation WPN_PROBE_PISTOL randart
++probe_pistol WPN_PROBE_PISTOL_RANDART
+ arbalest1 WPN_ARBALEST
+ %enchant_variation WPN_ARBALEST shiny runed glowing
+ arbalest2 WPN_ARBALEST_MAGIC
+diff --git a/crawl-ref/source/rltiles/dc-mon.txt b/crawl-ref/source/rltiles/dc-mon.txt
+index a496af4..43b1d54 100644
+--- a/crawl-ref/source/rltiles/dc-mon.txt
++++ b/crawl-ref/source/rltiles/dc-mon.txt
+@@ -1546,6 +1546,12 @@ spore_form_felid TRAN_SPORE_FELID
+ 
+ %rim 1
+ 
++# content-probe fixture: monster tiles must precede MCACHE_START (web client draws
++# anything at or after it as a composite doll).
++%sdir mon/probe
++%rim 1
++probe_drone MONS_PROBE_DRONE
++
+ %sdir misc
+ unseen_monster MONS_UNKNOWN
+ unseen_monster MCACHE_START
+diff --git a/crawl-ref/source/rltiles/dc-player.txt b/crawl-ref/source/rltiles/dc-player.txt
+index 26a9711..4649f7e 100644
+--- a/crawl-ref/source/rltiles/dc-player.txt
++++ b/crawl-ref/source/rltiles/dc-player.txt
+@@ -113,6 +113,7 @@ djinni_gold_m
+ djinni_purple_f
+ djinni_purple_m
+ coglin COGLIN
++probe_synth PROBE_SYNTH
+ %rim 1
+ formicid FORMICID
+ vine_stalker_green_f VINE_STALKER
+diff --git a/crawl-ref/source/rltiles/gui/backgrounds/PG.png b/crawl-ref/source/rltiles/gui/backgrounds/PG.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d180182b19dc713f375294227c1acc0c86b336d1
+GIT binary patch
+literal 148
+zcmeAS@N?(olHy`uVBq!ia0vp^3LwnH3?%tPCZz)@o&cW^S0Mc#1}qL(uK@CyOM?7@
+z8C(uFG3@yX<eGT8IEGZrNlsWG_Tc~j_W%Fo+0-QDXBJLqe5k-(rfG3lZo4IWq(B${
+kqYLK_97yQ*?Q&vZSk=URv69o}KTtn|r>mdKI;Vst0P7GkUH||9
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/item/weapon/artefact/probe_plasma.png b/crawl-ref/source/rltiles/item/weapon/artefact/probe_plasma.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a691cb6df38de1e6257630d1fa191d98aa1e503
+GIT binary patch
+literal 193
+zcmeAS@N?(olHy`uVBq!ia0vp^3LwnE1|*BCs=ffJ4o?@ykcv6U2@<S}6GVEN7}<JW
+zFctAg{m)Fic)08J3bAqnqemqU{b!k0Mag9)_l3^c*gSD!=PI*_36{*v%!mJX{r{i&
+zj=?G63ZqH+fmh1vg{KV542<~p<#fE8!O$xrvXR&PnSo8xj>d3#&4eGz8w1&UtbmGJ
+p7!EdZ%(gJ)UKD7+#U{hRaATH?!jlIqOMz};@O1TaS?83{1OW9?L!<xz
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/item/weapon/ranged/probe_pistol.png b/crawl-ref/source/rltiles/item/weapon/ranged/probe_pistol.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..52116d6d37651f739e30c1d7cd31fca2a940f3cf
+GIT binary patch
+literal 168
+zcmeAS@N?(olHy`uVBq!ia0vp^3LwnE1|*BCs=ffJd`}n0kcv6U2@<S}6GVENCh|!X
+zdS+xu{9V2+)jV&`;SK$)^V|09vFXx1%hloj%*jUeC`UPm@KLh>4mVkY2b}`TnJ365
+zrKGedmA$)Txu$I*Gn)+;Q07%bAUn?v<`37}3<`h}QM;3Yh70mAcx)Es`op026KFMq
+Mr>mdKI;Vst0JcLnu>b%7
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/mon/probe/probe_drone.png b/crawl-ref/source/rltiles/mon/probe/probe_drone.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6512fddd92acf70ba8a78c4b38e3547bec682ae
+GIT binary patch
+literal 343
+zcmV-d0jU0oP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80003VNkl<Zc%1E(
+zArgZy5Jfkg9w8c)Lm;ZF5LJk3G`=UOkB+XWsz6m&a0nEdJ5U9a!Y0|IX=!J8Dr7eM
+ze|8fBu(Gl+Y#206(+^`I1jEDMXR5>Wi77FSm~=L=1VUNdz*o*dUDso7&iObmgkY$U
+zz93CgG=}qJ*3+(QUt%eFtUJXL48lcO&f=AnP*qo$uCYNbwQlBie;DHq`yFIiKC6Za
+z@*&K!+$yY_E6NgW5eCU6=Sh#1+=Y_TS&6N8R*myTjpNg?2+HAXfob=;IQ9(yq*es|
+zh%hnRd~^db`A-9;0~c}-od&wDWlBn?7$*MlYZ!X<bVw~QRlx>j_hbXUCaB^79*@z0
+p>oo+JKg&@KOpWOH2(PUC3{Ne$g01VUadH3v002ovPDHLkV1lAGk0}5E
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/base/probe_synth.png b/crawl-ref/source/rltiles/player/base/probe_synth.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..30109317208eb109007c7aeb850b0d68100abbcd
+GIT binary patch
+literal 263
+zcmeAS@N?(olHy`uVBq!ia0vp^3LwnE1|*BCs=ffJbDl1aAr*6y6C_xfc_cJ1>MT$E
+zB7dx|<grX-+Qg-tX&<++az99l<m61TZ0VF?Ul85b>u=0{B2(h;@zk3@xqwBj5(k`C
+zF(({w_Y-%{IlcI_%53K{kpS)qb2&D;I)^zi{S{Kwx%&8#Ft<mMt|n*CjR^;4b1Ywb
+zt1~IlJyz8@_`FL~+qJ1rl3$$VDn9;d0i%D*Vm^t|11p%_WE-}txajYFV$$<(f8}R3
+z*RxCd(%SZPMKx6wGEQ=0i2mufMj}+kf!p9!Lm+#PRl)&T28MJACzIo)4qZT>F?hQA
+KxvX<aXaWGn$6>7i
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/spell-type.h b/crawl-ref/source/spell-type.h
+index 6b2c4d8..73ec7a2 100644
+--- a/crawl-ref/source/spell-type.h
++++ b/crawl-ref/source/spell-type.h
+@@ -655,5 +655,6 @@ enum spell_type : int
+     SPELL_LAUNCH_SPORANGIUM,
+     SPELL_FREEZING_GUST,
+     SPELL_LANDBREAKER,
++    SPELL_PROBE_LASER, // content-probe fixture
+     NUM_SPELLS
+ };
+diff --git a/crawl-ref/source/spl-book.cc b/crawl-ref/source/spl-book.cc
+index ab30361..5b7d805 100644
+--- a/crawl-ref/source/spl-book.cc
++++ b/crawl-ref/source/spl-book.cc
+@@ -239,6 +239,8 @@ bool is_player_book_spell(spell_type which_spell)
+ // A spell doesn't need to be here if it just the beam type that is used.
+ static unordered_set<int> _player_nonbook_spells =
+ {
++    // content-probe fixture: background-only spell, in no book
++    SPELL_PROBE_LASER,
+     // items
+     SPELL_THUNDERBOLT,
+     SPELL_PHANTOM_MIRROR, // this isn't cast directly, but the player code at
+diff --git a/crawl-ref/source/spl-data.h b/crawl-ref/source/spl-data.h
+index 0f29017..9ae3999 100644
+--- a/crawl-ref/source/spl-data.h
++++ b/crawl-ref/source/spl-data.h
+@@ -4638,6 +4638,18 @@ static const struct spell_desc spelldata[] =
+     TILEG_SEISMIC_STOMP,
+ },
+ 
++// content-probe fixture: a table-only player zap spell
++{
++    SPELL_PROBE_LASER, "Probe Laser",
++    spschool::conjuration | spschool::air,
++    spflag::dir_or_target | spflag::needs_tracer,
++    2,
++    50,
++    5, 5,
++    0,
++    TILEG_BOLT_OF_COLD,
++},
++
+ #if TAG_MAJOR_VERSION == 34
+ #define AXED_SPELL(tag, name) \
+     { tag, name, spschool::none, spflag::none, 7, 0, -1, -1, 0, TILEG_ERROR },
+diff --git a/crawl-ref/source/spl-zap.cc b/crawl-ref/source/spl-zap.cc
+index a8332c5..a53f393 100644
+--- a/crawl-ref/source/spl-zap.cc
++++ b/crawl-ref/source/spl-zap.cc
+@@ -170,6 +170,7 @@ static pair<spell_type, zap_type> _spl_zaps[] =
+     { SPELL_DEPLOY_BOMBLET, ZAP_DEPLOY_BOMBLET },
+     { SPELL_SEISMIC_STOMP, ZAP_SEISMIC_STOMP },
+     { SPELL_LANDBREAKER, ZAP_LANDBREAKER },
++    { SPELL_PROBE_LASER, ZAP_PROBE_LASER }, // content-probe fixture
+     { SPELL_THROW_BOLAS, ZAP_BOLAS },
+     { SPELL_SOJOURNING_BOLT, ZAP_SOJOURNING },
+     { SPELL_RAVENOUS_SWARM, ZAP_RAVENOUS_SWARM },
+diff --git a/crawl-ref/source/throw.cc b/crawl-ref/source/throw.cc
+index 030106a..08d4258 100644
+--- a/crawl-ref/source/throw.cc
++++ b/crawl-ref/source/throw.cc
+@@ -544,6 +544,9 @@ static void _throw_noise(actor* act, const item_def &ammo)
+         noise *= 2;
+         msg = "You hear a hand cannon's boom.";
+         break;
++    case WPN_PROBE_PISTOL: // content-probe fixture
++        msg = "You hear a sharp zap.";
++        break;
+ 
+     default:
+         die("Invalid launcher '%s'",
+diff --git a/crawl-ref/source/tilepick-p.cc b/crawl-ref/source/tilepick-p.cc
+index 116f3cc..e48a513 100644
+--- a/crawl-ref/source/tilepick-p.cc
++++ b/crawl-ref/source/tilepick-p.cc
+@@ -200,6 +200,7 @@ tileidx_t tilep_equ_weapon(const item_def &item)
+         tile = TILEP_HAND1_ORCBOW;
+         break;
+     case WPN_HAND_CANNON:
++    case WPN_PROBE_PISTOL: // content-probe fixture: reuses the cannon doll tile
+         tile = TILEP_HAND1_HAND_CANNON;
+         break;
+     case WPN_ARBALEST:
+@@ -571,6 +572,8 @@ tileidx_t tilep_species_to_base_tile(int sp, int level)
+         return TILEP_BASE_POLTERGEIST;
+     case SP_REVENANT:
+         return TILEP_BASE_REVENANT;
++    case SP_PROBE_SYNTH: // content-probe fixture
++        return TILEP_BASE_PROBE_SYNTH;
+     default:
+         return TILEP_BASE_HUMAN;
+     }
+diff --git a/crawl-ref/source/tilepick.cc b/crawl-ref/source/tilepick.cc
+index 6aefbfa..697e12b 100644
+--- a/crawl-ref/source/tilepick.cc
++++ b/crawl-ref/source/tilepick.cc
+@@ -2932,6 +2932,7 @@ tileidx_t tileidx_player_shadow()
+         case SP_ONI:            return TILEP_MONS_PLAYER_SHADOW_ONI;
+         case SP_POLTERGEIST:    return TILEP_MONS_PLAYER_SHADOW_POLTERGEIST;
+         case SP_REVENANT:       return TILEP_MONS_PLAYER_SHADOW_REVENANT;
++        case SP_PROBE_SYNTH:    return TILEP_MONS_PLAYER_SHADOW_HUMAN; // content-probe
+         case SP_SPRIGGAN:       return TILEP_MONS_PLAYER_SHADOW_SPRIGGAN;
+         case SP_TENGU:          return TILEP_MONS_PLAYER_SHADOW_TENGU;
+         case SP_TROLL:          return TILEP_MONS_PLAYER_SHADOW_TROLL;
+@@ -2991,6 +2992,7 @@ static tileidx_t _tileidx_weapon_base(const item_def &item)
+     case WPN_SHORTBOW:              return TILE_WPN_SHORTBOW;
+     case WPN_ORCBOW:                return TILE_WPN_ORCBOW;
+     case WPN_HAND_CANNON:           return TILE_WPN_HAND_CANNON;
++    case WPN_PROBE_PISTOL:          return TILE_WPN_PROBE_PISTOL; // content-probe
+     case WPN_ARBALEST:              return TILE_WPN_ARBALEST;
+     case WPN_TRIPLE_CROSSBOW:       return TILE_WPN_TRIPLE_CROSSBOW;
+     case WPN_SPEAR:                 return TILE_WPN_SPEAR;
+@@ -3686,6 +3688,7 @@ tileidx_t tileidx_item_projectile(const item_def &item)
+                 return TILE_MI_BOLT0;
+ 
+             case WPN_HAND_CANNON:
++            case WPN_PROBE_PISTOL: // content-probe fixture
+                 return TILE_MI_SLUG0;
+         }
+     }
+@@ -4698,6 +4701,8 @@ static tileidx_t _tileidx_player_job_base(const job_type job)
+             return TILEG_JOB_SUMMONER;
+         case JOB_FORGEWRIGHT:
+             return TILEG_JOB_FORGEWRIGHT;
++        case JOB_PROBE_GUNNER: // content-probe fixture
++            return TILEG_JOB_PROBE_GUNNER;
+         case JOB_AIR_ELEMENTALIST:
+             return TILEG_JOB_AIR_ELEMENTALIST;
+         case JOB_EARTH_ELEMENTALIST:
+@@ -4799,6 +4804,8 @@ static tileidx_t _tileidx_player_species_base(const species_type species)
+             return TILEG_SP_POLTERGEIST;
+         case SP_REVENANT:
+             return TILEG_SP_REVENANT;
++        case SP_PROBE_SYNTH: // content-probe fixture
++            return TILEG_SP_PROBE_SYNTH;
+         default:
+             return TILEP_ERROR;
+     }
+diff --git a/crawl-ref/source/util/job-gen/job-type-header.txt b/crawl-ref/source/util/job-gen/job-type-header.txt
+index 47b1ce0..7a72617 100644
+--- a/crawl-ref/source/util/job-gen/job-type-header.txt
++++ b/crawl-ref/source/util/job-gen/job-type-header.txt
+@@ -55,5 +55,6 @@ enum job_type
+     JOB_CINDER_ACOLYTE,
+     JOB_REAVER,
+     JOB_FORGEWRIGHT,
++    JOB_PROBE_GUNNER, // content-probe fixture
+ 
+     // Auto-generated enums start here
+diff --git a/crawl-ref/source/util/species-gen/species-type-header.txt b/crawl-ref/source/util/species-gen/species-type-header.txt
+index 56cd687..e1dd051 100644
+--- a/crawl-ref/source/util/species-gen/species-type-header.txt
++++ b/crawl-ref/source/util/species-gen/species-type-header.txt
+@@ -80,5 +80,6 @@ enum species_type
+     SP_COGLIN,
+     SP_POLTERGEIST,
+     SP_REVENANT,
++    SP_PROBE_SYNTH, // content-probe fixture
+ 
+     // Auto-generated enums start here
+diff --git a/crawl-ref/source/zap-data.h b/crawl-ref/source/zap-data.h
+index 507ea47..9acc30e 100644
+--- a/crawl-ref/source/zap-data.h
++++ b/crawl-ref/source/zap-data.h
+@@ -2776,4 +2776,19 @@ _mon_hex_zap(ZAP_ILL_OMEN, BEAM_ILL_OMEN),
+     false,
+ },
+ 
++{ // content-probe fixture
++    ZAP_PROBE_LASER,
++    "laser beam",
++    new dicedef_calculator<2, 4, 1, 6>,
++    new tohit_calculator<AUTOMATIC_HIT>,
++    new dicedef_calculator<2, 4, 1, 6>,
++    new tohit_calculator<AUTOMATIC_HIT>,
++    LIGHTCYAN,
++    false,
++    BEAM_ELECTRICITY,
++    DCHAR_FIRED_ZAP,
++    true,
++    false,
++},
++
+ };
+diff --git a/crawl-ref/source/zap-type.h b/crawl-ref/source/zap-type.h
+index a354c75..f2b96d9 100644
+--- a/crawl-ref/source/zap-type.h
++++ b/crawl-ref/source/zap-type.h
+@@ -197,5 +197,6 @@ enum zap_type
+     ZAP_VALOUR_BEAM,
+     ZAP_LANDBREAKER,
+     ZAP_BURSTSPORE,
++    ZAP_PROBE_LASER, // content-probe fixture
+     NUM_ZAPS
+ };

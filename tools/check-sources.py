@@ -125,6 +125,16 @@ def tree_blobs(commit, cwd=None, git_dir=None):
     return {meta.split()[2] for meta, _ in (e.split('\t', 1) for e in split_z(out)) if meta.split()[1] == 'blob'}
 
 
+def in_this_repo(root, commit):
+    # In a partial clone (CI) asking for an absent object costs seconds of CPU even with lazy fetch off,
+    # so only probe commits that are in this repository's history there.
+    partial = git('config', '--get-regexp', r'^(extensions\.partialclone|remote\..*\.promisor)$',
+                  cwd=root, check=False).stdout.strip()
+    if partial and commit not in git('rev-list', '--all', cwd=root).stdout.decode().split():
+        return False
+    return has_commit(commit, cwd=root)
+
+
 def cache_dir(root):
     common = git('rev-parse', '--git-common-dir', cwd=root).stdout.decode().strip()
     return os.path.join(root, common, 'check-sources-donors.git')
@@ -132,7 +142,7 @@ def cache_dir(root):
 
 def locate_donor(root, name, commit, donor_dirs, cache):
     """Where the recorded commit's tree can be read, or None."""
-    if has_commit(commit, cwd=root):
+    if in_this_repo(root, commit):
         return {'cwd': root}, 'this repository'
     for d in donor_dirs:
         path = os.path.join(d, name)

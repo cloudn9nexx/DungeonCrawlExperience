@@ -67,6 +67,7 @@
 #define BOX_REASON_KEY "box_reason"
 #define BETRAYED_KEY   "dsys_settlement_betrayed"
 #define EXPLORED_LEVEL_KEY "dsys_explored"
+#define GREETED_KEY    "dsys_greeted"
 
 // ---------------------------------------------------------------------------
 // The System's voice
@@ -918,10 +919,30 @@ void dsys_mutated()
 // Per-turn checks
 // ---------------------------------------------------------------------------
 
+void dsys_greet()
+{
+    // The System is in charge from the first turn.
+    if (you.props.exists(GREETED_KEY) || crawl_state.game_is_tutorial()
+        || crawl_state.game_is_sprint() || crawl_state.game_is_arena())
+    {
+        return;
+    }
+    you.props[GREETED_KEY] = true;
+    _say_one({
+        "Welcome, crawler! You have been selected. There is no opt-out.",
+        "Good news: you are famous now. Bad news: everything else.",
+        "Hello, new arrival! Please keep your limbs inside the dungeon.",
+    });
+    _say("Do something worth watching and we'll send you a box. "
+         "Open it to pick a prize.");
+}
+
 void dsys_turn_update()
 {
     if (crawl_state.game_is_arena() || !you.on_current_level)
         return;
+
+    dsys_greet();
 
     if (you.props.exists(ARRIVAL_KEY))
     {

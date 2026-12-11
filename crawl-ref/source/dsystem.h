@@ -48,6 +48,8 @@ bool dsys_open_box(item_def &box);
 string dsys_box_description(const item_def &box);
 
 // --- display ---
+/// The System introduces itself (once per game; new games and old saves).
+void dsys_greet();
 string dsys_achievement_summary();
 /// Claimed achievements in claim order: (title, System comment).
 vector<pair<string, string>> dsys_achievement_list();

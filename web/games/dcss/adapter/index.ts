@@ -282,7 +282,7 @@ class DcssAdapter implements GameAdapter {
     // out of the shell's page). It is same-origin: the bridge is a property.
     const frame = document.createElement('iframe');
     frame.className = 'dcss-client';
-    frame.title = 'Dungeon Crawl Stone Soup';
+    frame.title = 'Working Title';
     frame.setAttribute('allow', 'fullscreen');
     frame.style.cssText =
       'position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000';

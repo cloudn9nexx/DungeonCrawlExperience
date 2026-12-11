@@ -44,7 +44,12 @@ async function until(page, fn, timeout, label) {
     const opts = frame().locator('.ui-popup .newgame-choice .button');
     const n = await opts.count();
     if (s.context === 'start' && n) {
-      const o = opts.nth(Math.min(n - 1, Number(pickIdx) + i * 3) % n);
+      const want = (process.env.BUILD || '').split(',')[i];
+      let o = opts.nth(Math.min(n - 1, Number(pickIdx) + i * 3) % n);
+      if (want) {
+        const named = opts.filter({ hasText: new RegExp(want) }).first();
+        if (await named.count()) o = named;
+      }
       if (mode === 'phone') { await o.tap(); await page.waitForTimeout(250); await o.tap(); } else await o.click();
     }
     await page.waitForTimeout(1200);
@@ -61,21 +66,26 @@ async function until(page, fn, timeout, label) {
     for (const m of t.matchAll(/ACHIEVEMENT: ([^*\n]+?) \*\*\*/g)) seen.ach.add(m[1]);
     for (const m of t.matchAll(/Region discovered: ([^\n]+)/g)) seen.regions.add(m[1].trim());
     seen.system += (t.match(/System:/g) || []).length;
-    for (const n of NEW) if (t.includes(n)) seen.mons.add(n);
+    for (const n of NEW) if (t.includes(n) && !seen.mons.has(n)) { seen.mons.add(n); fresh.push(n); }
   };
+  const fresh = [];
   const t0 = Date.now();
   while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && depth < 6 && !dead) {
     s = await dbg(page);
     if (!s) break;
-    if (/You die|You have died|start/.test(s.context) && s.context !== 'map' && s.context === 'start') { dead = true; break; }
-    if (/Increase \(S\)trength/.test(s.text.slice(-200))) { await keys('Shift+S', 600); continue; }
+    if (s.context === 'launcher' || s.context === 'start') { dead = true; break; }
+    if (s.context !== 'map' && /Increase \(S\)trength/.test(s.text.slice(-120))) { await keys('s', 600); continue; }
     if (s.context !== 'map') { await keys('Escape'); continue; }
-    if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.5 && !(s.map?.hostiles)) { await keys('5', 1500); continue; }
-    if (s.map?.hostiles) await keys('Tab', 250);
+    if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.8 && !(s.map?.hostiles)) { await keys('5', 2500); steps++; continue; }
+    if (s.map?.hostiles && /too injured to fight recklessly/.test(s.text.slice(-300))) {
+      // Auto-fight refuses below half health: fight or back off by hand.
+      await keys('hjklyubn'[Math.floor(Math.random() * 8)], 250);
+    } else if (s.map?.hostiles) await keys('Tab', 250);
     else await keys('o', 500);
     steps++;
     const t = (await dbg(page))?.text ?? '';
     if (t !== text) { scan(t.replace(text, '')); text = t; }
+    while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));
     if (/Done exploring|explored|Nothing left to explore|Could not explore/.test(t.slice(-400))) {
       await keys('G', 500); await keys('>', 500); await keys('Enter', 2500);
       if ((await dbg(page)).context !== 'map') await keys('Escape');

@@ -89,7 +89,7 @@ export class DcssLauncher {
     const heading = document.createElement('div');
     const title = document.createElement('h2');
     title.className = 'dcss-launcher__title';
-    title.textContent = 'Dungeon Crawl Stone Soup';
+    title.textContent = 'Working Title';
     const subtitle = paragraph('dcss-launcher__version', `Version ${version}`);
     heading.append(title, subtitle);
 

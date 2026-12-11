@@ -1,71 +1,104 @@
-# CLAUDE.md — DUNGEON CRAWL EXPERIENCE
+# CLAUDE.md
 
-## MISSION
-Original commercially viable interconnected dungeon RPG; DCC-inspired experience, traditional roguelike mechanics. DCSS 0.34.1 starting foundation, NOT final design. Phone/PC browser. Original identity/setting/characters/dialogue; no protected DCC expression.
+Original, commercially intended, interconnected dungeon RPG, played equally on phone and PC browsers. Built on
+Dungeon Crawl Stone Soup (DCSS) 0.34.1 compiled to WebAssembly. Read STATE.md first, then the task.
 
-## DESIGN
-DCC (Dungeon Crawler Carl) = primary experiential reference. Ground gameplay in the relevant actual DCC mechanics, relationships and their purpose, plus ChatGPT's design. Adapt deliberately; justify departures (DECISIONS.md). No silent generic-RPG substitutions. Sponsorship ≠ recruitment. Original IP only: mechanics/relationships may be adapted, protected expression never.
-Dungeon direction (DCC-inspired): diverse encounters; independently motivated populations that pursue their own goals and interact with each other and the crawler; emergent conflicts; player ingenuity rewarded through systemic tools/environment, not only scripted choices. Earth origins shape a crawler's knowledge/capabilities/circumstances; they do not dictate dungeon themes. Temporary test environments (e.g. the M04/M05 Kettleworks) are not approved content: essential fixes only, no further content or polish. Mechanics before narrative polish: minimal functional text until mechanics are approved.
+## Direction
+- Dungeon Crawler Carl (DCC) is experiential inspiration, not a fidelity test and not a source: no names,
+  characters, setting, plot, dialogue or other protected expression from it.
+- DCSS is the technical and content foundation, not a ceiling. Player-visible name: placeholder "Working Title".
+- Design lives with ChatGPT and the owner, outside this public repository. Do not commit private design
+  documents or plans; record only what an implemented task needs (STATE.md, DECISIONS.md, PR text).
 
-## ROLES
-Owner=creative director/final authority/playtester; Android/nonprogrammer.
-ChatGPT=game/systems/technical director; owns design/research/priorities/tasks.
-Claude=lead engineer; optimizes implementation (investigation/integration/architecture/repo/accounts/infra/deployment/docs/tests); does not redesign. Flag consequential design conflicts (brief vs DCC reference, feasibility, licence) to ChatGPT/owner instead of resolving silently.
-Codex=independent reviewer (AGENTS.md).
-Never delegate AI-capable work to owner. Challenge inefficient requests; choose best implementation within scope.
+## Roles
+- Owner: creative director, final authorization, meaningful gameplay playtests. Non-programmer, Android phone
+  only. Give the owner consequential decisions and meaningful play tests, never AI-capable engineering chores.
+- ChatGPT: design, research, priorities; writes tasks.
+- Claude Code (you): engineering: implementation, architecture, investigation, repo, infrastructure,
+  deployment, verification. Implement the approved task. If it conflicts with the design, licenses,
+  feasibility or other approved work, flag the conflict to ChatGPT/owner instead of silently redesigning.
+  Challenge inefficient requests and propose better routes; decide technical matters within scope.
+- Codex: independent review (AGENTS.md).
 
-## STRATEGY
-Frankenstein mature repos/subsystems/libraries/tools/assets into coherent original game. DCSS is substantial reusable game, not ceiling.
-BEFORE substantial custom code: discover existing implementations across genres/software; inspect actual source. Evaluate whole subsystems, forks, upstream, Lua, assets, clients, combinations. Prefer suitable adaptation/reuse over reinvention. Compare quality/integration/maintenance/performance/browser/mobile/cost/license. Justify significant original work. Flag valuable license-blocked donors; no silent migration. Original work=integration/distinctive gameplay/genuine gaps. No dependency bloat or incoherent feature accumulation.
+## Scope
+Current authorization: single player, browser-local, static files on free Cloudflare Pages. No servers,
+accounts, databases, multiplayer, shared worlds or economies, paid services or license change without the
+owner's explicit approval. This is an authorization boundary, not the final product scope: say when a task
+would be better served by crossing it, but do not implement the crossing. An approved experiment is not an
+approved feature.
 
-## SCOPE
-Read STATE.md/DECISIONS.md/SOURCES.md and active task; verify branch/implementation. Current authorization: browser-local, static free Cloudflare hosting; no servers/accounts/databases/multiplayer/shared economy/paid services/license change without explicit approval. Current implementation ≠ permanent product constraint. Investigate future alternatives; do not implement unauthorized commitments. Experiment ≠ approved feature. Preserve production/baseline.
+## Reuse before invention
+Before substantial original code or content, look for suitable existing implementations and content across
+genres: DCSS itself (options, Lua, `dat/`, vaults, upstream commits, forks) and other open-source games,
+libraries and tools — classes, species, enemy bodies, equipment, spells, maps, level generation, UI. Inspect the
+actual source and judge practical fit, maintenance, integration, performance (phone included) and the license
+of each file you would take. Prefer adapting a good fit; justify significant original work; flag valuable
+donors blocked by licensing. No dependency bloat.
 
-## WORK
+## Work and evidence
+- Start from facts: verify the actual branch, code, STATE.md, DECISIONS.md and SOURCES.md against the repo
+  and GitHub; records can be stale.
+- Task types and what "done" requires:
+  - Investigation: findings with evidence (file/line, command output); no build or deploy.
+  - Docs: accurate files; no build.
+  - Bug fix / implementation: build + task-relevant tests; preview deploy if it changes play.
+  - Experiment: own labelled, reversible branch; preview deploy.
+  - Deployment: live address opened and checked.
+- Each task gets observable acceptance checks (what a test or person can see happen). Report evidence you
+  executed: commands, results, preview address. Keep four things apart: implemented, verified (and how),
+  approved (by whom), enjoyed in play (owner playtest only). Never invent results; say what was not tested.
+- Test actual workflows proportionately: state, saves, touch and desktop input, regressions, performance,
+  failure paths. Phone emulation is not a real phone.
+- Update STATE.md when implementation, verification or blockers change; DECISIONS.md for real decisions;
+  SOURCES.md when provenance changes. Not otherwise.
+- Handoffs to ChatGPT: dense, no repetition. Replies to the owner: plain words, one instruction per action.
 
-- Investigation: evidence/source references; no unnecessary build/deploy.
-- Docs: accurate records; no build.
-- Fix/implementation: build + relevant tests; playable changes get preview.
-- Experiment: isolated reversible branch, labelled, verified preview.
-- Deployment: open/test live address.
-  Acceptance = design fidelity (brief + DCC reference) AND working, verified code.
-  Test actual workflows, not command availability alone. Validate state, saves, mobile touch, desktop input, regression, performance and failure paths proportionately. Separate verified/reported/untested. No invented results.
-  Owner playtesting ONLY for meaningful coherent differentiated gameplay; engineering handles routine acceptance. No baseline/isolated UI playtests.
-  Report branch/commit/preview, implementation, design fidelity/departures, donor reuse, tests, limitations/blockers, decisions. Update STATE.md when implementation/verification changes; DECISIONS.md for actual decisions; SOURCES.md for provenance. Dense handoffs to ChatGPT; concise plain-language owner replies.
+## Commands (repo root)
+- Browser build: `cd web && pnpm install && pnpm build:dcss && pnpm build` → `web/apps/web/dist`
+  (first game build ~20 min on 4 cores; later runs reuse objects in `crawl-ref/source`).
+- Local play: `cd web && pnpm preview` (http://localhost:4173). Checks: `cd web && pnpm typecheck && pnpm test`;
+  `python3 tools/check-sources.py` (`--fetch` also checks donors not cloned locally). Phone emulation:
+  Playwright, `devices['Pixel 7']`.
+- Deploy: push a branch. Workflow "Web build" builds it and force-publishes `site-<branch-slug>` (main →
+  `site-main`); Cloudflare Pages serves `site-main` as production (https://dungeoncrawlexperience.pages.dev)
+  and each `site-*` branch at a stable address `site-<slug>.dungeoncrawlexperience.pages.dev`. Test on that
+  stable address, not a per-deployment hash address: browsers keep saves per address. Only the branch named
+  exactly `main` publishes production; other branches whose slug is `main` (e.g. `Main`) fail the build.
+  Distinct branches with the same slug share a preview. Sessions reach preview hosts only if the cloud
+  environment's exact-host allowlist names them.
 
-## COMMANDS
-Build: `cd web && pnpm install && pnpm build:dcss && pnpm build`
-Output: `web/apps/web/dist`
-Local: `cd web && pnpm preview` (localhost:4173)
-Checks: `cd web && pnpm typecheck && pnpm test`
-Provenance: `python3 tools/check-sources.py`
-Phone: Playwright `devices['Pixel 7']`; emulation ≠ real device.
-First WASM build expensive; reuse objects.
+## Saves
+Preserve save compatibility by default: anything written to saves (`tags.cc`, enums, monster/item/spell/species
+lists, map data) needs a `tag-version.h` minor bump with an upgrade path; append to enums, never insert or
+reorder. A task-approved disposable experiment may break save compatibility only on its own branch address,
+stated in the PR and STATE.md. Never silently invalidate existing saves.
 
-## DEPLOY
-Push branch -> GitHub Actions "Web build" -> site-<slug> -> Cloudflare Pages.
-Production: main -> site-main -> https://dungeoncrawlexperience.pages.dev
-Preview: site-<slug>.dungeoncrawlexperience.pages.dev; Cloudflare truncates alias; verify actual stable address, save isolation, exact-host environment allowlist.
-No per-deployment hash URL for playtests (different saves). Slug collisions share preview/saves. Only exact main publishes production; other branches with slug main fail.
+## Licenses
+Game is GPL-2.0-or-later. Before reusing code, data, art or text: clone the donor outside the repo
+(`/home/user/donors/`), check the license of the specific files and their dependencies/assets, and log repo +
+commit, license, paths and modifications in SOURCES.md in the same commit. Copy only GPL-2.0(+), compatible
+LGPL, MIT/BSD/zlib/ISC, CC0/public domain, OFL fonts (separate files). CC BY-SA 3.0: reimplement only. CC BY-SA
+4.0, GPL-3.0-only, Apache-2.0, AGPL: ask the owner first (needs a GPLv3 decision). Unknown or non-commercial
+license: don't. Keep notices.
 
-## SAVES
-Preserve compatibility. Serialized changes (tags.cc, enums, item/monster/spell/species lists, map data): assess tag-version.h minor bump + upgrade path; append enums, never insert/reorder. Disposable task-approved experiment may break saves ONLY isolated branch, documented PR/STATE.md. Never silently invalidate.
+## Enforced (do not bypass; changing these needs the owner's explicit OK)
+- No pushes to main, no `--no-verify`: `.claude/hooks/guard-bash.py`, `.githooks/pre-push`, GitHub branch
+  protection. `main` changes only when the owner merges a pull request.
+- Unlogged borrowed code: `.githooks/pre-commit` and CI run `tools/check-sources.py`. SessionStart sets
+  `core.hooksPath=.githooks`.
 
-## LICENSE
-GPL-2.0-or-later. Clone donors outside repo (/home/user/donors/). Verify specific file licenses/dependencies/assets. Pin repo+commit; log license/paths/modifications in SOURCES.md before commit.
-Allowed under current policy: GPL-2.0(+), compatible LGPL, MIT/BSD/zlib/ISC, CC0/PD, separate OFL fonts. CC BY-SA 3.0: reimplement only. GPL-3.0-only/Apache-2.0/CC BY-SA 4.0/AGPL: flag for authorization and compatibility review; no unauthorized copying. Unknown/noncommercial: do not copy. Preserve notices. DCC inspiration ≠ permission to copy.
-
-## ENFORCED
-No pushes main; no --no-verify; no bypass/change safeguards without owner approval. `.claude/hooks/guard-bash.py`; `.githooks/pre-push`; provenance pre-commit + CI `tools/check-sources.py`; SessionStart `core.hooksPath=.githooks`. Owner merges PR.
-
-## TRAPS
-
-- Session limitations: cannot push tags/delete branches/change GitHub settings/branch protection; Actions/settings APIs restricted. CI recreates 0.34.1 tag for git describe/webserver.
-- WASM objects in crawl-ref/source; native build in separate worktree to avoid overwrite.
-- Keep DATA_MTIME synchronized: `web/games/dcss/scripts/build.sh` + `adapter/worker.ts`.
-- Edit sources, not generated outputs: `art-data.txt`, `dat/{mons,species,jobs}/*.yaml`, `rltiles/dc-*.txt`.
-- Internal `dcss`/`@rogue-archive/*`/`ROGUE_ARCHIVE_*` identifiers not player branding. Placeholder "Working Title" until owner names game.
-- Upstream `.github/workflows/ci.yml` manual-only (IRC notifications).
-
-## EXECUTION
-Autonomous technical decisions within approved scope. Prefer root-cause solutions, coherent playable deliverables, proportionate tests. Ask owner only consequential authorization/unavailable access. Recover state at session start; never treat stale docs as proof. No speculative framework/process/agents. Never claim unperformed work.
+## Traps
+- Claude sessions cannot push tags, delete branches, or change GitHub settings/branch protection; the
+  workflow recreates tag `0.34.1` (needed by `git describe`; the `webserver` target fails without it).
+- `guard-bash.py` blocks any `git config` command naming hooksPath, even a read, unless it sets `.githooks`;
+  read the effective hooks path with `git rev-parse --git-path hooks`.
+- The wasm build compiles inside `crawl-ref/source` (objects git-ignored); a native build in the same tree
+  overwrites them: use a separate worktree.
+- Level/database caches are built at build time with a fixed data mtime (`DATA_MTIME` in
+  `web/games/dcss/scripts/build.sh` and `web/games/dcss/adapter/worker.ts`); keep both in step.
+- Edit the data sources, not the files generated from them: `dat/{mons,species,jobs}/*.yaml` (→ `mon-data.h`,
+  `species-data.h`, `job-data.h`), `art-data.txt` (→ `art-data.h`, `art-enum.h`, `rltiles/dc-unrand.txt`),
+  tracked `rltiles/dc-*.txt` (→ `tiledef-*`).
+- Internal identifiers `dcss`, `@rogue-archive/*`, `ROGUE_ARCHIVE_*` come from the borrowed shell; not shown
+  to players.
+- `.github/workflows/ci.yml` is upstream's; manual-only on purpose (it pings upstream's IRC).

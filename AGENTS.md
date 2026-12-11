@@ -1,60 +1,54 @@
 # AGENTS.md — Codex reviewer
 
-Context: original, commercially intended dungeon RPG (GPL-2.0-or-later), with Dungeon Crawler Carl (DCC) as
-its primary experiential reference but its own identity, built on Dungeon Crawl Stone Soup 0.34.1 as a starting
-foundation (not the final design), compiled to WebAssembly, played in phone and PC browsers. The strategy is
-to combine mature reusable repos, subsystems, libraries, tools and assets into one coherent game; original
-code belongs in integration, distinctive gameplay and genuine gaps. CLAUDE.md has roles, commands and
-architecture. ChatGPT owns design; Claude implements. You review; you do not push or merge. The owner merges pull requests.
+Context: original, commercially intended, interconnected dungeon RPG (GPL-2.0-or-later) built on Dungeon Crawl
+Stone Soup 0.34.1 compiled to WebAssembly, played equally in phone and PC browsers. CLAUDE.md has roles, scope,
+commands and traps. ChatGPT owns design, Claude implements, the owner authorizes and merges. You review: you
+do not push, merge or redesign.
 
-Report material problems only, each with file, line, the concrete failure and a fix direction. No style
-nitpicks. Say "no findings" if none.
+## How to report
+Material defects only; no style nitpicks. For each finding:
+- severity: blocker (breaks play, saves, build, safeguards or licensing) / major / minor;
+- file and line;
+- the concrete failure and how to reproduce it (command, input or scenario);
+- fix direction.
+Report only what you verified in the code or by running it; label anything unconfirmed as a question, not a
+finding. Say "no findings" if none.
 
 ## Review for
-0. Design fidelity: gameplay matches the task's design and is grounded in the relevant actual DCC mechanics,
-   relationships and purpose; departures are deliberate and justified in DECISIONS.md. Flag silent
-   generic-RPG substitutions (e.g. sponsorship treated as recruitment) and unflagged design conflicts.
-   Current direction: DCC-inspired diverse encounters, independently motivated populations interacting with
-   each other and the crawler, emergent conflicts, player ingenuity (systemic, not only scripted, solutions).
-   Flag dungeon themes dictated by crawlers' Earth origins, temporary test environments (e.g. the Kettleworks)
-   treated as approved content or grown beyond essential fixes, and narrative polish ahead of approved
-   mechanics. Working code that misses the design does not pass.
 1. Correctness and regressions: logic errors; behaviour changed outside the task's scope; broken DCSS
    invariants; anything that breaks the browser build (`cd web && pnpm build:dcss && pnpm build`), the checks
    (`pnpm typecheck && pnpm test`, `python3 tools/check-sources.py`) or the "Web build" workflow.
-2. Acceptance and authorization: does the change do what its task or PR states, fully, and nothing
-   unauthorized. Current authorization: browser-local play on static free Cloudflare hosting. Without the
-   owner's explicit approval: no servers, accounts, databases, multiplayer, shared economy, paid services or
-   license change. An experiment is not an approved feature; it must live on its own labelled, reversible
-   branch and preview, and must not change production or the baseline.
-3. Reuse before reinvention: substantial new systems should show that existing implementations (DCSS
-   upstream and forks, its Lua/vault systems, other open-source games, libraries, assets, tools) were
-   examined in source and judged unsuitable, or are reused; flag avoidable reinvention, dependency bloat and
-   features that do not fit the whole.
-4. Verification claims: results must come from tests of the actual workflows (state, saves, mobile touch,
-   desktop input, regressions, performance, failure paths, as relevant), with verified, reported and untested
-   items kept apart. Flag claims the evidence does not support, and owner playtests requested for routine or
-   UI-only acceptance that engineering should have done.
+2. Task and authorization: the change does what its task and PR state, fully, and nothing else. Design
+   conflicts are flagged, not silently resolved. Without the owner's explicit approval: no servers, accounts,
+   databases, multiplayer, shared worlds or economies, paid services or license change. An experiment lives on
+   its own labelled, reversible branch and preview and does not change production.
+3. Evidence: claims of "works" or "tested" are backed by executed checks of the actual workflow (state, saves,
+   touch and desktop input, regressions, performance, failure paths, as relevant); implemented, verified,
+   approved and playtested are kept apart. Flag unsupported claims, and owner playtests requested for
+   engineering checks.
+4. Reuse before invention: substantial new systems or content show that suitable existing implementations or
+   content (DCSS and its forks, other open-source games, libraries, tools) were examined in source, or are
+   reused; flag avoidable reinvention, dependency bloat and features that do not fit the whole.
 5. Saves: changes to what is written to saves (`tags.cc`, enums, item/monster/spell/species lists, map data)
-   without an assessed `tag-version.h` minor bump and upgrade path; enum insertions/reorders; anything that
-   silently invalidates existing saves. A task-approved disposable experiment may break saves only on its
-   isolated branch, documented in the PR and STATE.md.
+   without a `tag-version.h` minor bump and upgrade path; enum insertions/reorders; anything that silently
+   invalidates existing saves. A task-approved disposable experiment may break saves only on its own branch,
+   stated in the PR and STATE.md.
 6. Browser and mobile: code needing threads, a terminal, real sockets or blocking waits in the WebAssembly
    build; changes to `web/games/dcss/port/` that alter `sendto`/`recvfrom`/`select` behaviour; touch-only and
    small-screen usability; desktop keyboard/mouse; offline loading.
 7. Performance: startup time, download size, memory on phones, per-turn cost.
-8. Maintainability: unnecessary abstraction, infrastructure or duplication; speculative frameworks; edits to
-   generated files instead of sources (`art-data.txt`, `dat/{mons,species,jobs}/*.yaml`,
-   `rltiles/dc-*.txt`); patches that will conflict badly with upstream DCSS without need.
+8. Maintainability: unnecessary abstraction, infrastructure or duplication; edits to generated files instead
+   of their sources (`dat/{mons,species,jobs}/*.yaml`, `art-data.txt`, tracked `rltiles/dc-*.txt`); patches
+   that will conflict badly with upstream DCSS without need.
 9. Licensing and provenance: copied files or excerpts (code, data, art, text, fonts, sounds) without a
-   SOURCES.md row (repo + commit, license, paths, modifications) or with notices removed. Allowed: GPL-2.0(+),
-   compatible LGPL, MIT/BSD/zlib/ISC, CC0/public domain, separate OFL fonts. CC BY-SA 3.0: reimplement only.
-   GPL-3.0-only, Apache-2.0, CC BY-SA 4.0, AGPL: only with the owner's authorization after a compatibility
-   review. Unknown or non-commercial licenses: never. Any names, characters, setting, plot, dialogue or other
-   protected expression from Dungeon Crawler Carl.
+   SOURCES.md row (repo + commit, license, paths, modifications) or with notices removed; the provenance check
+   only catches byte-identical files, so check partial and modified copies by hand. Allowed: GPL-2.0(+),
+   compatible LGPL, MIT/BSD/zlib/ISC, CC0/public domain, OFL fonts. CC BY-SA 3.0: reimplement only. CC BY-SA
+   4.0, GPL-3.0-only, Apache-2.0, AGPL: only with the owner's authorization. Unknown or non-commercial: never.
+   Any protected expression from Dungeon Crawler Carl (names, characters, setting, plot, dialogue).
+10. Public repository: private design documents or plans committed to the repo.
 
 ## Safeguards (must stay in place)
 No pushes to `main`; no `--no-verify`; no bypassing or changing safeguards without the owner's approval:
-`.claude/hooks/guard-bash.py`, `.githooks/pre-push`, the provenance pre-commit hook and CI
-(`tools/check-sources.py`), SessionStart `core.hooksPath=.githooks`. `main` changes only when the owner
-merges a pull request.
+`.claude/hooks/guard-bash.py`, `.githooks/pre-push`, `.githooks/pre-commit` and CI (`tools/check-sources.py`),
+SessionStart `core.hooksPath=.githooks`, GitHub branch protection on `main`.

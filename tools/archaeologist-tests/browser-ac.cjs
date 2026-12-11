@@ -84,18 +84,19 @@ const VI = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-
 /** Fight with the dock's Fight (auto-fight). Auto-fight keeps its low-HP guard ("too injured to fight
  *  recklessly"); then the player attacks an adjacent monster by moving into it, or waits for it. */
 async function fight(page) {
+  const t0 = Number((await dbg(page)).player.turn);
   const how = await act(page, /^Fight/, 'Tab', 500);
   const d = await dbg(page);
-  const last = d.text.split('\n').filter((l) => l.trim()).slice(-2).join('\n');
-  if (/No reachable target/.test(last)) { await act(page, /^Explore/, 'o', 1000); return how; }
-  if (/too injured to fight/.test(last)) {
-    const all = await hostilesNear(page);
-    const near = all.filter((m) => Math.abs(m.dx) <= 1 && Math.abs(m.dy) <= 1);
-    if (process.env.AC_DEBUG) console.log('too injured; hostiles', JSON.stringify(all), 'turn', d.player.turn);
-    if (near.length) await key(page, VI[`${near[0].dx},${near[0].dy}`], 500);
-    else await key(page, 's', 500); // nothing adjacent: wait a turn
-    if ((await dbg(page)).context === 'yesno') await act(page, /^Yes/, 'y', 500);
-  }
+  if (Number(d.player.turn) !== t0 || d.context !== 'map') return how;
+  // No turn passed: either nothing reachable, or auto-fight's low-HP guard refused.
+  const tail = d.text.split('\n').filter((l) => l.trim()).slice(-8).join('\n');
+  const all = await hostilesNear(page);
+  const near = all.filter((m) => Math.abs(m.dx) <= 1 && Math.abs(m.dy) <= 1);
+  if (process.env.AC_DEBUG) console.log('fight: no turn; hostiles', JSON.stringify(all), 'turn', t0, 'hp', d.player.hp);
+  if (near.length) await key(page, VI[`${near[0].dx},${near[0].dy}`], 500); // attack by moving into it
+  else if (/too injured to fight/.test(tail)) await key(page, 's', 500); // wait for it to come
+  else await act(page, /^Explore/, 'o', 1000);
+  if ((await dbg(page)).context === 'yesno') await act(page, /^Yes/, 'y', 500);
   return how;
 }
 /** Ordinary play: fight what is in view, rest when hurt, explore, travel to the stairs down
@@ -106,6 +107,8 @@ async function play(page, until, max) {
   for (let i = 0; i < max; i++) {
     await settle(page);
     d = await dbg(page);
+    if (!d?.player?.xl && (await page.locator('.dcss-launcher').isVisible().catch(() => false)))
+      return { done: false, died: true, n, d: { player: {} } };
     if (until(d)) return { done: true, n, d };
     if (d.context !== 'map') { await act(page, /^Close|^Cancel/, 'Escape', 400); continue; }
     if (d.map.hostiles > 0) { await fight(page); n.fight++; continue; }
@@ -379,7 +382,7 @@ async function part2(page, name, file) {
   for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await act(page, /^Close|^Cancel/, 'Escape', 600);
   // Play on: no second reward (and still none after save + reload).
   const r2 = await play(page, (x) => Number(x.player.xl) >= 6 && x.context === 'map', 2000);
-  check('reached XL6 by ordinary play', r2.done && Number(r2.d.player.xl) >= 6, `xl ${r2.d.player.xl}, ${r2.d.player.place}:${r2.d.player.depth}, ${JSON.stringify(r2.n)}`);
+  check('reached XL6 by ordinary play', r2.done && Number(r2.d.player.xl) >= 6, r2.died ? `character died first, ${JSON.stringify(r2.n)}` : `xl ${r2.d.player.xl}, ${r2.d.player.place}:${r2.d.player.depth}, ${JSON.stringify(r2.n)}`);
   await saveAndReload(page, name);
   inv = await inventoryText(page);
   d = await dbg(page);

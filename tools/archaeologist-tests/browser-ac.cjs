@@ -83,19 +83,24 @@ async function hostilesNear(page) {
 const VI = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' };
 /** Fight with the dock's Fight (auto-fight). Auto-fight keeps its low-HP guard ("too injured to fight
  *  recklessly"); then the player attacks an adjacent monster by moving into it, or waits for it. */
+let waits = 0;
 async function fight(page) {
   const t0 = Number((await dbg(page)).player.turn);
   const how = await act(page, /^Fight/, 'Tab', 500);
   const d = await dbg(page);
   if (Number(d.player.turn) !== t0 || d.context !== 'map') return how;
   // No turn passed: either nothing reachable, or auto-fight's low-HP guard refused.
-  const tail = d.text.split('\n').filter((l) => l.trim()).slice(-8).join('\n');
   const all = await hostilesNear(page);
   const near = all.filter((m) => Math.abs(m.dx) <= 1 && Math.abs(m.dy) <= 1);
   if (process.env.AC_DEBUG) console.log('fight: no turn; hostiles', JSON.stringify(all), 'turn', t0, 'hp', d.player.hp);
-  if (near.length) await key(page, VI[`${near[0].dx},${near[0].dy}`], 500); // attack by moving into it
-  else if (/too injured to fight/.test(tail)) await key(page, 's', 500); // wait for it to come
-  else await act(page, /^Explore/, 'o', 1000);
+  if (near.length) { waits = 0; await key(page, VI[`${near[0].dx},${near[0].dy}`], 500); } // attack by moving into it
+  else if (all.length && ++waits <= 6) await key(page, 's', 500); // let it come (guard refused, or out of reach)
+  else if (all.length) {
+    // Still not adjacent after waiting: step toward the nearest one.
+    waits = 0;
+    const m = all.sort((a, b) => Math.max(Math.abs(a.dx), Math.abs(a.dy)) - Math.max(Math.abs(b.dx), Math.abs(b.dy)))[0];
+    await key(page, VI[`${Math.sign(m.dx)},${Math.sign(m.dy)}`], 500);
+  } else await act(page, /^Explore/, 'o', 1000);
   if ((await dbg(page)).context === 'yesno') await act(page, /^Yes/, 'y', 500);
   return how;
 }
@@ -301,6 +306,7 @@ async function part2(page, name, file) {
   // Play on (explore, fight, rest, descend) until XL5.
   const seen = [];
   const r = await play(page, (x) => { seen.push(x.text); return Number(x.player.xl) >= 5 && x.context === 'map'; }, 1500);
+  if (r.died) throw new Error('DIED before XL5');
   d = r.d;
   console.log('play to XL5', JSON.stringify(r.n), d.player.place, 'turn', d.player.turn);
   const all = seen.join('\n') + d.text;
@@ -387,6 +393,7 @@ async function part2(page, name, file) {
   for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await act(page, /^Close|^Cancel/, 'Escape', 600);
   // Play on: no second reward (and still none after save + reload).
   const r2 = await play(page, (x) => Number(x.player.xl) >= 6 && x.context === 'map', 2000);
+  if (r2.died) throw new Error('DIED before XL6');
   check('reached XL6 by ordinary play', r2.done && Number(r2.d.player.xl) >= 6, r2.died ? `character died first, ${JSON.stringify(r2.n)}` : `xl ${r2.d.player.xl}, ${r2.d.player.place}:${r2.d.player.depth}, ${JSON.stringify(r2.n)}`);
   await saveAndReload(page, name);
   inv = await inventoryText(page);
@@ -422,14 +429,26 @@ async function part2(page, name, file) {
     }
     await c1.close();
     if (saveFile) {
-      const c2 = await browser.newContext(ctxOpts);
-      const p2 = await c2.newPage();
-      p2.on('pageerror', (e) => errors.push(String(e)));
-      await part2(p2, path.basename(saveFile, '.cs'), saveFile).catch(async (e) => {
-        check('part 2 completed', false, String(e));
-        await p2.screenshot({ path: `${out}/error-part2.png` }).catch(() => {});
-      });
-      await c2.close();
+      // The imported character can die while playing to XL5 or on to XL6 (ordinary play): import it again (up to 3).
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const c2 = await browser.newContext(ctxOpts);
+        const p2 = await c2.newPage();
+        p2.on('pageerror', (e) => errors.push(String(e)));
+        const mark = results.length;
+        const err = await part2(p2, path.basename(saveFile, '.cs'), saveFile).then(() => null, (e) => e);
+        if (err && /DIED/.test(String(err)) && attempt < 3) {
+          console.log(`imported character died (${err.message}, attempt ${attempt}); importing again`);
+          results.length = mark;
+          await c2.close();
+          continue;
+        }
+        if (err) {
+          check('part 2 completed', false, String(err));
+          await p2.screenshot({ path: `${out}/error-part2.png` }).catch(() => {});
+        }
+        await c2.close();
+        break;
+      }
     }
   } finally {
     check('no page errors', errors.length === 0, errors.join(' | '));

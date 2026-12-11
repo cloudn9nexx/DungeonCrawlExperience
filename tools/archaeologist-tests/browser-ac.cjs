@@ -67,7 +67,7 @@ async function settle(page) {
 /** Hostile monsters the game client knows of, relative to the player (its own map data). */
 async function hostilesNear(page) {
   const f = page.frames().find((x) => /\/runtime\/dcss\/.*\/client/.test(x.url()));
-  if (!f) return [];
+  if (!f) { if (process.env.AC_DEBUG) console.log('no client frame:', page.frames().map((x) => x.url()).join(' | ')); return []; }
   return f.evaluate(() => {
     const mk = window.require('game/map_knowledge');
     const pos = window.require('game/player').pos;
@@ -78,7 +78,7 @@ async function hostilesNear(page) {
         if (m && !m.att && (dx || dy)) out.push({ dx, dy, name: m.name });
       }
     return out;
-  }).catch(() => []);
+  }).catch((e) => { if (process.env.AC_DEBUG) console.log('hostilesNear failed:', e.message); return []; });
 }
 const VI = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' };
 /** Fight with the dock's Fight (auto-fight). Auto-fight keeps its low-HP guard ("too injured to fight
@@ -89,7 +89,9 @@ async function fight(page) {
   const last = d.text.split('\n').filter((l) => l.trim()).slice(-2).join('\n');
   if (/No reachable target/.test(last)) { await act(page, /^Explore/, 'o', 1000); return how; }
   if (/too injured to fight/.test(last)) {
-    const near = (await hostilesNear(page)).filter((m) => Math.abs(m.dx) <= 1 && Math.abs(m.dy) <= 1);
+    const all = await hostilesNear(page);
+    const near = all.filter((m) => Math.abs(m.dx) <= 1 && Math.abs(m.dy) <= 1);
+    if (process.env.AC_DEBUG) console.log('too injured; hostiles', JSON.stringify(all), 'turn', d.player.turn);
     if (near.length) await key(page, VI[`${near[0].dx},${near[0].dy}`], 500);
     else await key(page, 's', 500); // nothing adjacent: wait a turn
     if ((await dbg(page)).context === 'yesno') await act(page, /^Yes/, 'y', 500);
@@ -249,7 +251,8 @@ async function part1(page, name) {
   await page.screenshot({ path: `${out}/4-explored.png` });
   // Down a level: ordinary play (fight, rest, explore, stairs) until the depth changes.
   const depth0 = t1.depth;
-  await play(page, (x) => Number(x.player.depth) > Number(depth0), 800);
+  const r1 = await play(page, (x) => Number(x.player.depth) > Number(depth0), 800);
+  console.log('descent play', JSON.stringify(r1.n), 'turn', r1.d.player.turn);
   if (await page.locator('.dcss-launcher').isVisible().catch(() => false)) throw new Error('DIED');
   await settle(page);
   d = await dbg(page);

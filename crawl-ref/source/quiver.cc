@@ -1829,7 +1829,9 @@ namespace quiver
                     && (menu
                         || _fireorder_inscription_ok(slot, true) != false)
                     // TODO: autoinscribe =f?
-                    && you.inv[slot].sub_type != MISC_ZIGGURAT)
+                    && you.inv[slot].sub_type != MISC_ZIGGURAT
+                    // Working Title: the undeciphered tome has no evocation.
+                    && you.inv[slot].sub_type != MISC_DUSTY_TOME)
                 {
                     result.push_back(std::move(w));
                 }

@@ -339,7 +339,7 @@ void archaeologist_check_tome()
             return;
         }
 
-    mpr("You suddenly remember the dusty tome you brought into the dungeon! "
+    mpr("You suddenly remember the dusty tome you were carrying! "
         "You feel able to decipher it now. "
         "If only you could remember where you put it...");
 }

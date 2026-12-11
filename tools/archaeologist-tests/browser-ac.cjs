@@ -64,28 +64,43 @@ async function settle(page) {
   }
 }
 
-const DIRS = ['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n'];
-let dirIx = 0;
-/** Fight; when autofight refuses ("too injured"), attack/step by direction keys. */
+/** Hostile monsters the game client knows of, relative to the player (its own map data). */
+async function hostilesNear(page) {
+  const f = page.frames().find((x) => /\/runtime\/dcss\/.*\/client/.test(x.url()));
+  if (!f) return [];
+  return f.evaluate(() => {
+    const mk = window.require('game/map_knowledge');
+    const pos = window.require('game/player').pos;
+    const out = [];
+    for (let dy = -8; dy <= 8; dy++)
+      for (let dx = -8; dx <= 8; dx++) {
+        const m = mk.get(pos.x + dx, pos.y + dy).mon;
+        if (m && !m.att && (dx || dy)) out.push({ dx, dy, name: m.name });
+      }
+    return out;
+  }).catch(() => []);
+}
+const VI = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' };
+/** Fight with the dock's Fight (auto-fight). Auto-fight keeps its low-HP guard ("too injured to fight
+ *  recklessly"); then the player attacks an adjacent monster by moving into it, or waits for it. */
 async function fight(page) {
   const how = await act(page, /^Fight/, 'Tab', 500);
   const d = await dbg(page);
   const last = d.text.split('\n').filter((l) => l.trim()).slice(-2).join('\n');
   if (/No reachable target/.test(last)) { await act(page, /^Explore/, 'o', 1000); return how; }
-  if (/too injured to fight/.test(last) && d.map.adjacent > 0) {
-    for (let i = 0; i < 8; i++) {
-      await key(page, DIRS[dirIx++ % 8], 400);
-      const e = await dbg(page);
-      if (e.context !== 'map') { await act(page, /^No|^Close|^Cancel/, 'Escape', 400); continue; }
-      if (Number(e.player.turn) > Number(d.player.turn)) break;
-    }
+  if (/too injured to fight/.test(last)) {
+    const near = (await hostilesNear(page)).filter((m) => Math.abs(m.dx) <= 1 && Math.abs(m.dy) <= 1);
+    if (near.length) await key(page, VI[`${near[0].dx},${near[0].dy}`], 500);
+    else await key(page, 's', 500); // nothing adjacent: wait a turn
+    if ((await dbg(page)).context === 'yesno') await act(page, /^Yes/, 'y', 500);
   }
   return how;
 }
-/** Ordinary play: fight what is in view, rest when hurt, explore, take the stairs down
- *  once a level is explored. Stops when until(dbg) is true or after max actions. */
+/** Ordinary play: fight what is in view, rest when hurt, explore, travel to the stairs down
+ *  once a level is explored (reading the scroll of revelation if travel finds no way down).
+ *  Stops when until(dbg) is true or after max actions. */
 async function play(page, until, max) {
-  let d, n = { fight: 0, explore: 0, rest: 0, down: 0 };
+  let d, n = { fight: 0, explore: 0, rest: 0, down: 0, travelFail: 0 };
   for (let i = 0; i < max; i++) {
     await settle(page);
     d = await dbg(page);
@@ -96,8 +111,19 @@ async function play(page, until, max) {
     await act(page, /^Explore/, 'o', 1200); n.explore++;
     const tail = (await dbg(page)).text.split('\n').slice(-3).join('\n');
     if (/Done exploring|explored|nothing left/.test(tail)) {
-      if ((await dbg(page)).map.underfoot === 'down') { await act(page, /^Down >/, '>', 1500); n.down++; }
+      const depth = Number(d.player.depth);
+      if ((await dbg(page)).map.underfoot === 'down') await act(page, /^Down >/, '>', 1500);
       else { await key(page, 'G', 600); await key(page, '>', 600); await key(page, 'Enter', 2000); }
+      await settle(page);
+      const e = await dbg(page);
+      if (Number(e.player.depth) > depth) n.down++;
+      else if (++n.travelFail === 3) {
+        // Read the scroll of revelation (starting kit) to map the level, then travel again.
+        await key(page, 'r', 800);
+        const row = frameOf(page).locator('.menu_contents_inner li', { hasText: 'revelation' }).first();
+        if (await row.count()) { await row.click(); await page.waitForTimeout(1200); }
+        for (let j = 0; j < 3 && (await dbg(page)).context !== 'map'; j++) await key(page, 'Escape', 400);
+      }
     }
   }
   d = await dbg(page);
@@ -223,7 +249,7 @@ async function part1(page, name) {
   await page.screenshot({ path: `${out}/4-explored.png` });
   // Down a level: ordinary play (fight, rest, explore, stairs) until the depth changes.
   const depth0 = t1.depth;
-  await play(page, (x) => Number(x.player.depth) > Number(depth0), 400);
+  await play(page, (x) => Number(x.player.depth) > Number(depth0), 800);
   if (await page.locator('.dcss-launcher').isVisible().catch(() => false)) throw new Error('DIED');
   await settle(page);
   d = await dbg(page);
@@ -349,11 +375,12 @@ async function part2(page, name, file) {
   } else check('acquired item has a use action', false, d.text.slice(0, 300));
   for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await act(page, /^Close|^Cancel/, 'Escape', 600);
   // Play on: no second reward (and still none after save + reload).
-  const r2 = await play(page, (x) => Number(x.player.xl) >= 6 && x.context === 'map', 600);
+  const r2 = await play(page, (x) => Number(x.player.xl) >= 6 && x.context === 'map', 2000);
+  check('reached XL6 by ordinary play', r2.done && Number(r2.d.player.xl) >= 6, `xl ${r2.d.player.xl}, ${r2.d.player.place}:${r2.d.player.depth}, ${JSON.stringify(r2.n)}`);
   await saveAndReload(page, name);
   inv = await inventoryText(page);
   d = await dbg(page);
-  check('played on (XL ' + d.player.xl + '), saved, reloaded: no second reward', !/(^|\n)\s*[a-zA-Z] - (a|\d+) scrolls? of acquirement/.test(inv) && !/(^|\n)\s*[a-zA-Z] - a dusty tome/.test(inv), JSON.stringify(r2.n));
+  check('at XL6+, saved, reloaded: no second reward', Number(d.player.xl) >= 6 && !/(^|\n)\s*[a-zA-Z] - (a|\d+) scrolls? of acquirement/.test(inv) && !/(^|\n)\s*[a-zA-Z] - a dusty tome/.test(inv), `xl ${d.player.xl}`);
   return gotName;
 }
 

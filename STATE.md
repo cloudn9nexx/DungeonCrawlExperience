@@ -78,8 +78,10 @@ there after the browser is closed and reopened; the same build's one-off hash ad
   save/continue cycles (~400–450 MB renderer RSS while playing, emulation).
 - Known cause of an identical-looking abort, inherited and not player-reachable: saves made after entering wizard
   mode in a native WIZARD build (`tags.cc` ASSERT: ability 10000).
-- The real cause stays unknown: "Aborted()" means a DCSS ASSERT/die whose text the old crash screen hid. With D15
-  a recurrence shows the cause on screen. Regression coverage: `phone-soak.cjs`, `crash-report.cjs`.
+- Status: not reproduced; the original cause is unknown and not fixed. "Aborted()" means a DCSS ASSERT/die (or a
+  failed allocation) whose text the old crash screen hid. D15 is a separately verified diagnostic, not a fix: if
+  the abort recurs, the screen shows its cause. Coverage: `phone-soak.cjs` (soak, no abort), `crash-report.cjs`
+  (diagnostic text shown). The low-health autofight guard ("too injured to fight recklessly") is unchanged.
 
 ## Not verified / limitations
 - Real Android phones; iPhone/Safari (no evidence either way); Firefox; offline mode after first load.

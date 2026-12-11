@@ -8,6 +8,7 @@
  */
 import type { DcssContext } from './input.ts';
 import { plainText } from './messages.ts';
+import { EMPTY_UI, Inventory, parseUi, type UiData } from './ui-data.ts';
 
 /** upstream enums.js mouse_mode (input_mode messages). */
 export const InputMode = {
@@ -137,6 +138,13 @@ export function underfootHere(map: MapContext, place: string | undefined): Under
 const STAT_PROMPT = /Increase \(S\)trength, \(I\)ntelligence, or \(D\)exterity\?/i;
 /** A prompt asking for a word to be typed (prompt.cc confirm_prompt): "… (Confirm with "quit".)". */
 const CONFIRM_WORD = /\(Confirm with "([^"]+)"\.\)\s*$/;
+/**
+ * A targeting prompt (directn.cc: "Aim: Magic Dart", "Throw: 3 darts",
+ * "Blink to where?", "Hop to where?", "Fire at what?").
+ */
+const AIM_PROMPT = /^(?:[A-Z][\w' ]{0,24}: .+|.+ (?:to where|at what)\?)\s*(?:\(.*\))?$/;
+/** The key-help line that follows an aim prompt ("Press: ? - help, ..."). */
+const AIM_HELP = /^Press: /;
 /** Casting or listing spells with none memorised (MSG_NO_SPELLS). */
 const NO_SPELLS = "You don't know any spells.";
 
@@ -187,6 +195,12 @@ export function newgameKeys(message: Record<string, unknown>): { label: string; 
 
 export class GameTracker {
   player: Partial<PlayerState> = {};
+  /** The inventory (the player message's "inv", applied as changes). */
+  readonly inventory = new Inventory();
+  /** The engine's structured interface data (the player message's "ui"). */
+  ui: UiData = EMPTY_UI;
+  /** The last game prompt asking for a target or place ("Aim: ...", "Blink to where?"). */
+  aimPrompt = '';
   inputMode: number = InputMode.NORMAL;
   uiState: number = UiState.NORMAL;
   layer = '';
@@ -252,6 +266,9 @@ export class GameTracker {
 
   reset(): void {
     this.player = {};
+    this.inventory.reset();
+    this.ui = EMPTY_UI;
+    this.aimPrompt = '';
     this.inputMode = InputMode.NORMAL;
     this.uiState = UiState.NORMAL;
     this.layer = '';
@@ -270,9 +287,14 @@ export class GameTracker {
   /** Applies one message; returns true if anything the shell shows may have changed. */
   apply(message: WebTilesMessage): boolean {
     switch (message.msg) {
-      case 'player':
-        Object.assign(this.player, message);
+      case 'player': {
+        const { inv, ui, ...rest } = message;
+        if (inv) this.inventory.apply(inv);
+        const parsed = parseUi(ui);
+        if (parsed) this.ui = parsed;
+        Object.assign(this.player, rest);
         return true;
+      }
       case 'input_mode': {
         const mode = Number(message.mode);
         // The question is asked before the game enters its prompt; it is
@@ -342,6 +364,10 @@ export class GameTracker {
           const confirm = CONFIRM_WORD.exec(text);
           if (confirm) {
             this.confirmWord = confirm[1]!;
+            changed = true;
+          }
+          if (AIM_PROMPT.test(text) && !AIM_HELP.test(text)) {
+            this.aimPrompt = text.trim();
             changed = true;
           }
           if (text.includes(NO_SPELLS)) {

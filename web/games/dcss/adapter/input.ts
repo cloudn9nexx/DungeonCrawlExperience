@@ -801,6 +801,8 @@ export interface ControlState {
   startKeys?: readonly { label: string; key: string }[];
   /** The word a text prompt asks to be typed to confirm ("quit"), while it waits. */
   confirmWord?: string | null;
+  /** How many items lie on the player's square (the engine's "ui" data). */
+  floor?: number;
 }
 
 /** Types a word, then Enter (`type:quit`): a prompt's confirmation word as one button. */
@@ -916,9 +918,16 @@ function mapControls(state: ControlState): TouchControlLayout {
       ? a('rest', { emphasis: 'primary', alternates: ['explore', ...fan] })
       : a('explore', { alternates: ['rest', ...fan] }));
   const stairs = stairsAction(map.underfoot, !!state.escape);
-  const pack = a('inventory', {
-    alternates: ['pickup', 'equip', 'unequip', 'quaff', 'read', 'drop', 'inspect-floor'],
-  });
+  // Items underfoot: picking them up comes first (the Here panel lists them).
+  const pack = state.floor
+    ? a('rpg:ground', {
+        label: `Pick up (${state.floor})`,
+        emphasis: 'primary',
+        alternates: ['pickup', 'inventory', 'inspect-floor'],
+      })
+    : a('inventory', {
+        alternates: ['pickup', 'equip', 'unequip', 'quaff', 'read', 'drop', 'inspect-floor'],
+      });
   return {
     directionPad: PAD,
     // With the Orb, or with Zot approaching, leaving the level comes first.

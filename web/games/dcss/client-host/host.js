@@ -19,6 +19,14 @@
  *     api.setClasses(classes)   presentation classes for <html> (e.g. compact)
  *     api.toggleMinimap()       phones: show/hide the minimap as a popup
  *     api.relayout()            re-fit the client to the frame
+ *     api.send(msg, data)       a control message for the game (comm.send_message)
+ *     api.tileImage(tiles, tex) a data URL of tiles (drawn in order) from a tile sheet
+ *     api.setTapMode(mode)      what a tap on the map does: 'aim' / 'look' (the
+ *                               first tap previews, a tap on the same cell
+ *                               confirms), 'map' (a tap on the player asks the
+ *                               shell: raBridge.selfTap), or null (upstream's)
+ *   raBridge.selfTap()          the player's own cell was tapped (map mode)
+ *   raBridge.targetPreview(pos) a target was previewed (aim/look mode)
  *   raBridge.focusShell()       hand keyboard focus back to the page
  *   raBridge.mapContext(ctx)    monsters in view and what is underfoot, read
  *                               from the client's map (map_context_reader)
@@ -789,6 +797,112 @@
     };
   }
 
+  /**
+   * Tile pictures for the shell's panels (inventory, skills, spells): drawn
+   * from the client's own tile sheets as cell_renderer.js draw_tile places
+   * them in a 32x32 cell, cached as data URLs.
+   */
+  function tile_images(tileinfos) {
+    var cache = {};
+    return function (tiles, tex) {
+      var list = Array.isArray(tiles) ? tiles : [tiles];
+      var key = tex + ':' + list.join(',');
+      if (key in cache) return cache[key];
+      var mod = tileinfos(tex);
+      var canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 32;
+      var ctx = canvas.getContext('2d');
+      var drawn = false;
+      list.forEach(function (idx) {
+        if (!mod || typeof idx !== 'number') return;
+        var info = mod.get_tile_info(idx);
+        var img = info && document.getElementById(mod.get_img(idx));
+        if (!info || !img || !img.complete) return;
+        var w = info.ex - info.sx;
+        var h = info.ey - info.sy;
+        ctx.drawImage(
+          img,
+          info.sx,
+          info.sy,
+          w,
+          h,
+          info.ox + (16 - info.w / 2),
+          info.oy + (32 - info.h),
+          w,
+          h,
+        );
+        drawn = true;
+      });
+      var url;
+      try {
+        url = drawn ? canvas.toDataURL() : '';
+      } catch {
+        url = '';
+      }
+      if (drawn) cache[key] = url;
+      return url;
+    };
+  }
+
+  /**
+   * Taps on the map. While aiming or looking, a tap previews: the game's
+   * cursor moves there (target_cursor, as a mouse hover does) and the game
+   * describes what is there; a second tap on the same cell confirms
+   * (click_cell, as upstream's single click does). So a stray tap never fires
+   * or spends a turn. On the map, a tap on the player's own cell goes to the
+   * shell (items here, stairs). Everything else is upstream's.
+   */
+  function tap_policy(renderer, player, options, comm) {
+    var mode = null;
+    var pending = null;
+    var stock = renderer.handle_mouse;
+    renderer.handle_mouse = function (ev) {
+      if (
+        ev.type === 'mousedown' &&
+        ev.button === 0 &&
+        !ev.shiftKey &&
+        !ev.ctrlKey &&
+        mode &&
+        this.view &&
+        options.get('tile_web_mouse_control')
+      ) {
+        var scaled = this.scaled_size(ev.clientX, ev.clientY);
+        var cell = this.scaled_size();
+        var loc = {
+          x: Math.floor(scaled.width / cell.width) + this.view.x,
+          y: Math.floor(scaled.height / cell.height) + this.view.y,
+        };
+        if (mode === 'aim' || mode === 'look') {
+          if (pending && pending.x === loc.x && pending.y === loc.y) {
+            pending = null;
+            comm.send_message('click_cell', { x: loc.x, y: loc.y, button: 1 });
+          } else {
+            pending = loc;
+            this.last_sent_cursor = { x: loc.x, y: loc.y };
+            comm.send_message('target_cursor', loc);
+            if (bridge.targetPreview) bridge.targetPreview(loc);
+          }
+          return;
+        }
+        if (
+          mode === 'map' &&
+          player.pos &&
+          loc.x === player.pos.x &&
+          loc.y === player.pos.y &&
+          bridge.selfTap
+        ) {
+          bridge.selfTap();
+          return;
+        }
+      }
+      return stock.apply(this, arguments);
+    };
+    return function (next) {
+      if (next !== mode) pending = null;
+      mode = next;
+    };
+  }
+
   function load_markup() {
     // Upstream's game.html, as the server would send it: without its script
     // (we load the client below) and stylesheets (index.html links them), and
@@ -844,9 +958,24 @@
           'game/tileinfo-feat',
           'game/dungeon_renderer',
           'game/options',
-        ], function (game, minimap, enums, display, map_knowledge, player, dngn, feat, renderer, options) {
+          'game/tileinfos',
+        ], function (
+          game,
+          minimap,
+          enums,
+          display,
+          map_knowledge,
+          player,
+          dngn,
+          feat,
+          renderer,
+          options,
+          tileinfos,
+        ) {
           attach_long_press();
           map_gestures(renderer, options, minimap, enums);
+          var set_tap_mode = tap_policy(renderer, player, options, comm);
+          var tile_image = tile_images(tileinfos);
           order_newgame_choices();
           preview_newgame_choices($);
           var read_map_context = map_context_reader(map_knowledge, player, enums, dngn, feat);
@@ -919,6 +1048,8 @@
                 $(window).trigger('resize');
               },
               send: comm.send_message,
+              tileImage: tile_image,
+              setTapMode: set_tap_mode,
             });
           });
         });

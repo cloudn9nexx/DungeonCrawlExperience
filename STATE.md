@@ -44,6 +44,9 @@ Save isolation (one persistent phone browser profile): a save made on the previe
 there after the browser is closed and reopened; the same build's one-off hash address lists nothing.
 
 ## Experiment: Archaeologist (branch `gameplay/archaeologist-discovery`; not merged, not an approved feature)
+- **Stopped by the owner (2026-12-11): the Archaeologist is dropped; not to be merged.** Kept on this branch for
+  reference only. Last test state: desktop descent by direct play PASS (browser-ac run on the 36bce3a preview);
+  the XL6 "no second reward" check was added but never completed a passing run.
 - Preview (stable, own saves): https://site-gameplay-archaeologist.dungeoncrawlexperience.pages.dev ← `site-
   gameplay-archaeologist-discovery` (Cloudflare truncates the alias). Production is untouched.
 - Implemented: background adapted from bcrawl d9800d2 through DCSS's content path (D14; SOURCES.md): whip, 6

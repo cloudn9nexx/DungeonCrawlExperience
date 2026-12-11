@@ -91,7 +91,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check borrowed code is logged
-        run: python3 tools/check-sources.py
+        run: python3 tools/test_check_sources.py && python3 tools/check-sources.py
 
       - name: Build the game (WebAssembly)
         working-directory: web

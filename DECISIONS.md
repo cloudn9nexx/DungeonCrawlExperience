@@ -67,3 +67,9 @@ saves: not for playtesting. Only the branch named exactly `main` publishes produ
 `main` (e.g. `Main`) fails the build. Every push builds (no path filters), so creating a branch builds it.
 Sessions reach these hosts through the personal cloud environment `dungeoncrawlexperience`, whose allowlist
 names exact hosts; a new preview address must be added there before a session can test it.
+
+## D13 — Provenance check reads pinned donor trees; incomplete coverage is stated, not passed (engineering)
+`tools/check-sources.py` compares against donor blob ids at the pinned commit (`git ls-tree`), reads the index
+in `--staged` mode, and checks the whole snapshot. A pre-commit run without the pinned donor commit available
+locally reports INCOMPLETE but does not block the commit (failing every offline commit would push sessions
+toward skipping hooks); CI always fetches and fails if a pinned donor cannot be fetched.

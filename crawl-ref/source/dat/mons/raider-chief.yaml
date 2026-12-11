@@ -1,0 +1,18 @@
+name: "raider chief"
+glyph: {char: "@", colour: yellow}
+flags: [archer, fighter, speaks, warm_blood]
+exp: 420
+species: human
+will: 30
+attacks:
+ - {type: hit, damage: 14}
+hd: 8
+hp_10x: 560
+ac: 3
+ev: 12
+has_corpse: true
+shout: shout
+intelligence: human
+uses: weapons_armour
+size: medium
+shape: humanoid

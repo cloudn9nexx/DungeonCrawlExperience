@@ -2991,6 +2991,10 @@ static tileidx_t _tileidx_weapon_base(const item_def &item)
     case WPN_SHORTBOW:              return TILE_WPN_SHORTBOW;
     case WPN_ORCBOW:                return TILE_WPN_ORCBOW;
     case WPN_HAND_CANNON:           return TILE_WPN_HAND_CANNON;
+    case WPN_PISTOL:                return TILE_WPN_PISTOL;
+    case WPN_SHOTGUN:               return TILE_WPN_SHOTGUN;
+    case WPN_AUTO_RIFLE:            return TILE_WPN_AUTO_RIFLE;
+    case WPN_PLASMA_RIFLE:          return TILE_WPN_PLASMA_RIFLE;
     case WPN_ARBALEST:              return TILE_WPN_ARBALEST;
     case WPN_TRIPLE_CROSSBOW:       return TILE_WPN_TRIPLE_CROSSBOW;
     case WPN_SPEAR:                 return TILE_WPN_SPEAR;
@@ -3453,6 +3457,15 @@ static tileidx_t _tileidx_misc(const item_def &item)
 
     case MISC_SHOP_VOUCHER:
         return TILE_MISC_SHOP_VOUCHER;
+
+    case MISC_REWARD_BOX:
+        switch (item.plus)
+        {
+        case 1:  return TILE_MISC_REWARD_BOX_STEEL;
+        case 2:  return TILE_MISC_REWARD_BOX_GILDED;
+        case 3:  return TILE_MISC_REWARD_BOX_PRISMATIC;
+        default: return TILE_MISC_REWARD_BOX;
+        }
     }
 
     return TILE_ERROR;
@@ -3686,7 +3699,12 @@ tileidx_t tileidx_item_projectile(const item_def &item)
                 return TILE_MI_BOLT0;
 
             case WPN_HAND_CANNON:
+            case WPN_PISTOL:
+            case WPN_SHOTGUN:
+            case WPN_AUTO_RIFLE:
                 return TILE_MI_SLUG0;
+            case WPN_PLASMA_RIFLE:
+                return TILE_BOLT_DEFAULT_CYAN;
         }
     }
 

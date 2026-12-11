@@ -5,6 +5,7 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
 #include "item-name.h"
 
 #include <cctype>
@@ -1048,6 +1049,7 @@ static string misc_type_name(int type)
     case MISC_CONDENSER_VANE:            return "condenser vane";
     case MISC_GRAVITAMBOURINE:           return "Gell's gravitambourine";
     case MISC_SHOP_VOUCHER:              return "shop voucher";
+    case MISC_REWARD_BOX:                return "reward box";
 
     default:
         return "buggy miscellaneous item";
@@ -1800,7 +1802,10 @@ string item_def::name_aux(description_level_type desc, bool terse, bool ident,
         else if (!dbname && is_xp_evoker(*this) && in_inventory(*this))
             buff << "+" << evoker_plus(item_typ) << " ";
 
-        buff << misc_type_name(item_typ);
+        if (item_typ == MISC_REWARD_BOX && !dbname)
+            buff << dsys_box_tier_name(plus) << " box";
+        else
+            buff << misc_type_name(item_typ);
 
         if (is_xp_evoker(*this) && !dbname && !evoker_charges(sub_type))
             buff << " (inert)";

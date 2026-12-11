@@ -6,6 +6,7 @@
 #include "AppHdr.h"
 
 #include "item-use.h"
+#include "dsystem.h"
 
 #include "ability.h"
 #include "acquire.h"
@@ -2035,6 +2036,8 @@ bool drink(item_def* potion)
     count_action(CACT_USE, OBJ_POTIONS);
     count_action(CACT_DRINK, potion->sub_type);
     you.turn_is_over = true;
+    if (!alreadyknown)
+        dsys_used_unknown(OBJ_POTIONS);
 
     // This got deferred from PotionExperience::effect to prevent SIGHUP abuse.
     if (was_exp)
@@ -3232,6 +3235,8 @@ bool read(item_def* scroll, dist *target)
 
         count_action(CACT_USE, OBJ_SCROLLS);
         count_action(CACT_READ, scroll->sub_type);
+        if (!alreadyknown)
+            dsys_used_unknown(OBJ_SCROLLS);
 
         if (is_loud)
             noisy(40, original_pos, MID_PLAYER);

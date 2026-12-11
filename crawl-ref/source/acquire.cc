@@ -1681,6 +1681,34 @@ static item_def _acquirement_item_def(object_class_type item_type, int agent)
     return item;
 }
 
+/// A pre-rolled acquirement-quality item (for System reward boxes).
+item_def acquirement_item_def(object_class_type item_type)
+{
+    return _acquirement_item_def(item_type, AQ_SCROLL);
+}
+
+/**
+ * Let the player choose one of the pre-rolled items in @p choices, using the
+ * acquirement menu. The choices stay with their owner (a reward box); only
+ * the chosen item is created. Returns true if something was chosen.
+ */
+bool choose_from_item_list(const CrawlVector &choices, const string &title)
+{
+    const string key = "dsys_box_choice";
+    you.props[key].new_vector(SV_ITEM);
+    CrawlVector &items = you.props[key].get_vector();
+    for (const auto &it : choices)
+        items.push_back(it.get_item());
+    {
+        AcquireMenu menu(items, key);
+        menu.set_title(title);
+        menu.show();
+    }
+    const bool chosen = !you.props.exists(key);
+    you.props.erase(key);
+    return chosen;
+}
+
 vector<object_class_type> shuffled_acquirement_classes(bool scroll)
 {
     vector<object_class_type> rand_classes;

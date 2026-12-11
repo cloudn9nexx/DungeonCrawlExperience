@@ -6,6 +6,7 @@
 #include "AppHdr.h"
 
 #include "mon-behv.h"
+#include "dsystem.h"
 
 #include "ability.h"
 #include "act-iter.h"
@@ -1018,6 +1019,13 @@ void behaviour_event(monster* mon, mon_event_type event, const actor *src,
         return; // projectiles have no AI
 
     const beh_type old_behaviour = mon->behaviour;
+
+    // Hurting a settlement's inhabitants turns the whole settlement.
+    if (src && src->is_player() && mon->type == MONS_SETTLER
+        && (event == ME_WHACK || event == ME_ANNOY))
+    {
+        dsys_player_attacked(*mon);
+    }
 
     bool isSmart          = (mons_intel(*mon) >= I_HUMAN);
     bool setTarget        = false;

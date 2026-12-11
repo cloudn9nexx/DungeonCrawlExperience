@@ -4030,3 +4030,52 @@ You hear the echoes of planets behind the deafening roar of stars as it
 approaches. It is the jaws of the abyss. It brings forth crawling chaos from
 within. It is the last sight you will ever see.
 %%%%
+scrap drone
+
+A whirring drone bolted together from salvage, with a jury-rigged capacitor
+that spits sparks at anything warm. The System releases them to keep floors
+lively. Electricity is bad for its wiring.
+%%%%
+sentry turret
+
+An automated gun emplacement that tracks movement and answers it with short
+bursts of rifle fire. It cannot move, so it cannot chase; it does not need to.
+%%%%
+desperate crawler
+
+Someone who was dragged down here from Earth, just like you, and decided that
+other crawlers' supplies were easier to take than the dungeon's. Hungry,
+frightened, and armed with whatever they found.
+%%%%
+raider chief
+
+A crawler who stopped being desperate and started being in charge. Raider
+chiefs lead gangs that prey on settlements and stragglers, and they always
+keep the best gun for themselves.
+%%%%
+mutant hulk
+
+Whatever this was before the dungeon got to it, it was smaller. Swollen muscle
+and bone spurs have overgrown it, and its wounds close almost as fast as they
+open.
+%%%%
+glowing mutant
+
+A crawler saturated with something the dungeon leaks. Their skin gives off a
+sickly light and their touch passes the change on.
+%%%%
+shredder bot
+
+A low, many-bladed machine designed, apparently, for tidying up. It treats
+crawlers as clutter. Its circuits do not tolerate electricity well.
+%%%%
+settler
+
+One of the crawlers who stopped running and built something: a camp, a
+market, a few walls against the dark. Settlers defend their own and remember
+who helped them, and who didn't.
+%%%%
+captive crawler
+
+A crawler held prisoner, bound and caged. With their captors dealt with, a
+word through the bars may be all it takes to earn a companion.

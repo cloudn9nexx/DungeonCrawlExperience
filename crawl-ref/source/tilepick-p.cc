@@ -208,6 +208,18 @@ tileidx_t tilep_equ_weapon(const item_def &item)
     case WPN_TRIPLE_CROSSBOW:
         tile = TILEP_HAND1_TRIPLE_CROSSBOW;
         break;
+    case WPN_PISTOL:
+        tile = TILEP_HAND1_PISTOL;
+        break;
+    case WPN_SHOTGUN:
+        tile = TILEP_HAND1_SHOTGUN;
+        break;
+    case WPN_AUTO_RIFLE:
+        tile = TILEP_HAND1_AUTO_RIFLE;
+        break;
+    case WPN_PLASMA_RIFLE:
+        tile = TILEP_HAND1_PLASMA_RIFLE;
+        break;
     case WPN_LONGBOW:
         tile = TILEP_HAND1_ORCBOW;
         break;

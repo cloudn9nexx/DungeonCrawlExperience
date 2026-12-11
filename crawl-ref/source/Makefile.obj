@@ -245,6 +245,7 @@ target-compass.o \
 teleport.o \
 terrain.o \
 throw.o \
+dsystem.o \
 timed-effects.o \
 transform.o \
 traps.o \

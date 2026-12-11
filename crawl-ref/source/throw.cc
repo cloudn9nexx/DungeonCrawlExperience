@@ -5,6 +5,7 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
 #include "throw.h"
 
 #include <cmath>
@@ -34,6 +35,7 @@
 #include "message.h"
 #include "misc.h"
 #include "mon-behv.h"
+#include "mon-util.h" // actor_by_mid
 #include "output.h"
 #include "prompt.h"
 #include "ranged-attack.h"
@@ -60,6 +62,7 @@ static bool _thrown_object_destroyed(const item_def &item);
 bool is_penetrating_attack(const item_def& weapon)
 {
     return weapon.is_type(OBJ_MISSILES, MI_JAVELIN)
+            || weapon.is_type(OBJ_WEAPONS, WPN_PLASMA_RIFLE)
             || get_weapon_brand(weapon) == SPWPN_PENETRATION
             || is_unrandom_artefact(weapon, UNRAND_STORM_BOW);
 }
@@ -491,6 +494,62 @@ void ranged_attack_beam::initialise_beam(actor &agent, item_def &item)
         entry->launch(&beam);
 }
 
+// Firearms ------------------------------------------------------------------
+
+/// How many rounds one trigger pull fires.
+static int _firearm_rounds(const item_def &weapon)
+{
+    return weapon.is_type(OBJ_WEAPONS, WPN_AUTO_RIFLE) ? 3 : 1;
+}
+
+static mid_t _shotgun_knockback_mid = MID_NOBODY;
+static int _shotgun_knockback_dmg = 0;
+
+/// Called by ranged_attack when a shotgun hits at close range.
+void note_shotgun_knockback(const actor &defender, int damage)
+{
+    _shotgun_knockback_mid = defender.mid;
+    _shotgun_knockback_dmg = max(1, damage / 3);
+}
+
+/// Close-range shotgun hits shove the target back a square; anything in
+/// the way (a wall, another creature) takes collision damage.
+static void _handle_shotgun_knockback(actor &shooter)
+{
+    const mid_t mid = _shotgun_knockback_mid;
+    const int dmg = _shotgun_knockback_dmg;
+    _shotgun_knockback_mid = MID_NOBODY;
+    if (mid == MID_NOBODY)
+        return;
+    actor *victim = actor_by_mid(mid);
+    if (!victim || !victim->alive() || victim->body_size() > SIZE_MEDIUM
+        || !shooter.alive())
+    {
+        return;
+    }
+    if (shooter.is_player())
+        dsys_knocked_back(*victim);
+    victim->knockback(shooter, 1, dmg, "blast");
+}
+
+/// Extra rounds of a burst: fresh copies of the attack, aimed the same way.
+static void _fire_burst(const ranged_attack_beam &pristine, int rounds)
+{
+    for (int i = 1; i < rounds; ++i)
+    {
+        actor *agent = pristine.atk.attacker;
+        if (!agent || !agent->alive())
+            return;
+        ranged_attack_beam extra = pristine;
+        extra.beam.source = agent->pos();
+        extra.beam.set_is_tracer(false);
+        // Bursts never carry an explosion; never free one shared with the
+        // original shot.
+        extra.beam.special_explosion = nullptr;
+        extra.fire();
+    }
+}
+
 static void _handle_cannon_fx(actor &act, const item_def &weapon, coord_def targ)
 {
     if (!weapon.is_type(OBJ_WEAPONS, WPN_HAND_CANNON))
@@ -543,6 +602,23 @@ static void _throw_noise(actor* act, const item_def &ammo)
     case WPN_HAND_CANNON:
         noise *= 2;
         msg = "You hear a hand cannon's boom.";
+        break;
+    // Firearms are loud: shooting one tells the whole neighbourhood.
+    case WPN_PISTOL:
+        noise = 12;
+        msg = "You hear a gunshot.";
+        break;
+    case WPN_SHOTGUN:
+        noise = 16;
+        msg = "You hear a shotgun blast.";
+        break;
+    case WPN_AUTO_RIFLE:
+        noise = 16;
+        msg = "You hear a burst of gunfire.";
+        break;
+    case WPN_PLASMA_RIFLE:
+        noise = 6;
+        msg = "You hear a crackling hum.";
         break;
 
     default:
@@ -743,10 +819,20 @@ static void _player_shoot(ranged_attack_beam &pbolt)
     }
 
     // Create message.
-    mprf("You %s %s%s.",
-          is_thrown ? "throw" : "shoot" ,
-          article_a(pbolt.atk.projectile_name()).c_str(),
-          you.current_vision == 0 ? " into the darkness" : "");
+    const int rounds = is_thrown ? 1 : _firearm_rounds(item);
+    if (rounds > 1)
+    {
+        mprf("You fire a burst of %ss%s.",
+             pbolt.atk.projectile_name().c_str(),
+             you.current_vision == 0 ? " into the darkness" : "");
+    }
+    else
+    {
+        mprf("You %s %s%s.",
+              is_thrown ? "throw" : "shoot" ,
+              article_a(pbolt.atk.projectile_name()).c_str(),
+              you.current_vision == 0 ? " into the darkness" : "");
+    }
 
     pbolt.beam.set_is_tracer(false);
 
@@ -776,7 +862,12 @@ static void _player_shoot(ranged_attack_beam &pbolt)
         }
     }
     else
+    {
+        const ranged_attack_beam pristine = pbolt;
         pbolt.fire();
+        _fire_burst(pristine, rounds);
+    }
+    _handle_shotgun_knockback(you);
 
     if (bow_brand == SPWPN_CHAOS || ammo_brand == SPMSL_CHAOS)
         did_god_conduct(DID_CHAOS, 2 + random2(3), bow_brand == SPWPN_CHAOS);
@@ -831,13 +922,22 @@ bool mons_throw(monster* mons, ranged_attack_beam& ratk, bool teleport, bool was
     beam.aimed_at_spot  |= _returning(weapon);
 
     const bool thrown = is_throwable(mons, weapon);
+    const int rounds = (thrown || teleport) ? 1 : _firearm_rounds(weapon);
     if (mons->observable())
     {
-        mpr(make_stringf("%s%s %s %s.",
-                         mons->name(DESC_THE).c_str(),
-                         teleport ? " magically" : "",
-                         thrown ? "throws" : "shoots",
-                         article_a(ratk.atk.projectile_name()).c_str()).c_str());
+        if (rounds > 1)
+        {
+            mprf("%s fires a burst of %ss.", mons->name(DESC_THE).c_str(),
+                 ratk.atk.projectile_name().c_str());
+        }
+        else
+        {
+            mpr(make_stringf("%s%s %s %s.",
+                             mons->name(DESC_THE).c_str(),
+                             teleport ? " magically" : "",
+                             thrown ? "throws" : "shoots",
+                             article_a(ratk.atk.projectile_name()).c_str()).c_str());
+        }
     }
 
     _throw_noise(mons, weapon);
@@ -858,7 +958,12 @@ bool mons_throw(monster* mons, ranged_attack_beam& ratk, bool teleport, bool was
         beam.affect_endpoint();
     }
     else
+    {
+        const ranged_attack_beam pristine = ratk;
         ratk.fire();
+        _fire_burst(pristine, rounds);
+    }
+    _handle_shotgun_knockback(*mons);
 
     if (_returning(weapon))
     {

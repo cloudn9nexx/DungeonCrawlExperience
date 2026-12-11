@@ -325,6 +325,7 @@ enum misc_item_type
     MISC_CONDENSER_VANE,
     MISC_GRAVITAMBOURINE,
     MISC_SHOP_VOUCHER,
+    MISC_REWARD_BOX,    // System reward box (appended: save format)
 
     NUM_MISCELLANY,
     MISC_DECK_UNKNOWN = NUM_MISCELLANY,
@@ -358,6 +359,7 @@ const vector<misc_item_type> misc_types =
     MISC_CONDENSER_VANE,
     MISC_GRAVITAMBOURINE,
     MISC_SHOP_VOUCHER,
+    MISC_REWARD_BOX,
 };
 
 enum missile_type
@@ -740,6 +742,12 @@ enum weapon_type
     WPN_ORCBOW,
     WPN_PARTISAN,
 #endif
+
+    // Firearms (appended: save format).
+    WPN_PISTOL,
+    WPN_SHOTGUN,
+    WPN_AUTO_RIFLE,
+    WPN_PLASMA_RIFLE,
 
     NUM_WEAPONS,
 

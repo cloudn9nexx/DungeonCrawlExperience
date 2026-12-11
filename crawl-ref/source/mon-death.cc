@@ -5,6 +5,7 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
 #include "mon-death.h"
 
 #include "act-iter.h"
@@ -3539,6 +3540,9 @@ item_def* monster_die(monster& mons, killer_type killer,
 
     if (!crawl_state.game_is_arena() && leaves_corpse && !in_transit)
         you.kills.record_kill(&mons, killer, pet_kill);
+
+    if (real_death && !in_transit && !mons_reset)
+        dsys_monster_died(mons, killer, killer_index, pet_kill, gives_player_xp);
 
     if (mount_death)
     {

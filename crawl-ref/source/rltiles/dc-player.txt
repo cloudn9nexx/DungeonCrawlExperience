@@ -955,6 +955,10 @@ arbalest_two ARBALEST2
 arbalest_three ARBALEST3
 arbalest_four ARBALEST4
 triple_crossbow TRIPLE_CROSSBOW
+pistol PISTOL
+shotgun SHOTGUN
+auto_rifle AUTO_RIFLE
+plasma_rifle PLASMA_RIFLE
 
 ## lotr
 aragorn ARAGORN

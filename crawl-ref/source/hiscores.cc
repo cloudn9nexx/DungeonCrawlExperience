@@ -12,6 +12,7 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
 #include "hiscores.h"
 
 #include <algorithm>
@@ -3156,6 +3157,7 @@ void sync_last_milestone()
 void mark_milestone(const string &type, const string &milestone,
                     const string &origin_level, time_t milestone_time)
 {
+    dsys_milestone(type, milestone);
 #if defined(USE_TILE_WEB) || defined(DGL_MILESTONES)
     // save previous milestone info in you.props, so that we know whether
     // this is new info

@@ -1,7 +1,7 @@
 # STATE
 
-_Last updated: 2026-12-11 (standing direction rules; crash screen shows the game's reason; main build and
-production publication re-verified)_
+_Last updated: 2026-12-11 (gameplay expansion branch `ccr-39aaadc0-8y0edn`: regions, firearms, enemies, System
+achievements and reward boxes, inhabitants; not merged)_
 
 ## Implementation
 - Unmodified Dungeon Crawl Stone Soup 0.34.1 compiled to WebAssembly; runs only in the player's browser
@@ -31,6 +31,34 @@ production publication re-verified)_
   `tags.cc` ASSERT, ability 10000). If it recurs, the crash screen now names the cause.
 - Sessions reach the site through personal cloud environment `dungeoncrawlexperience` (exact-host allowlist;
   add each new preview host before testing it).
+
+## Gameplay expansion branch `ccr-39aaadc0-8y0edn` (not merged; isolated preview address)
+Implemented (engine code in `crawl-ref/source/dsystem.cc` unless named):
+- Regions: 7 vaults in `dat/des/crawler/regions.des` (Flooded Concourse, Overgrown Ruins, Crawler Settlement,
+  Raider Camp, Fungal Cavern, Abandoned Laboratory, Scrapyard), tag `crawler_region`, ordinary D:2–14 generation,
+  several entrances each; entering one announces "Region discovered" (counts toward achievements).
+- Firearms (`item-prop.cc`, `throw.cc`, `ranged-attack.cc`): pistol, shotgun (point-blank bonus + knockback,
+  falls off with range), auto rifle (3-round burst), plasma rifle (pierces); loud noise per shot. Monsters carry
+  and use them (`mon-gear.cc`); dropped guns are usable.
+- Enemies (`dat/mons/*.yaml`, `mon-pick-data.h`, bands): scrap drone, sentry turret, desperate crawler, raider
+  chief (+raider band), mutant hulk, glowing mutant, shredder bot, settler, captive crawler.
+- System: 22 achievements for accomplishments (no kill counters), each claimed once (stored in the save);
+  reward boxes (cardboard/steel/gilded/prismatic) with contents rolled when the box is made, chosen from a
+  menu, cancel keeps the box; arrival interventions (heal, supply drop, map leak, hostile "guests", gold fee,
+  spotlight noise, mutation gift, audience vote buff/slow). Hero panel lists achievements (phone + desktop).
+- Inhabitants: settlements (neutral settlers + named shops); attacking a settler turns the settlement hostile
+  and closes its shops for good; caged captives freed by standing next to the cage once guards are gone
+  (become allies, or leave a box for characters who cannot have allies).
+- 5 named artefacts (`art-data.txt`): Grandpa's service pistol, Party Cannon, prototype XR-9, bathrobe of
+  Unbothered Comfort, foam fingers of Fandom. Art: `tools/art/make-tiles.py`.
+- Save format: enums appended; `TAG_MINOR_CRAWLER_EXPANSION`; `MAX_SUBTYPES` 60→64.
+Verified (2026-12-11):
+- Generation (`crawl -test crawler_gen`, debug native build): 144 levels D:2–13 → all 7 regions placed
+  naturally (88 placements), all 9 new monsters generated, each region force-places cleanly.
+- Console play (`tools/playtest/run_crawler.py`, 5 species/backgrounds): 31/31 checks: each gun fires as
+  designed; achievements award once; box cancel/save/reload keeps identical contents; settlement betrayal
+  persists after reload; rescue; System interventions during a 6-floor stair descent.
+- Browser: see the preview section below.
 
 ## Verified on the live preview (Playwright Chromium; "phone" = Pixel 7 emulation with touch, "desktop" = 1366×850)
 | Check | Phone | Desktop |

@@ -49,6 +49,7 @@ private:
 };
 
 bool is_penetrating_attack(const item_def& weapon);
+void note_shotgun_knockback(const actor &defender, int damage);
 bool fire_warn_if_impossible(bool silent, item_def *weapon);
 shared_ptr<quiver::action> get_ammo_to_shoot(int item, dist &target, bool teleport = false);
 void untargeted_fire(quiver::action &a);

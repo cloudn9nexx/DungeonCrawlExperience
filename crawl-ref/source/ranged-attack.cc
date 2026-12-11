@@ -281,6 +281,20 @@ bool ranged_attack::handle_phase_hit()
     else
     {
         damage_done = calc_damage();
+        // Shotguns: devastating up close, weak at range; a close hit shoves.
+        if (weapon->is_type(OBJ_WEAPONS, WPN_SHOTGUN) && damage_done > 0)
+        {
+            const int dist = grid_distance(attacker->pos(), defender->pos());
+            if (dist <= 2)
+            {
+                damage_done = damage_done * 4 / 3;
+                note_shotgun_knockback(*defender, damage_done);
+            }
+            else if (dist >= 5)
+                damage_done = div_rand_round(damage_done, 2);
+            else if (dist == 4)
+                damage_done = div_rand_round(damage_done * 3, 4);
+        }
         if (damage_done > 0)
         {
             if (!handle_phase_damaged())

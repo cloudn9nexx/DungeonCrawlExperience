@@ -37,3 +37,8 @@ int acquirement_create_item(object_class_type class_wanted, int agent,
                             int force_ego = 0);
 
 vector<object_class_type> shuffled_acquirement_classes(bool scroll);
+
+class CrawlVector;
+struct item_def;
+item_def acquirement_item_def(object_class_type item_type);
+bool choose_from_item_list(const CrawlVector &choices, const string &title);

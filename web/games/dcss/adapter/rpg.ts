@@ -1255,6 +1255,24 @@ export class DcssRpg {
         );
       }
     }
+    const achievements = view.ui.achievements;
+    body.append(
+      h('div', {
+        class: 'rpg-section',
+        text: achievements.length ? `System achievements (${achievements.length})` : 'System achievements',
+      }),
+    );
+    if (!achievements.length) {
+      body.append(h('p', { class: 'rpg-note', text: 'None yet. The System is watching.' }));
+    }
+    for (const ach of [...achievements].reverse()) {
+      body.append(
+        h('div', { class: 'rpg-status rpg-achievement' }, [
+          h('b', { text: ach.title, style: 'color:#f2d16b' }),
+          h('span', { class: 'rpg-row__meta', text: ach.text }),
+        ]),
+      );
+    }
     body.append(
       h('div', { class: 'rpg-section', text: 'More' }),
       h('div', { class: 'rpg-actions' }, [

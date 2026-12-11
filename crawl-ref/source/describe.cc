@@ -6,6 +6,7 @@
 #include "AppHdr.h"
 
 #include "describe.h"
+#include "dsystem.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -2850,6 +2851,9 @@ string get_item_description(const item_def &item,
         break;
 
     case OBJ_MISCELLANY:
+        if (item.sub_type == MISC_REWARD_BOX)
+            description << "\n\n" << dsys_box_description(item);
+
         if (item.sub_type == MISC_ZIGGURAT && you.zigs_completed)
         {
             const int zigs = you.zigs_completed;

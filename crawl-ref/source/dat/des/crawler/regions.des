@@ -1,0 +1,256 @@
+###############################################################################
+# regions.des: distinct places that turn up during ordinary exploration of the
+# Dungeon. Each is tagged crawler_region; the System announces a region the
+# first time the player walks into it (dsystem.cc) and its DESC is the name
+# shown. Regions are optional to explore, have more than one way in, and are
+# populated for their depth.
+###############################################################################
+
+: crawl_require('dlua/vault.lua')
+
+###############################################################################
+# A drowned transit platform: wade the shallows along the edge or risk the
+# deep channels (and what lives in them). A maintenance hatch drops straight
+# to the floor below.
+NAME:    crawler_region_flooded_concourse
+DESC:    Flooded Concourse
+TAGS:    crawler_region no_pool_fixup transparent no_monster_gen
+ORIENT:  float
+DEPTH:   D:2-9
+CHANCE:  16%
+WEIGHT:  10
+KMONS:   D = scrap drone
+KMONS:   E = electric eel / nothing w:6
+KFEAT:   E = deep_water
+KITEM:   P = pistol / shotgun w:5 / auto rifle w:3
+KMONS:   F = desperate crawler
+: if you.depth() >= 6 then
+KMONS:   G = sentry turret / scrap drone w:20
+: else
+KMONS:   G = scrap drone
+: end
+SUBST:   ? = WW.
+MAP
+vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
+@...v.....v.....v.....v.....v...@
+v...............................v
+v.......%...........F.......D...v
+vWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWv
+vwwwwwEwwwwwwwwwwwwwwwwwwEwwwwWWv
+vwwwvvvvvvvvvvvvvvvvvvvvvvvvwwWWv
+vwwwvD.......%........G....+?WWWv
+vwwwv......P.......$.......vwwWWv
+vwwwvvvvvvvvvvvvvvvvvvvvvvvvwwWWv
+vwwwwwwwwwwwwEwwwwwwwwwwwwwwwwWWv
+vWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWv
+v....v......>.......v.....v.....v
+@...............................@
+vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
+ENDMAP
+
+###############################################################################
+# Ruins swallowed by a forest that has no business growing underground.
+NAME:    crawler_region_overgrown_ruins
+DESC:    Overgrown Ruins
+TAGS:    crawler_region transparent
+ORIENT:  float
+DEPTH:   D:3-10
+CHANCE:  16%
+WEIGHT:  10
+: if you.depth() <= 5 then
+KMONS:   1 = goblin / hobgoblin / gnoll / desperate crawler w:15
+KMONS:   2 = jackal / adder / desperate crawler
+: else
+KMONS:   1 = glowing mutant / gnoll sergeant / desperate crawler
+KMONS:   2 = glowing mutant / wolf / mutant hulk w:3
+: end
+KMONS:   P = plant / nothing
+KITEM:   * = * / | w:2
+SUBST:   ? = t.
+MAP
+ttttt..ttttttttt...ttttttttt
+t...tt..ccc.c.ccc....t....tt
+@....t..c.....%.c..t...P...@
+tt..P...c.ccGcc.c.........tt
+t..1....+...T...+....2.....t
+tt......c.cc.cc.c....?...ttt
+t....t..c...*...c..t.......t
+tt..tt..ccc.c.ccc..tt...?ttt
+ttt..?.....t.....t.........@
+tttttt..ttttt.tttttt...ttttt
+ENDMAP
+
+###############################################################################
+# A settlement of crawlers who stopped running. Settlers are peaceful and will
+# fight raiders; hurt one and the whole settlement turns on you and their
+# traders close for good (dsystem.cc). Sometimes the raiders are already at
+# the gate, and killing their chief while the settlement stands is noticed.
+NAME:    crawler_region_settlement
+DESC:    Crawler Settlement
+TAGS:    crawler_region transparent no_monster_gen
+ORIENT:  float
+DEPTH:   D:3-11
+CHANCE:  14%
+WEIGHT:  10
+KMONS:   S = settler att:good_neutral
+KFEAT:   A = general shop name:Odette type:Salvage suffix:Depot use_all \
+             ; pistol | pistol | shotgun | potion of curing q:2 \
+             | potion of heal wounds | scroll of blinking q:2 \
+             | leather armour | buckler | auto rifle
+KFEAT:   B = distillery shop name:Ibsen type:Remedy suffix:Stall
+KFEAT:   C = armour shop name:Vasquez type:Patchwork suffix:Outfitters
+KMONS:   R = desperate crawler
+: if you.depth() >= 5 then
+KMONS:   r = raider chief
+: else
+KMONS:   r = raider chief hd:5 hp:30
+: end
+SHUFFLE: Rr. / .--
+SUBST:   - = .
+MAP
+.............................
+.cccccccccccc+cccccccccccc...
+.c.....S.....S.....S.....c...
+.c..ccc...........ccc....c...
+.c..cAc....T......cBc....c...
+.c..c+c...........c+c....c...
+.c.......S.....S.........+..@
+.c..ccc...........ccc....c...
+.c..cCc...$.......c%c....c...
+.c..c+c...........c+c....c...
+.c.....S.................c...
+.cccccccccccc+cccccccccccc...
+.....R...R...................
+...R...r...R................@
+@............................
+ENDMAP
+
+###############################################################################
+# A raider camp, with somebody locked in the cage. Clear the camp and talk to
+# them through the bars to free them.
+NAME:    crawler_region_raider_camp
+DESC:    Raider Camp
+TAGS:    crawler_region transparent no_monster_gen
+ORIENT:  float
+DEPTH:   D:2-12
+CHANCE:  14%
+WEIGHT:  10
+KMONS:   R = desperate crawler
+: if you.depth() >= 6 then
+KMONS:   r = raider chief
+: else
+KMONS:   r = desperate crawler / raider chief hd:5 hp:30 w:3
+: end
+KMONS:   K = captive crawler att:good_neutral
+KFEAT:   m = iron_grate
+KFEAT:   V = dry_fountain
+# The cage is meant to be closed: keep it out of the connectivity check.
+KMASK:   mK = opaque
+KITEM:   * = * / shotgun w:4 / pistol w:4
+MAP
+...........................
+..ccccc.........ccccc......
+..c...c....R....c...c......
+..c.%.+.........+.$.c......
+..ccccc...RVR...ccccc......
+@...............R....mmm...@
+..ccccc..............mKm...
+..c...c....r.........mmm...
+..c.*.+.........+.%.c......
+..ccccc.........ccccc......
+...........................
+ENDMAP
+
+###############################################################################
+# A cavern of fungus and still pools, lit by things that glow.
+NAME:    crawler_region_fungal_cavern
+DESC:    Fungal Cavern
+TAGS:    crawler_region transparent no_pool_fixup
+ORIENT:  float
+DEPTH:   D:4-12
+CHANCE:  14%
+WEIGHT:  10
+KMONS:   F = toadstool / fungus w:5
+KMONS:   M = wandering mushroom / glowing mutant w:4
+: if you.depth() >= 8 then
+KMONS:   N = mutant hulk / glowing mutant w:5
+: else
+KMONS:   N = glowing mutant
+: end
+KITEM:   * = * / potion of mutation w:2 / potion of curing w:4
+MAP
+xxxxxxx..xxxxxxxxxxx..xxxxxx
+xxxx.F....xxxxxx....F.xxxxxx
+xx..F..WW...xxxx.M...WWW..xx
+@...WWWWWW..F.x...WWWWWWW...@
+xx.WWwwwWW.....M..WWwwWWW.xx
+x..WwwwwwWW...xx...WWWWW..xx
+xx.WWwwwWW...xxxx...F..N...x
+xxx.WWWW.F..xxxxxx........xx
+xxx..*.....xxxxxxx..F.*..xxx
+xxxxxx..xxxxxxxxxxxx..xxxxxx
+ENDMAP
+
+###############################################################################
+# Somebody ran experiments down here. The guns still work.
+NAME:    crawler_region_abandoned_lab
+DESC:    Abandoned Laboratory
+TAGS:    crawler_region no_monster_gen
+ORIENT:  float
+DEPTH:   D:5-14
+CHANCE:  12%
+WEIGHT:  10
+KMONS:   T = sentry turret
+KMONS:   B = shredder bot / scrap drone w:5
+KMONS:   U = glowing mutant / mutant hulk w:2
+KFEAT:   m = iron_grate
+KITEM:   P = plasma rifle / auto rifle w:12 / nothing w:6
+KITEM:   * = * / wand of flame / wand of paralysis
+KMASK:   mU = opaque
+SUBST:   ? = +v
+MAP
+vvvvvvvvvvvvvvvvvvvvvvvvvvvv
+@....v........B.......v....@
+vv.vvv.vvvvvv+vvvvvv.vvv.vvv
+v..v.....v..........v.....Tv
+v..v..*..v...GG..G..v......v
+v..v.....+..........v..P...v
+v..vvvvvvv...B......vvvvvvvv
+v.......mmmmm..mmmmm.......v
+v..T....mU.Um..mU.Um....%..v
+v.......mmmmm..mmmmm.......v
+vvvvv+vvvvvvv++vvvvvvv?vvvvv
+@..........................@
+vvvvvvvvvvvvvvvvvvvvvvvvvvvv
+ENDMAP
+
+###############################################################################
+# Heaps of salvage from who-knows-where, and the drones that pick it over.
+NAME:    crawler_region_scrapyard
+DESC:    Scrapyard
+TAGS:    crawler_region transparent
+ORIENT:  float
+DEPTH:   D:2-8
+CHANCE:  16%
+WEIGHT:  10
+KMONS:   D = scrap drone
+: if you.depth() >= 5 then
+KMONS:   E = shredder bot / scrap drone
+: else
+KMONS:   E = scrap drone / desperate crawler
+: end
+KITEM:   % = % / leather armour / buckler / pistol w:3 / club
+KITEM:   * = * / shotgun w:4
+SUBST:   ? = c..
+MAP
+..........................
+.cc..ccc...D....ccc..cc...
+.c%...c...ccc...c%....c...
+@...?.....c*c.....?....D..
+..ccc..E..c.c..ccc..ccc...
+...%c.........c.....c%....
+.D..c..ccc..D.c..?........@
+..........%c.........ccc..
+.ccc..?....c..ccc..E..%c..
+..........................
+ENDMAP

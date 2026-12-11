@@ -24,6 +24,7 @@
 #include "database.h"
 #include "describe.h"
 #include "directn.h"
+#include "dsystem.h"
 #include "english.h"
 #include "env.h"
 #include "files.h"
@@ -1160,6 +1161,17 @@ static void _ra_write_ui()
         const tileidx_t tile = tileidx_ability(t.which);
         tiles.json_write_int("tile", (int) tile);
         tiles.json_write_int("tex", (int) get_tile_texture(tile));
+        tiles.json_close_object();
+    }
+    tiles.json_close_array();
+
+    // System achievements claimed so far (dsystem.cc), oldest first.
+    tiles.json_open_array("achievements");
+    for (const auto &ach : dsys_achievement_list())
+    {
+        tiles.json_open_object();
+        tiles.json_write_string("title", ach.first);
+        tiles.json_write_string("text", ach.second);
         tiles.json_close_object();
     }
     tiles.json_close_array();

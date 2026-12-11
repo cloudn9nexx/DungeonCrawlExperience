@@ -1,0 +1,17 @@
+name: "sentry turret"
+glyph: {char: "I", colour: lightgrey}
+flags: [archer, see_invis, stationary, no_regen, no_skeleton]
+resists: {elec: -1, poison: 3, fire: 1, cold: 1}
+exp: 280
+holiness: [nonliving]
+will: invuln
+attacks:
+ - {type: hit, damage: 1}
+hd: 6
+hp_10x: 300
+ac: 10
+ev: 1
+intelligence: human
+uses: starting_equipment
+size: medium
+shape: misc

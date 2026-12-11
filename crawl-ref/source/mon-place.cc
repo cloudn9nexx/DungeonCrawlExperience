@@ -1857,6 +1857,9 @@ static const map<monster_type, band_set> bands_by_leader = {
                                                  !player_in_branch(BRANCH_CRYPT); }},
                                          {{ BAND_ORC_KNIGHT, {8, 16}, true }}}},
     { MONS_ORC_KNIGHT,      { {}, {{ BAND_ORC_KNIGHT, {3, 7}, true }}}},
+    { MONS_RAIDER_CHIEF,    { {}, {{ BAND_RAIDERS, {2, 5}, true }}}},
+    { MONS_DESPERATE_CRAWLER, { {3}, {{ BAND_RAIDERS, {1, 2} }}}},
+    { MONS_SCRAP_DRONE,     { {2}, {{ BAND_SCRAP_DRONES, {1, 3} }}}},
     { MONS_ORC_HIGH_PRIEST, { {}, {{ BAND_ORC_KNIGHT, {4, 8}, true }}}},
     { MONS_KOBOLD_BRIGAND,  { {0, 4}, {{ BAND_KOBOLDS, {2, 8} }}}},
     { MONS_KILLER_BEE,      { {}, {{ BAND_KILLER_BEES, {2, 6} }}}},
@@ -2499,6 +2502,8 @@ static const map<band_type, vector<member_possibilities>> band_membership = {
                                   {MONS_ORC,       22}}}},
     // XXX: For Beogh punishment, ogres and trolls look out of place...
     // (For normal generation, they're okay, of course.)
+    { BAND_RAIDERS,             {{{MONS_DESPERATE_CRAWLER, 1}}}},
+    { BAND_SCRAP_DRONES,        {{{MONS_SCRAP_DRONE, 1}}}},
     { BAND_ORC_KNIGHT,          {{{MONS_ORC, 12},
                                   {MONS_ORC_WARRIOR, 9},
                                   {MONS_WARG, 2},

@@ -12,6 +12,7 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
 #include "files.h"
 
 #include "json.h"
@@ -2414,6 +2415,7 @@ bool load_level(dungeon_feature_type stair_taken, load_mode_type load_mode,
 
     if (just_created_level && make_changes)
     {
+        dsys_new_level_arrived();
         you.attribute[ATTR_ABYSS_ENTOURAGE] = 0;
         gozag_count_level_gold();
         if (branches[you.where_are_you].branch_flags & brflag::fully_map)

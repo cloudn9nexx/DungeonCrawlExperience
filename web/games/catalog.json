@@ -3,9 +3,9 @@
   "games": [
     {
       "id": "dcss",
-      "title": "Dungeon Crawl Stone Soup",
-      "subtitle": "Version 0.34",
-      "description": "Pick a species such as the Felid cat, the Octopode or the Djinni, and one of two dozen gods who each want something different. Its developers cut food clocks and grinding so that every fight is worth having.",
+      "title": "Working Title",
+      "subtitle": "Early build (engine: Dungeon Crawl Stone Soup 0.34)",
+      "description": "Taken from Earth and dropped into a dungeon run by a System with opinions. Survive, explore regions with their own people and dangers, earn reward boxes, and find out what you are capable of.",
       "status": "playable",
       "priority": 1,
       "effort": "medium-high",

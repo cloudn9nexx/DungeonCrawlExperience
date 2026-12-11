@@ -818,6 +818,27 @@ static const weapon_def Weapon_prop[] =
         SK_RANGED_WEAPONS,   SIZE_SMALL, NUM_SIZE_LEVELS,
         DAMV_NON_MELEE, 0, 13, 200, RANGED_BRANDS },
 
+    // Firearms. Ammo-less like every launcher here; they differ by how they
+    // shoot (throw.cc, ranged-attack.cc) and by being loud.
+    { WPN_PISTOL,            "pistol",              9,  3, 12,
+        SK_RANGED_WEAPONS,   SIZE_LITTLE, SIZE_LITTLE,
+        DAMV_NON_MELEE, 6, 10, 40, RANGED_BRANDS },
+    { WPN_SHOTGUN,           "shotgun",            17,  3, 16,
+        SK_RANGED_WEAPONS,   SIZE_LITTLE, NUM_SIZE_LEVELS,
+        DAMV_NON_MELEE, 4, 15, 80, RANGED_BRANDS },
+    { WPN_AUTO_RIFLE,        "auto rifle",          7, -1, 15,
+        SK_RANGED_WEAPONS,   SIZE_SMALL, NUM_SIZE_LEVELS,
+        DAMV_NON_MELEE, 3, 15, 120, RANGED_BRANDS },
+    { WPN_PLASMA_RIFLE,      "plasma rifle",       14,  1, 16,
+        SK_RANGED_WEAPONS,   SIZE_SMALL, NUM_SIZE_LEVELS,
+        DAMV_NON_MELEE, 1, 20, 220, {
+            { SPWPN_NORMAL,        40 },
+            { SPWPN_FLAMING,       12 },
+            { SPWPN_FREEZING,       8 },
+            { SPWPN_ELECTROCUTION, 12 },
+            { SPWPN_DRAINING,       4 },
+        } },
+
 };
 
 struct staff_def
@@ -2115,6 +2136,7 @@ bool item_skills(const item_def &item, set<skill_type> &skills)
     // evokers allow training. Talismans usually don't use evo (unless it's
     // an artefact with, say, +Blink).
     if (item_ever_evokable(item) && !item.is_type(OBJ_MISCELLANY, MISC_ZIGGURAT)
+                                 && !item.is_type(OBJ_MISCELLANY, MISC_REWARD_BOX)
                                  && item.base_type != OBJ_TALISMANS
                                  && item.base_type != OBJ_BAUBLES
         || gives_ability(item)
@@ -2170,6 +2192,22 @@ bool is_crossbow(const item_def &item)
     }
 }
 
+bool is_firearm(const item_def &item)
+{
+    if (!is_weapon(item))
+        return false;
+    switch (item.sub_type)
+    {
+    case WPN_PISTOL:
+    case WPN_SHOTGUN:
+    case WPN_AUTO_RIFLE:
+    case WPN_PLASMA_RIFLE:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool is_slowed_by_armour(const item_def *item)
 {
     return item && is_range_weapon(*item);
@@ -2207,6 +2245,16 @@ string launched_projectile_name(const item_def &item)
 
         case WPN_HAND_CANNON:
             return "slug";
+
+        case WPN_PISTOL:
+        case WPN_AUTO_RIFLE:
+            return "bullet";
+
+        case WPN_SHOTGUN:
+            return "load of buckshot";
+
+        case WPN_PLASMA_RIFLE:
+            return "plasma bolt";
 
         default:
             return "eggplant";

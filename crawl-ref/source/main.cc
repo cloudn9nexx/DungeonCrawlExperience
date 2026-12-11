@@ -59,6 +59,7 @@
 #include "dgn-overview.h"
 #include "directn.h"
 #include "dlua.h"
+#include "dsystem.h"
 #include "dungeon.h"
 #include "end.h"
 #include "env.h"
@@ -2635,6 +2636,7 @@ void world_reacts()
 #endif
 
     check_banished();
+    dsys_turn_update();
     _check_sanctuary();
     check_spectral_weapon(you);
 

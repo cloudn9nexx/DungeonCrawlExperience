@@ -117,6 +117,12 @@ export interface FloorItem {
   actions: ItemAction[];
 }
 
+/** A System achievement the player has claimed (dsystem.cc). */
+export interface AchievementInfo {
+  title: string;
+  text: string;
+}
+
 export interface UiData {
   spells: SpellInfo[];
   abilities: AbilityInfo[];
@@ -127,6 +133,7 @@ export interface UiData {
   item_actions: Record<string, ItemAction[]>;
   equipped: number[];
   floor: FloorItem[];
+  achievements: AchievementInfo[];
 }
 
 export const EMPTY_UI: UiData = {
@@ -138,6 +145,7 @@ export const EMPTY_UI: UiData = {
   item_actions: {},
   equipped: [],
   floor: [],
+  achievements: [],
 };
 
 /** Inventory categories for the Bag, in the inventory menu's order. */
@@ -240,6 +248,7 @@ export function parseUi(value: unknown): UiData | null {
     item_actions: ui.item_actions && typeof ui.item_actions === 'object' ? ui.item_actions : {},
     equipped: Array.isArray(ui.equipped) ? ui.equipped : [],
     floor: Array.isArray(ui.floor) ? ui.floor : [],
+    achievements: Array.isArray(ui.achievements) ? ui.achievements : [],
   };
 }
 

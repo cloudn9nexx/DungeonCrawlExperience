@@ -1414,6 +1414,16 @@ enum monster_type                      // env.mons[].type
     MONS_BURSTSHROOM,
 #endif
 
+    // Crawler expansion (appended: save format)
+    MONS_SCRAP_DRONE,
+    MONS_SENTRY_TURRET,
+    MONS_DESPERATE_CRAWLER,
+    MONS_RAIDER_CHIEF,
+    MONS_MUTANT_HULK,
+    MONS_GLOWING_MUTANT,
+    MONS_SHREDDER_BOT,
+    MONS_SETTLER,
+    MONS_CAPTIVE_CRAWLER,
     NUM_MONSTERS,               // used for polymorph
 
     // MONS_NO_MONSTER can get put in savefiles, so it shouldn't change

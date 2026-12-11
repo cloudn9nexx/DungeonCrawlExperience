@@ -1,0 +1,19 @@
+name: "scrap drone"
+glyph: {char: "*", colour: lightcyan}
+flags: [flies, no_skeleton, see_invis]
+resists: {elec: -1, poison: 3}
+exp: 30
+holiness: [nonliving]
+will: 10
+attacks:
+ - {type: hit, damage: 3}
+hd: 2
+hp_10x: 70
+ac: 3
+ev: 14
+spells: scrap_drone
+shout: buzz
+intelligence: animal
+speed: 13
+size: little
+shape: misc

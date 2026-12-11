@@ -759,6 +759,26 @@ int make_mons_weapon(monster_type type, int level, bool melee_only)
             { { SPWPN_FLAMING, 1 } }
         } },
         { MONS_YAKTAUR,         { { { WPN_ARBALEST, 1 } } } },
+        // Crawler expansion
+        { MONS_DESPERATE_CRAWLER,
+            { { { WPN_PISTOL,           6 },
+                { WPN_SHOTGUN,          2 },
+                { WPN_CLUB,             2 },
+                { WPN_HAND_AXE,         1 },
+                { WPN_SPEAR,            1 },
+        } } },
+        { MONS_RAIDER_CHIEF, {
+            { { WPN_SHOTGUN,            3 },
+              { WPN_AUTO_RIFLE,         2 }, },
+            { 1, 0, 3 },
+        } },
+        { MONS_SENTRY_TURRET,   { { { WPN_AUTO_RIFLE, 1 } } } },
+        { MONS_SETTLER,
+            { { { WPN_SPEAR,            3 },
+                { WPN_CLUB,             2 },
+                { WPN_PISTOL,           2 },
+                { WPN_HAND_AXE,         1 },
+        } } },
         { MONS_YAKTAUR_CAPTAIN, { {
             { WPN_ARBALEST,      19 },
             { WPN_HAND_CANNON, 1  },

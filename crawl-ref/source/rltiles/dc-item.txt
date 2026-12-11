@@ -288,6 +288,10 @@ arbalest3 WPN_ARBALEST_RANDART
 triple_crossbow WPN_TRIPLE_CROSSBOW
 %enchant_variation WPN_TRIPLE_CROSSBOW shiny runed glowing randart
 triple_crossbow2 WPN_TRIPLE_CROSSBOW_MAGIC
+pistol WPN_PISTOL
+shotgun WPN_SHOTGUN
+auto_rifle WPN_AUTO_RIFLE
+plasma_rifle WPN_PLASMA_RIFLE
 
 %sdir item/weapon/brands
 %rim 0
@@ -1469,6 +1473,10 @@ misc_quad MISC_QUAD_DAMAGE
 misc_tambourine MISC_TAMBOURINE
 misc_tambourine_inert MISC_TAMBOURINE_INERT
 misc_voucher MISC_SHOP_VOUCHER
+reward_box_cardboard MISC_REWARD_BOX
+reward_box_steel MISC_REWARD_BOX_STEEL
+reward_box_gilded MISC_REWARD_BOX_GILDED
+reward_box_prismatic MISC_REWARD_BOX_PRISMATIC
 %sdir item/misc/runes
 generic MISC_RUNE_OF_ZOT
 rune_tartarus RUNE_TARTARUS

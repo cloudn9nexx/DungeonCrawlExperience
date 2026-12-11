@@ -6,6 +6,7 @@
 #include "AppHdr.h"
 
 #include "shopping.h"
+#include "dsystem.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -689,6 +690,10 @@ unsigned int item_value(item_def item, bool ident)
             valued += 5000;
             break;
 
+        case MISC_REWARD_BOX:
+            valued += 150 * (1 + item.plus * item.plus);
+            break;
+
         case MISC_PHIAL_OF_FLOODS:
         case MISC_TIN_OF_TREMORSTONES:
         case MISC_BOX_OF_BEASTS:
@@ -1323,6 +1328,7 @@ void ShopMenu::purchase_selected()
 
         const int quant = item.quantity;
 
+        dsys_bought_item();
         if (!_purchase(shop, pos, i, price, use_voucher))
         {
             // The purchased item didn't fit into your

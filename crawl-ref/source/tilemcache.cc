@@ -648,6 +648,11 @@ bool mcache_monster::get_weapon_offset(tileidx_t mon_tile,
     case TILEP_MONS_HUMAN:
     case TILEP_MONS_HUMAN_1:
     case TILEP_MONS_HUMAN_2:
+    case TILEP_MONS_DESPERATE_CRAWLER:
+    case TILEP_MONS_RAIDER_CHIEF:
+    case TILEP_MONS_SETTLER:
+    case TILEP_MONS_CAPTIVE_CRAWLER:
+    case TILEP_MONS_GLOWING_MUTANT:
     case TILEP_MONS_PLAYER_SHADOW_HUMAN:
     case TILEP_MONS_ZENATA:
     case TILEP_MONS_METEORAN:
@@ -1057,6 +1062,11 @@ bool mcache_monster::get_shield_offset(tileidx_t mon_tile,
     case TILEP_MONS_HUMAN:
     case TILEP_MONS_HUMAN_1:
     case TILEP_MONS_HUMAN_2:
+    case TILEP_MONS_DESPERATE_CRAWLER:
+    case TILEP_MONS_RAIDER_CHIEF:
+    case TILEP_MONS_SETTLER:
+    case TILEP_MONS_CAPTIVE_CRAWLER:
+    case TILEP_MONS_GLOWING_MUTANT:
     case TILEP_MONS_LOUISE:
     case TILEP_MONS_FORMICID:
     case TILEP_MONS_VINE_STALKER:

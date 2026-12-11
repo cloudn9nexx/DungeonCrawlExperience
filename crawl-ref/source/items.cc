@@ -4310,6 +4310,9 @@ colour_t item_def::miscellany_colour() const
             return ETC_DARK;
         case MISC_ZIGGURAT:
             return _zigfig_colour();
+        case MISC_REWARD_BOX: // by tier: cardboard, steel, gilded, prismatic
+            return plus == 1 ? LIGHTGREY : plus == 2 ? YELLOW
+                   : plus >= 3 ? ETC_RANDOM : BROWN;
         default:
             return LIGHTGREEN;
     }

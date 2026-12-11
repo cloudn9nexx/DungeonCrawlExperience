@@ -6,6 +6,7 @@
 #include "AppHdr.h"
 
 #include "mutation.h"
+#include "dsystem.h"
 
 #include <algorithm>
 #include <cmath>
@@ -2077,6 +2078,8 @@ bool mutate(mutation_type which_mutation, const string &reason, bool failMsg,
         {
             take_note(Note(NOTE_GET_MUTATION, mutat, cur_base_level,
                            reason.c_str()));
+            if (!god_gift && reason != "the System")
+                dsys_mutated();
         }
         else
         {

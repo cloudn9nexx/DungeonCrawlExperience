@@ -8,6 +8,7 @@
  */
 #include "AppHdr.h"
 
+#include "dsystem.h"
 #include "travel.h"
 
 #include <algorithm>
@@ -773,6 +774,7 @@ static void _explore_find_target_square()
         if (!estatus && !unknown_trans)
         {
             mpr("Done exploring.");
+            dsys_done_exploring();
             learned_something_new(HINT_DONE_EXPLORE);
         }
         else

@@ -1933,6 +1933,80 @@ TILE:     urand_scarf_invisibility
 TILE_EQ:  SCARF_INVISIBILITY
 BOOL:     inv, nogen
 
+# --- Working Title additions (crawler expansion) ---
+
+ENUM:    GRANDPAS_PISTOL
+NAME:    Grandpa's service pistol
+OBJ:     OBJ_WEAPONS/WPN_PISTOL
+PLUS:    +7
+BRAND:   SPWPN_SPEED
+COLOUR:  BROWN
+TILE:    urand_grandpas_pistol
+TILE_EQ: PISTOL
+BOOL:    seeinv
+VALUE:   700
+DESCRIP: Fifty years in a sock drawer and it still fires first time, every
+ time. Somebody kept it oiled. The grip is worn to the shape of a hand that
+ isn't yours.
+
+ENUM:    PARTY_CANNON
+NAME:    Party Cannon
+OBJ:     OBJ_WEAPONS/WPN_SHOTGUN
+PLUS:    +5
+BRAND:   SPWPN_CHAOS
+COLOUR:  ETC_RANDOM
+TILE:    urand_party_cannon
+TILE_EQ: SHOTGUN
+BOOL:    noises
+VALUE:   800
+DESCRIP: A novelty confetti launcher that something down here took far too
+ seriously. Each shell is a surprise, and not all of the surprises are
+ confetti. It whoops and plays a jingle at the worst possible moments.
+
+ENUM:    PROTOTYPE_XR9
+NAME:    prototype XR-9 "Do Not Remove"
+OBJ:     OBJ_WEAPONS/WPN_PLASMA_RIFLE
+PLUS:    +6
+BRAND:   SPWPN_ELECTROCUTION
+COLOUR:  LIGHTCYAN
+TILE:    urand_prototype_xr9
+TILE_EQ: PLASMA_RIFLE
+BOOL:    elec, mutate
+VALUE:   900
+DESCRIP: A laboratory prototype with three warning labels, two of which have
+ been scratched off. It leaks enough stray charge to ground its wielder, and
+ enough radiation to make that the lesser concern.
+
+ENUM:    UNBOTHERED_BATHROBE
+NAME:    bathrobe of Unbothered Comfort
+OBJ:     OBJ_ARMOUR/ARM_ROBE
+PLUS:    +4
+WILL:    2
+REGEN:   1
+STEALTH: 1
+BOOL:    clarity
+COLOUR:  WHITE
+TILE:    urand_unbothered_bathrobe
+TILE_EQ: ROBE_WHITE2
+VALUE:   700
+DESCRIP: A thick hotel bathrobe, still faintly smelling of lavender. Whoever
+ wears it finds that very little gets to them any more: not fear, not
+ confusion, not the end of the world.
+
+ENUM:    FOAM_FINGER
+NAME:    foam fingers of Fandom
+OBJ:     OBJ_ARMOUR/ARM_GLOVES
+PLUS:    +2
+SLAY:    4
+ANGRY:   10
+COLOUR:  LIGHTBLUE
+TILE:    urand_foam_finger
+TILE_EQ: GLOVE_BLUE
+VALUE:   600
+DESCRIP: A giant foam hand with the index finger raised, printed with the
+ name of a team nobody down here has heard of. Wearing it fills you with an
+ irrational, violent loyalty.
+
 # This entry must always be last.
 ENUM:   DUMMY2
 NAME:   DUMMY UNRANDART 2

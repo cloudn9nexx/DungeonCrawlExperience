@@ -62,6 +62,15 @@ static const vector<pop_entry> population[] =
 
 { // Dungeon (OOD cap: 27)
 
+// Crawler expansion: machines, mutants and other crawlers.
+  {  2,  8,  450, PEAK, MONS_SCRAP_DRONE },
+  {  2, 11,  600, PEAK, MONS_DESPERATE_CRAWLER },
+  {  4, 12,  350, PEAK, MONS_GLOWING_MUTANT },
+  {  4, 13,  120, FLAT, MONS_SENTRY_TURRET },
+  {  5, 14,  300, PEAK, MONS_SHREDDER_BOT },
+  {  7, 15,  120, PEAK, MONS_RAIDER_CHIEF },
+  {  8, 15,  200, PEAK, MONS_MUTANT_HULK },
+
 // The weakest of the weak.
   {  1,  3, 1000, FLAT, MONS_BAT },
   {  1,  3, 1000, FLAT, MONS_RAT },

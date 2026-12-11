@@ -820,6 +820,32 @@ projectiles to fall forward instead of down, others bewitch the slugs with a
 fatal attraction to their targets. All are slow, loud, and blast out thick
 smoke with each shot.
 %%%%
+pistol
+
+A one-handed semi-automatic handgun from somewhere far above the dungeon. It
+never seems to run out of ammunition, which nobody down here questions out
+loud. Quick to fire and light enough to leave a hand free for a shield.
+Gunshots are loud: anything nearby will know where you are.
+%%%%
+shotgun
+
+A pump-action shotgun. Brutal at close range, where its blast hits a third
+harder and knocks anything of human size or smaller back a step, slamming it
+into whatever is behind it. The spread is wasted beyond four or five paces,
+where it does half damage or less. Deafeningly loud.
+%%%%
+auto rifle
+
+A rifle that fires a three-round burst with every pull of the trigger. Each
+bullet is weak alone, and each must find its own way past armour, but
+unarmoured targets come apart. Loud enough to draw the whole floor.
+%%%%
+plasma rifle
+
+A rifle that hums instead of bangs. It fires a bolt of superheated plasma that
+burns straight through everything in its path and keeps going, so enemies
+standing in a line are all hit. Quiet, compared to the alternatives.
+%%%%
 handbook of applied construction
 
 A practical introduction to Forgecraft, covering basic principles and their
@@ -1536,6 +1562,13 @@ Unearthly energies gently flow along the surface of this gem, guided by the
 archmage who first built the Elven Halls. Countless generations of elves
 flocked to learn from her, but her foremost pursuit was always the perfection
 of this piece of art.
+%%%%
+reward box
+
+A box delivered by the System, the intelligence that runs this dungeon, for
+something you did that it found entertaining. Opening it offers a choice;
+whatever you leave behind is destroyed. Boxes come in cardboard, steel, gilded
+and prismatic grades, and nobody has ever seen a prismatic one twice.
 %%%%
 shop voucher
 

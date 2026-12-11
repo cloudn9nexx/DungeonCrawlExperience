@@ -1,0 +1,18 @@
+name: "captive crawler"
+glyph: {char: "@", colour: white}
+flags: [speaks, warm_blood, no_poly_to]
+exp: 40
+species: human
+will: 10
+attacks:
+ - {type: hit, damage: 7}
+hd: 4
+hp_10x: 280
+ac: 1
+ev: 12
+has_corpse: true
+shout: shout
+intelligence: human
+uses: weapons_armour
+size: medium
+shape: humanoid

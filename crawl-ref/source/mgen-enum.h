@@ -148,6 +148,8 @@ enum band_type
     BAND_AMOEBA_ORGANS,
     BAND_DRAINING_EYE_CORPS,
     BAND_MORPHOGENIC_OOZE,
+    BAND_RAIDERS,
+    BAND_SCRAP_DRONES,
     NUM_BANDS                   // always last
 };
 

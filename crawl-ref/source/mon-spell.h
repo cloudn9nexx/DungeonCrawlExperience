@@ -55,6 +55,12 @@ static const mon_spellbook mspell_list[] =
       }
     },
 
+    {  MST_SCRAP_DRONE,
+      {
+       { SPELL_ELECTRICAL_BOLT, 36, MON_SPELL_NATURAL },
+      }
+    },
+
     // Oklob plants and acid blobs.
     {  MST_ACID_SPIT,
       {

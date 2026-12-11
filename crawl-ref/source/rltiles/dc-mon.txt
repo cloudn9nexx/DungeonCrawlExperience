@@ -1544,6 +1544,17 @@ blade_form_felid TRAN_BLADE_FELID
 eel_form_felid TRAN_EEL_FELID
 spore_form_felid TRAN_SPORE_FELID
 
+%sdir mon/crawler
+scrap_drone MONS_SCRAP_DRONE
+sentry_turret MONS_SENTRY_TURRET
+desperate_crawler MONS_DESPERATE_CRAWLER
+raider_chief MONS_RAIDER_CHIEF
+mutant_hulk MONS_MUTANT_HULK
+glowing_mutant MONS_GLOWING_MUTANT
+shredder_bot MONS_SHREDDER_BOT
+settler MONS_SETTLER
+captive_crawler MONS_CAPTIVE_CRAWLER
+
 %rim 1
 
 %sdir misc

@@ -1,0 +1,19 @@
+name: "glowing mutant"
+glyph: {char: "@", colour: lightgreen}
+flags: [warm_blood]
+resists: {poison: 1}
+exp: 110
+species: human
+will: 20
+attacks:
+ - {type: touch, flavour: mutate, damage: 8}
+ - {type: hit, damage: 6}
+hd: 5
+hp_10x: 300
+ac: 2
+ev: 9
+has_corpse: true
+shout: moan
+intelligence: animal
+size: medium
+shape: humanoid

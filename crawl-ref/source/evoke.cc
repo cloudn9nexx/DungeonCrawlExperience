@@ -5,6 +5,7 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
 #include "evoke.h"
 
 #include <algorithm>
@@ -1008,6 +1009,10 @@ string cannot_evoke_item_reason(const item_def *item, bool temp, bool ident)
         return "";
 
     // historically allowed under confusion/berserk, but why?
+    // Anyone can open a System reward box, whatever their condition.
+    if (item->is_type(OBJ_MISCELLANY, MISC_REWARD_BOX))
+        return "";
+
     if (item->is_type(OBJ_MISCELLANY, MISC_ZIGGURAT))
     {
         // override sac artifice for zigfigs, including a general check
@@ -1213,6 +1218,16 @@ bool evoke_item(item_def& item, dist *preselect)
             // Don't set did_work to false, _make_zig handles the message.
             unevokable = !_make_zig(item);
             break;
+
+        case MISC_REWARD_BOX:
+            if (!dsys_open_box(item))
+            {
+                crawl_state.zero_turns_taken();
+                return false;
+            }
+            ASSERT(in_inventory(item));
+            dec_inv_item_quantity(item.link, 1);
+            return true;
 
         case MISC_TIN_OF_TREMORSTONES:
             switch (_tremorstone())

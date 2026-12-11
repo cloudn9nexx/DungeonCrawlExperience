@@ -6,11 +6,11 @@ groups of foes, while their air spells assist in fighting or fleeing enemies.
 %%%%
 Archaeologist
 
-Archaeologists were led to the Dungeon by an ancient tome, and hope to uncover
-the mysteries of both their tome and the Dungeon itself. They start lightly
-armoured, with a whip and a few curare darts, and rely on stealth. Once they
-have gained enough experience (level 5), they can decipher the tome, which
-holds a scroll of acquirement.
+Before they were forced into the Dungeon, Archaeologists studied ancient ruins
+and forgotten scripts. They carry an unfamiliar manuscript they cannot yet read.
+They start lightly armoured, with a whip and a few curare darts, and rely on
+stealth. Once they have gained enough experience (level 5), their training lets
+them decipher the manuscript, which holds a scroll of acquirement.
 %%%%
 Artificer
 

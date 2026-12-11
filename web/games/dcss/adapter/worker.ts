@@ -89,6 +89,8 @@ let partial: Uint8Array[] = [];
 let outbox: string[] = [];
 let outboxScheduled = false;
 let exitReason = { type: 'unknown', message: '' };
+/** The game's own reason for its last crash ("ERROR in 'file' at line N: ..."), from stderr. */
+let gameError = '';
 
 function deliver(text: string): void {
   inbox.push(encoder.encode(text));
@@ -229,7 +231,14 @@ function reportFatal(error: unknown): void {
   };
   post({
     type: 'error',
-    error: { kind, message: error instanceof Error ? error.message : String(error), action: actions[kind] },
+    error: {
+      kind,
+      // A crash's abort message says nothing useful; the game's own ASSERT/die line names the cause.
+      message:
+        (error instanceof Error ? error.message : String(error)) +
+        (kind === 'crash' && gameError ? ` (${gameError})` : ''),
+      action: actions[kind],
+    },
   });
 }
 
@@ -278,6 +287,7 @@ async function instantiate(): Promise<void> {
   inbox.length = 0;
   partial = [];
   exitReason = { type: 'unknown', message: '' };
+  gameError = '';
   const data = dataPackage;
   mod = await factory({
     wasmBinary,
@@ -286,7 +296,10 @@ async function instantiate(): Promise<void> {
     // The game data package was downloaded and verified above.
     getPreloadedPackage: () => data,
     print: (text: string) => post({ type: 'log', level: 'info', text }),
-    printErr: (text: string) => post({ type: 'log', level: 'warn', text }),
+    printErr: (text: string) => {
+      if (/^ERROR in '/.test(text)) gameError = text;
+      post({ type: 'log', level: 'warn', text });
+    },
     onAbort: (what: unknown) => reportFatal(new Error(`DCSS stopped unexpectedly: ${String(what)}`)),
     onExit: (status: number) => void exited(status),
     raSend(bytes: Uint8Array) {

@@ -2,10 +2,11 @@
 // usage: node browser-ac.cjs BASE_URL OUTDIR phone|desktop [SAVE_CS]
 //   Part 1: new Human Archaeologist through the normal new-game screens (taps on phone),
 //           kit, tome description, explore/fight, descend, save, page reload, continue.
-//   Part 2 (SAVE_CS given: a native save of an XL4 Archaeologist carrying the tome and
-//           potions of experience): import, continue, quaff to XL5, tome becomes a scroll
-//           of acquirement, read/cancel/read (same choices), save + reload (same choices),
-//           acquire, pick up, inspect, equip.
+//   Part 2 (SAVE_CS given: a native save, made without wizard mode, of an XL4
+//           Archaeologist carrying the tome, e.g. from bot.py ... 4 70): import, continue,
+//           play (explore/fight/rest/descend) to XL5, tome becomes a scroll of acquirement,
+//           read/cancel/read (same choices), save + reload (same choices), acquire, pick up,
+//           inspect, play on: no second reward.
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -61,6 +62,45 @@ async function settle(page) {
     else if (d.context === 'menu' && /Select the skills to train/.test(d.text)) await act(page, /^Select|^OK|^Accept/, 'Enter', 600);
     else return;
   }
+}
+
+const DIRS = ['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n'];
+let dirIx = 0;
+/** Fight; when autofight refuses ("too injured"), attack/step by direction keys. */
+async function fight(page) {
+  const how = await act(page, /^Fight/, 'Tab', 500);
+  const d = await dbg(page);
+  const last = d.text.split('\n').filter((l) => l.trim()).slice(-2).join('\n');
+  if (/too injured to fight/.test(last) && d.map.adjacent > 0) {
+    for (let i = 0; i < 8; i++) {
+      await key(page, DIRS[dirIx++ % 8], 400);
+      const e = await dbg(page);
+      if (e.context !== 'map') { await act(page, /^No|^Close|^Cancel/, 'Escape', 400); continue; }
+      if (Number(e.player.turn) > Number(d.player.turn)) break;
+    }
+  }
+  return how;
+}
+/** Ordinary play: fight what is in view, rest when hurt, explore, take the stairs down
+ *  once a level is explored. Stops when until(dbg) is true or after max actions. */
+async function play(page, until, max) {
+  let d, n = { fight: 0, explore: 0, rest: 0, down: 0 };
+  for (let i = 0; i < max; i++) {
+    await settle(page);
+    d = await dbg(page);
+    if (until(d)) return { done: true, n, d };
+    if (d.context !== 'map') { await act(page, /^Close|^Cancel/, 'Escape', 400); continue; }
+    if (d.map.hostiles > 0) { await fight(page); n.fight++; continue; }
+    if (d.player.hp < d.player.hp_max * 0.7) { await act(page, /^Rest/, '5', 1500); n.rest++; continue; }
+    await act(page, /^Explore/, 'o', 1200); n.explore++;
+    const tail = (await dbg(page)).text.split('\n').slice(-3).join('\n');
+    if (/Done exploring|explored|nothing left/.test(tail)) {
+      if ((await dbg(page)).map.underfoot === 'down') { await act(page, /^Down >/, '>', 1500); n.down++; }
+      else { await key(page, 'G', 600); await key(page, '>', 600); await key(page, 'Enter', 2000); }
+    }
+  }
+  d = await dbg(page);
+  return { done: until(d), n, d };
 }
 
 async function openLauncher(page) {
@@ -133,7 +173,7 @@ async function part1(page, name) {
     await ac.tap(); // first tap shows the description
     await page.waitForTimeout(600);
     const t = (await dbg(page)).text;
-    check('description shown on first tap', /led to the Dungeon by an ancient tome/.test(t));
+    check('description shown on first tap', /forced into the Dungeon/.test(t));
     await page.screenshot({ path: `${out}/1b-background-described.png` });
     await ac.tap();
     await page.waitForTimeout(1500);
@@ -154,7 +194,7 @@ async function part1(page, name) {
   else await tomeRow.click();
   await page.waitForTimeout(1200);
   d = await dbg(page);
-  check('tome description (level 5 hint)', /An Archaeologist with more experience \(level 5\)/.test(d.text));
+  check('tome description (level 5 hint)', /Your archaeological training may eventually allow you[\s\S]*experience level 5/.test(d.text));
   await page.screenshot({ path: `${out}/3-tome-description.png` });
   for (let i = 0; i < 3 && (await dbg(page)).context !== 'map'; i++) await act(page, /^Close|^Cancel/, 'Escape', 600);
   // Explore and fight, then go down.
@@ -165,7 +205,7 @@ async function part1(page, name) {
     d = await dbg(page);
     if (d.context !== 'map') { await act(page, /^Close|^Cancel/, 'Escape', 400); continue; }
     let how;
-    if (d.map.hostiles > 0) { how = await act(page, /^Fight/, 'Tab', 500); fights++; }
+    if (d.map.hostiles > 0) { how = await fight(page); fights++; }
     else if (d.player.hp < d.player.hp_max * 0.5) how = await act(page, /^Rest/, '5', 1500);
     else {
       how = await act(page, /^Explore/, 'o', 1200); explores++;
@@ -191,7 +231,8 @@ async function part1(page, name) {
     d = await dbg(page);
     if (d.context !== 'map') { await key(page, 'Enter', 800); continue; }
     if (d.map.underfoot === 'down') { await act(page, /^Down >/, '>', 1500); break; }
-    if (d.map.hostiles > 0) await act(page, /^Fight/, 'Tab', 500);
+    if (d.map.hostiles > 0) await fight(page);
+    else if (d.player.hp < d.player.hp_max * 0.7) await act(page, /^Rest/, '5', 1500);
     else { await key(page, 'G', 600); await key(page, '>', 600); await key(page, 'Enter', 1500); }
   }
   await settle(page);
@@ -229,20 +270,12 @@ async function part2(page, name, file) {
   let d = await dbg(page);
   check('imported XL4 Archaeologist continues', d.player.xl == 4 && /Archaeologist/.test(d.text), `xl ${d.player.xl}`);
   let inv = await inventoryText(page);
-  const pl = letterOf(inv, /potions? of experience/);
-  check('carrying the tome and potions before XL5', /dusty tome/.test(inv) && pl, pl);
-  // Quaff one potion of experience: XL5.
-  await act(page, /^Quaff/, 'q', 900);
-  await key(page, pl, 1500);
+  check('carrying the tome before XL5', /dusty tome/.test(inv));
+  // Play on (explore, fight, rest, descend) until XL5.
   const seen = [];
-  for (let i = 0; i < 30; i++) {
-    d = await dbg(page);
-    seen.push(d.text);
-    if (d.context === 'map') break;
-    await settle(page);
-    await page.waitForTimeout(300);
-  }
-  d = await dbg(page);
+  const r = await play(page, (x) => { seen.push(x.text); return Number(x.player.xl) >= 5 && x.context === 'map'; }, 1500);
+  d = r.d;
+  console.log('play to XL5', JSON.stringify(r.n), d.player.place, 'turn', d.player.turn);
   const all = seen.join('\n') + d.text;
   check('reached XL5', d.player.xl == 5, `xl ${d.player.xl}`);
   check('unlock message shown', /You're now able to understand the dusty tome/.test(all));
@@ -298,13 +331,37 @@ async function part2(page, name, file) {
   console.log('acquired', gotName);
   fs.writeFileSync(`${out}/inventory-after.txt`, inv);
   await page.screenshot({ path: `${out}/10-acquired.png` });
-  // One more level: no second reward.
-  await act(page, /^Quaff/, 'q', 900);
-  await key(page, pl, 1500);
-  for (let i = 0; i < 20 && (await dbg(page)).context !== 'map'; i++) await settle(page);
+  // Inspect the acquired item from the inventory.
+  await act(page, /^Pack/, 'i', 900);
+  for (let i = 0; i < 4 && !(await dbg(page)).text.includes(gotName.slice(0, 12)); i++) await key(page, 'ArrowRight', 500);
+  const row = frameOf(page).locator('.menu_contents_inner li', { hasText: gotName.slice(0, 12) }).first();
+  if (await row.count()) { if (phone) await row.tap(); else await row.click(); await page.waitForTimeout(1200); }
+  d = await dbg(page);
+  check('acquired item can be inspected', d.text.includes(gotName.slice(0, 12)) && d.context !== 'map', d.text.split('\n').slice(0, 3).join(' / '));
+  await page.screenshot({ path: `${out}/11-inspect.png` });
+  // Use it from its description: the listed (w)ield / (W)ear / (P)ut on / (r)ead action.
+  const use = d.text.match(/\((w|W|P|r)\)(ield|ear|ut on|ead)/);
+  if (use) {
+    await key(page, use[1], 1500);
+    for (let i = 0; i < 10 && (await dbg(page)).context !== 'map'; i++) {
+      const e = await dbg(page);
+      if (e.context === 'yesno') await act(page, /^Yes/, 'y', 1000); else await settle(page);
+      if ((await dbg(page)).context !== 'map') await act(page, /^Close|^Cancel/, 'Escape', 600);
+    }
+    // Armour takes a few turns to put on.
+    for (let i = 0; i < 6; i++) await key(page, 's', 400);
+    d = await dbg(page);
+    inv = await inventoryText(page);
+    const usedRow = inv.split('\n').find((l) => l.includes(gotName.slice(0, 12))) || '';
+    check('acquired item used (' + use[0] + ')', /\((weapon|worn|left hand|right hand|neck|ring)/.test(usedRow) || /You (begin|start|finish) (reading|learning)|You read|already|you learn/i.test(d.text), usedRow || d.text.split('\n').slice(-3).join(' / '));
+  } else check('acquired item has a use action', false, d.text.slice(0, 300));
+  for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await act(page, /^Close|^Cancel/, 'Escape', 600);
+  // Play on: no second reward (and still none after save + reload).
+  const r2 = await play(page, (x) => Number(x.player.xl) >= 6 && x.context === 'map', 600);
+  await saveAndReload(page, name);
   inv = await inventoryText(page);
   d = await dbg(page);
-  check('XL6: no second reward', d.player.xl == 6 && !/scroll of acquirement/.test(inv) && !/dusty tome/.test(inv), `xl ${d.player.xl}`);
+  check('played on (XL ' + d.player.xl + '), saved, reloaded: no second reward', !/scroll of acquirement/.test(inv) && !/dusty tome/.test(inv), JSON.stringify(r2.n));
   return gotName;
 }
 

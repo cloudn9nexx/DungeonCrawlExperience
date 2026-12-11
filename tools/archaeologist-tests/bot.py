@@ -1,5 +1,6 @@
 # Crude autoplay bot for the native console build (engineering comparison only).
-# usage: bot.py SRC NAME SPECIES BACKGROUND SEED MAX_ACTIONS [stop_xl]
+# usage: bot.py SRC NAME SPECIES BACKGROUND SEED MAX_ACTIONS [stop_xl [stop_next_pct]]
+# Stops (and saves) once XL >= stop_xl and, if given, progress to the next level >= stop_next_pct.
 # Same policy for every background: auto-fight what is in reach (Tab), rest to
 # full when hurt and nothing is in view, auto-explore (auto-pickup on), descend
 # only at full health once a level is explored. Records XL/place/turns/skills.
@@ -8,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from term import Term
 SRC, name, sp, bg, seed, maxact = sys.argv[1:7]
 stop_xl = int(sys.argv[7]) if len(sys.argv) > 7 else 99
+stop_next = int(sys.argv[8]) if len(sys.argv) > 8 else 0
 opts = ('-extra-opt-last autofight_stop=0 -extra-opt-last autofight_throw=true '
         '-extra-opt-last explore_auto_rest=true -extra-opt-last default_manual_training=false')
 t = Term(f'./crawl -name {name} -species "{sp}" -background "{bg}" -seed {seed} {opts}', SRC, rows=40, cols=120)
@@ -21,10 +23,14 @@ def stat():
     hp = re.search(r'Health:\s*(-?\d+)/(\d+)', s)
     xl = re.search(r'XL:\s*(\d+)', s)
     pl = re.search(r'Place: (\S+)', s)
+    nx = re.search(r'Next:\s*(\d+)%', s)
+    global next_pct
+    next_pct = int(nx.group(1)) if nx else 0
     return (int(hp.group(1)) if hp else None, int(hp.group(2)) if hp else None,
             int(xl.group(1)) if xl else None, pl.group(1) if pl else None, s)
 
 log = []
+next_pct = 0
 def lastmsg(n=2):
     ls = [l for l in t.text().splitlines() if l.strip()]
     return '\n'.join(ls[-n:])
@@ -46,7 +52,7 @@ for i in range(int(maxact)):
         t.send('S' if bg in ('Fighter',) else 'D', 0.5); continue
     if re.search(r'\? *\((y|Y)/n\)|\[(y|Y)/n\]|\(y/N\)|\(Y/n\)', tail):
         t.send('y', 0.5); continue
-    if xl is not None and xl >= stop_xl:
+    if xl is not None and (xl > stop_xl or (xl == stop_xl and next_pct >= stop_next)):
         break
     if place != last_place:
         log.append({'i': i, 'place': place, 'xl': xl}); last_place = place

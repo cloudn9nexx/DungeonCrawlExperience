@@ -4,9 +4,36 @@ Original, commercially intended, interconnected dungeon RPG, played equally on p
 Dungeon Crawl Stone Soup (DCSS) 0.34.1 compiled to WebAssembly. Read STATE.md first, then the task.
 
 ## Direction
-- Dungeon Crawler Carl (DCC) is experiential inspiration, not a fidelity test and not a source: no names,
-  characters, setting, plot, dialogue or other protected expression from it.
-- DCSS is the technical and content foundation, not a ceiling. Player-visible name: placeholder "Working Title".
+- Authority: owner-approved game direction governs. Dungeon Crawler Carl (DCC) is the primary experiential
+  reference, not literal fidelity to its mechanics or progression, and never a source: no names, characters,
+  setting, plot, dialogue or other protected expression. DCSS is the technical and content foundation, not
+  the design authority. Other games supply suitable mechanics, content and implementations. Keep our own
+  commercial identity; player-visible name: placeholder "Working Title".
+- Identity: Earth-origin crawlers were forced into dungeon survival against their will; their prior
+  identities, occupations and experiences matter (backgrounds describe those, never voluntary expeditions). A
+  fictional System AI controls the dungeon from the start. Emphasis: survival, exploration, discovery,
+  ingenuity, unusual powers, meaningful relationships, humour, earned exceptional strength. Floors are
+  substantial worlds, not strings of combat rooms. The universe and dungeon are ultimately interconnected
+  through real players (a product goal; Scope below still limits what is authorized now). Phone and desktop
+  matter equally.
+- Standards: judge every addition by its intended player experience and the established world. Donors give
+  mechanics, content and technical foundations, not narrative authority: adapt imported content, mechanics,
+  descriptions, dialogue, terminology and visuals where they conflict; do not inherit incompatible
+  assumptions because they exist. Preserve player agency, combinations and opportunities. Apply established
+  decisions proactively; fix straightforward inconsistencies within scope; escalate consequential open design
+  questions to ChatGPT/owner.
+- Game first: we are making an enjoyable commercial game, not a simulation, tech demo or engineering
+  exercise. Start from what the player experiences and does; aim for enjoyment, agency, discovery, mastery,
+  meaningful interactions, replayability and accessibility. Reuse existing mechanics that achieve the intended
+  experience; no unnecessary systems, restrictions, resources, management screens or chores. Complexity only
+  where it buys real depth. Build substantial, interconnected play, not isolated miniature demos; consider how
+  each addition interacts with existing content. Challenge poorly conceived or overcomplicated assignments
+  (ChatGPT's included) with a better alternative; decide engineering autonomously within scope, escalate
+  consequential design changes. Compiling and working mechanics do not prove something belongs in the game:
+  judge it in ordinary play. Apply this by judgement, not as a documentation or scoring process.
+- Before calling work complete, examine the actual player-facing result for gameplay, narrative, theme,
+  usability and technical consistency, and correct conflicts before any owner playtest. The owner judges
+  enjoyment and creative choices, not routine quality assurance.
 - Design lives with ChatGPT and the owner, outside this public repository. Do not commit private design
   documents or plans; record only what an implemented task needs (STATE.md, DECISIONS.md, PR text).
 
@@ -64,8 +91,9 @@ donors blocked by licensing. No dependency bloat.
   and each `site-*` branch at a stable address `site-<slug>.dungeoncrawlexperience.pages.dev`. Test on that
   stable address, not a per-deployment hash address: browsers keep saves per address. Only the branch named
   exactly `main` publishes production; other branches whose slug is `main` (e.g. `Main`) fail the build.
-  Distinct branches with the same slug share a preview. Sessions reach preview hosts only if the cloud
-  environment's exact-host allowlist names them.
+  Distinct branches with the same slug share a preview. Cloudflare truncates the alias to 28 characters
+  (`site-gameplay-archaeologist-discovery` → `site-gameplay-archaeologist`); check the deployment's alias.
+  Sessions reach preview hosts only if the cloud environment's exact-host allowlist names them.
 
 ## Saves
 Preserve save compatibility by default: anything written to saves (`tags.cc`, enums, monster/item/spell/species

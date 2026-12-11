@@ -500,3 +500,7 @@ error ERROR
 %rim 1
 todo TODO
 %rim 0
+
+# Archaeologist's dusty tome (reuses the CC0 cloth book image)
+%sdir item/book
+cloth MISC_DUSTY_TOME

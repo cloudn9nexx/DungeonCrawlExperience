@@ -34,6 +34,7 @@
 #include "directn.h"
 #include "english.h"
 #include "env.h"
+#include "evoke.h" // archaeologist_check_tome
 #include "tile-env.h"
 #include "errors.h"
 #include "exercise.h"
@@ -3251,6 +3252,8 @@ void level_change(bool skip_attribute_increase)
 
         learned_something_new(HINT_NEW_LEVEL);
     }
+
+    archaeologist_check_tome();
 
     while (you.experience >= exp_needed(you.max_level + 1))
     {

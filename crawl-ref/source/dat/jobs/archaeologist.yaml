@@ -1,0 +1,31 @@
+# Adapted from bcrawl's Archaeologist (b-crawl/bcrawl d9800d2, job-data.h);
+# see SOURCES.md. The donor's blowgun and curare needles are replaced by
+# native curare darts.
+enum: JOB_ARCHAEOLOGIST
+name: "Archaeologist"
+short_name: Ac
+category: Adventurer
+category_priority: 60
+str: 3
+int: 6
+dex: 3
+equipment:
+  - "whip"
+  - "dart ego:curare q:6"
+  - "robe plus:1 wtile:slit_black"
+  - "hat plus:1 tile:thelm_hat_explorer wtile:explorer"
+  - "pair of boots plus:1"
+  - "scroll of revelation"
+  - "dusty tome"
+recommended_species:
+  - human
+  - formicid
+  - minotaur
+  - naga
+  - gargoyle
+skills:
+  stealth: 3
+  dodging: 3
+  fighting: 1
+  maces and flails: 1
+create_enum: false

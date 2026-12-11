@@ -36,6 +36,8 @@
 #include "item-prop.h"
 #include "items.h"
 #include "level-state-type.h"
+#include "makeitem.h" // item_colour
+#include "notes.h"
 #include "libutil.h"
 #include "losglobal.h"
 #include "message.h"
@@ -246,6 +248,100 @@ void zap_wand(int slot, dist *_target)
     count_action(CACT_EVOKE, wand.sub_type, OBJ_WANDS);
 
     you.turn_is_over = true;
+}
+
+// Archaeologist background: adapted from bcrawl (evoke.cc
+// archaeologist_read_tome(), player.cc level_change()); see SOURCES.md.
+// The player's dusty tome becomes a native scroll of acquirement the first
+// time they reach ARCHAEOLOGIST_TOME_XL, or when they pick the tome up again
+// after that. The acquirement menu, its stored choices and cancelling are
+// upstream's scroll code, unchanged.
+#define ARCHAEOLOGIST_TOME_UNLOCKED_KEY "archaeologist_tome_unlocked"
+static const int ARCHAEOLOGIST_TOME_XL = 5;
+
+bool archaeologist_tome_unlocked()
+{
+    return you.props.exists(ARCHAEOLOGIST_TOME_UNLOCKED_KEY);
+}
+
+void archaeologist_read_tome(item_def &tome)
+{
+    ASSERT(tome.is_type(OBJ_MISCELLANY, MISC_DUSTY_TOME));
+
+    tome.base_type = OBJ_SCROLLS;
+    tome.sub_type  = SCR_ACQUIREMENT;
+    tome.plus = tome.plus2 = 0;
+    tome.flags |= ISFLAG_IDENTIFIED;
+    item_colour(tome);
+    identify_item_type(OBJ_SCROLLS, SCR_ACQUIREMENT);
+
+    mpr("You're now able to understand the dusty tome!");
+    mpr("Part of it contains a powerful arcane formula: a scroll of "
+        "acquirement.");
+    mpr("Most of the book is about a legendary artefact.");
+    switch (random2(11))
+    {
+    case 0:
+        mpr("It claims this artefact was used as a power source by an ancient civilization, until it was buried after some disaster. The book seems to assume the reader is already familiar with that disaster, and doesn't describe it clearly.");
+        break;
+    case 1:
+        mpr("Supposedly this artefact could grant its holder eternal life, but with some unclear side effects. The book describes a war being fought over it until it was stolen by a powerful wizard.");
+        break;
+    case 2:
+        mpr("Supposedly this artefact emitted energy that could sustain life without food or drink, and would cause animals to gradually become larger and stronger.");
+        break;
+    case 3:
+        mpr("It claims this artefact was actually a hole in reality leading to a dimension of primordial energy, and that it could not safely be destroyed.");
+        break;
+    case 4:
+        mpr("It claims this artefact was created by a master of translocation magic, which supposedly proves the superiority of translocations to the other schools of magic.");
+        break;
+    case 5:
+        mpr("It claims this artefact was created by a master of summoning magic, which supposedly proves the superiority of summonings to the other schools of magic.");
+        break;
+    case 6:
+        mpr("It claims this artefact was created by the god Lugonu, and goes on to praise Lugonu at length.");
+        break;
+    case 7:
+        mpr("It claims this artefact was created by the god Ru, and goes on to praise Ru at length.");
+        break;
+    case 8:
+        mpr("It claims this artefact was created by the god Ashenzari, and goes on to praise Ashenzari at length.");
+        break;
+    case 9:
+        mpr("It describes this artefact being used by an ancient king who exposed subjects to its energy, which strengthened them but warped their minds. That king then had them killed en masse, which released some of that energy to grant strength with fewer side effects. The book then describes this practice leading to a revolt and civil war.");
+        break;
+    case 10:
+        mpr("It claims this artefact weakened the barrier between dimensions, allowing demons to enter this world and also attracting them somehow.");
+        break;
+    default: break;
+    }
+
+    take_note(Note(NOTE_MESSAGE, 0, 0, "Deciphered the dusty tome"));
+}
+
+// Called on every experience level change. Unlocks the tome exactly once.
+void archaeologist_check_tome()
+{
+    if (you.char_class != JOB_ARCHAEOLOGIST
+        || you.experience_level < ARCHAEOLOGIST_TOME_XL
+        || archaeologist_tome_unlocked())
+    {
+        return;
+    }
+
+    you.props[ARCHAEOLOGIST_TOME_UNLOCKED_KEY] = true;
+
+    for (item_def &item : you.inv)
+        if (item.defined() && item.is_type(OBJ_MISCELLANY, MISC_DUSTY_TOME))
+        {
+            archaeologist_read_tome(item);
+            return;
+        }
+
+    mpr("You suddenly remember the dusty tome you brought into the dungeon! "
+        "You feel able to decipher it now. "
+        "If only you could remember where you put it...");
 }
 
 string manual_skill_names(bool short_text)
@@ -1006,6 +1102,12 @@ string cannot_evoke_item_reason(const item_def *item, bool temp, bool ident)
     // all generic checks passed
     if (!item)
         return "";
+
+    // The Archaeologist's tome is never evoked: it turns into a scroll of
+    // acquirement once its owner is experienced enough (see
+    // archaeologist_check_tome()).
+    if (item->is_type(OBJ_MISCELLANY, MISC_DUSTY_TOME))
+        return "You cannot decipher the dusty tome yet.";
 
     // historically allowed under confusion/berserk, but why?
     if (item->is_type(OBJ_MISCELLANY, MISC_ZIGGURAT))

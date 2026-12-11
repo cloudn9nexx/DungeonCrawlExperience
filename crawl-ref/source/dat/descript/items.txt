@@ -605,6 +605,13 @@ dire flail
 
 A flail with long spikes and a heavy head.
 %%%%
+dusty tome
+
+A manuscript uncovered during an archaeological dig. It contains maps which led
+to the dungeon, and is written in an undecipherable language similar to what is
+found on some items here. An Archaeologist with more experience (level 5) could
+decipher it.
+%%%%
 double sword
 
 A fearsome weapon with a forked, razor-sharp blade.

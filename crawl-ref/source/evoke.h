@@ -20,6 +20,9 @@ string cannot_evoke_item_reason(const item_def *item=nullptr,
 bool item_currently_evokable(const item_def *item);
 bool item_ever_evokable(const item_def &item);
 bool evoke_item(item_def &item, dist *target=nullptr);
+void archaeologist_read_tome(item_def &tome);
+void archaeologist_check_tome();
+bool archaeologist_tome_unlocked();
 int wand_mp_cost();
 int wand_power(spell_type spell);
 void zap_wand(int slot = -1, dist *target=nullptr);

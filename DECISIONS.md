@@ -73,3 +73,13 @@ names exact hosts; a new preview address must be added there before a session ca
 in `--staged` mode, and checks the whole snapshot. A pre-commit run without the pinned donor commit available
 locally reports INCOMPLETE but does not block the commit (failing every offline commit would push sessions
 toward skipping hooks); CI always fetches and fails if a pinned donor cannot be fetched.
+
+## D14 — Archaeologist experiment: donor adaptation on DCSS's own content path (engineering)
+Experiment on branch `gameplay/archaeologist-discovery` (task from the game director; not merged, not an approved
+feature). bcrawl's Archaeologist (pinned d9800d2) is added the way DCSS adds content (job YAML + appended
+`JOB_ARCHAEOLOGIST`; appended `MISC_DUSTY_TOME`; `TAG_MINOR_ARCHAEOLOGIST` save minor), following the
+content-extension path verified in commit 58ec1e6. The reward reuses the native scroll of acquirement, as the donor
+does: at experience level 5 the tome becomes that scroll, so the menu, its stored choices, cancelling and save/reload
+are upstream code. Level 5 is the donor's value, kept as the experiment's parameter. The tome's tile is appended at
+the end of the main tile sheet so no existing tile index moves. New background letters: Archaeologist takes `m` in
+the Adventurer column, so every later background shifts by one letter (Alchemist becomes `A`).

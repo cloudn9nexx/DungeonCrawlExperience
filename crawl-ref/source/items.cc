@@ -38,6 +38,7 @@
 #include "directn.h"
 #include "dungeon.h"
 #include "english.h"
+#include "evoke.h" // archaeologist_*
 #include "env.h"
 #include "god-passive.h"
 #include "god-prayer.h"
@@ -1774,6 +1775,14 @@ static bool _put_item_in_inv(item_def& it, int quant_got, bool quiet, bool& put_
     // sanity
     if (quant_got > it.quantity || quant_got <= 0)
         quant_got = it.quantity;
+
+    // An Archaeologist who became able to read their tome while it was
+    // elsewhere deciphers it on picking it up again.
+    if (it.is_type(OBJ_MISCELLANY, MISC_DUSTY_TOME)
+        && archaeologist_tome_unlocked())
+    {
+        archaeologist_read_tome(it);
+    }
 
     // attempt to put the item into your inventory.
     int inv_slot;
@@ -4302,6 +4311,8 @@ colour_t item_def::miscellany_colour() const
             return BROWN;
         case MISC_CONDENSER_VANE:
             return WHITE;
+        case MISC_DUSTY_TOME:
+            return BROWN;
 #if TAG_MAJOR_VERSION == 34
         case MISC_XOMS_CHESSBOARD:
             return ETC_RANDOM;

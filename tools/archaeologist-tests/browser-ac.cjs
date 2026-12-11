@@ -71,6 +71,7 @@ async function fight(page) {
   const how = await act(page, /^Fight/, 'Tab', 500);
   const d = await dbg(page);
   const last = d.text.split('\n').filter((l) => l.trim()).slice(-2).join('\n');
+  if (/No reachable target/.test(last)) { await act(page, /^Explore/, 'o', 1000); return how; }
   if (/too injured to fight/.test(last) && d.map.adjacent > 0) {
     for (let i = 0; i < 8; i++) {
       await key(page, DIRS[dirIx++ % 8], 400);
@@ -213,28 +214,17 @@ async function part1(page, name) {
     }
     if (how === 'tap') taps++;
   }
+  if (await page.locator('.dcss-launcher').isVisible().catch(() => false)) throw new Error('DIED');
   d = await dbg(page);
   const t1 = d.player;
   check('explored and fought (turns advanced)', Number(t1.turn) > Number(t0.turn), `turn ${t0.turn}→${t1.turn}, fight actions ${fights}, explore actions ${explores}, taps ${taps}`);
   const kills = (d.text.match(/You (kill|destroy) /g) || []).length;
   console.log('player after exploring', JSON.stringify(t1).slice(0, 400), 'kill messages visible', kills);
   await page.screenshot({ path: `${out}/4-explored.png` });
-  // Down a level by interlevel travel (G >), then the stairs.
+  // Down a level: ordinary play (fight, rest, explore, stairs) until the depth changes.
   const depth0 = t1.depth;
-  await act(page, /^Travel/, 'G', 800);
-  if ((await dbg(page)).context !== 'map') {
-    await act(page, /^Down >/, '>', 800);
-    await settle(page);
-  }
-  for (let i = 0; i < 25; i++) {
-    await settle(page);
-    d = await dbg(page);
-    if (d.context !== 'map') { await key(page, 'Enter', 800); continue; }
-    if (d.map.underfoot === 'down') { await act(page, /^Down >/, '>', 1500); break; }
-    if (d.map.hostiles > 0) await fight(page);
-    else if (d.player.hp < d.player.hp_max * 0.7) await act(page, /^Rest/, '5', 1500);
-    else { await key(page, 'G', 600); await key(page, '>', 600); await key(page, 'Enter', 1500); }
-  }
+  await play(page, (x) => Number(x.player.depth) > Number(depth0), 400);
+  if (await page.locator('.dcss-launcher').isVisible().catch(() => false)) throw new Error('DIED');
   await settle(page);
   d = await dbg(page);
   check('descended a level', Number(d.player.depth) > Number(depth0), `${t1.place} → ${d.player.place}`);
@@ -282,7 +272,7 @@ async function part2(page, name, file) {
   await page.screenshot({ path: `${out}/7-unlocked.png` });
   inv = await inventoryText(page);
   const sl = letterOf(inv, /scroll of acquirement/);
-  check('tome replaced by a scroll of acquirement', sl && !/dusty tome/.test(inv), sl);
+  check('tome replaced by a scroll of acquirement', sl && !/(^|\n)\s*[a-zA-Z] - a dusty tome/.test(inv), sl);
   // Read, look, cancel.
   const readScroll = async () => {
     await act(page, /^Read/, 'r', 900);
@@ -326,7 +316,7 @@ async function part2(page, name, file) {
   await settle(page);
   if ((await dbg(page)).context === 'menu') await act(page, /^Accept/, 'Enter', 1000);
   inv = await inventoryText(page);
-  check('scroll used up, tome gone', !/scroll of acquirement/.test(inv) && !/dusty tome/.test(inv));
+  check('scroll used up, tome gone', !/(^|\n)\s*[a-zA-Z] - (a|\d+) scrolls? of acquirement/.test(inv) && !/(^|\n)\s*[a-zA-Z] - a dusty tome/.test(inv));
   const gotName = m1[0].replace(/^[a-z] [-+] /, '').replace(/ \(you have.*$/, '');
   console.log('acquired', gotName);
   fs.writeFileSync(`${out}/inventory-after.txt`, inv);
@@ -349,10 +339,12 @@ async function part2(page, name, file) {
       if ((await dbg(page)).context !== 'map') await act(page, /^Close|^Cancel/, 'Escape', 600);
     }
     // Armour takes a few turns to put on.
-    for (let i = 0; i < 6; i++) await key(page, 's', 400);
+    for (let i = 0; i < 25; i++) await key(page, 's', 300);
+    await settle(page);
     d = await dbg(page);
     inv = await inventoryText(page);
-    const usedRow = inv.split('\n').find((l) => l.includes(gotName.slice(0, 12))) || '';
+    const rows = inv.split('\n').filter((l) => /^\s*[a-zA-Z] - /.test(l) && l.includes(gotName.slice(0, 12)));
+    const usedRow = rows.find((l) => /\((weapon|worn|left hand|right hand|neck|ring)/.test(l)) || rows[0] || '';
     check('acquired item used (' + use[0] + ')', /\((weapon|worn|left hand|right hand|neck|ring)/.test(usedRow) || /You (begin|start|finish) (reading|learning)|You read|already|you learn/i.test(d.text), usedRow || d.text.split('\n').slice(-3).join(' / '));
   } else check('acquired item has a use action', false, d.text.slice(0, 300));
   for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await act(page, /^Close|^Cancel/, 'Escape', 600);
@@ -361,7 +353,7 @@ async function part2(page, name, file) {
   await saveAndReload(page, name);
   inv = await inventoryText(page);
   d = await dbg(page);
-  check('played on (XL ' + d.player.xl + '), saved, reloaded: no second reward', !/scroll of acquirement/.test(inv) && !/dusty tome/.test(inv), JSON.stringify(r2.n));
+  check('played on (XL ' + d.player.xl + '), saved, reloaded: no second reward', !/(^|\n)\s*[a-zA-Z] - (a|\d+) scrolls? of acquirement/.test(inv) && !/(^|\n)\s*[a-zA-Z] - a dusty tome/.test(inv), JSON.stringify(r2.n));
   return gotName;
 }
 
@@ -370,13 +362,26 @@ async function part2(page, name, file) {
   const ctxOpts = phone ? { ...devices['Pixel 7'] } : { viewport: { width: 1366, height: 850 } };
   const errors = [];
   try {
-    const c1 = await browser.newContext(ctxOpts);
-    const p1 = await c1.newPage();
-    p1.on('pageerror', (e) => errors.push(String(e)));
-    await part1(p1, phone ? 'Digphone' : 'Digdesk').catch(async (e) => {
-      check('part 1 completed', false, String(e));
-      await p1.screenshot({ path: `${out}/error-part1.png` }).catch(() => {});
-    });
+    // A character can die while exploring (ordinary play); then start another one (up to 3).
+    let c1;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      c1 = await browser.newContext(ctxOpts);
+      const p1 = await c1.newPage();
+      p1.on('pageerror', (e) => errors.push(String(e)));
+      const mark = results.length;
+      const err = await part1(p1, (phone ? 'Digphone' : 'Digdesk') + (attempt > 1 ? attempt : '')).then(() => null, (e) => e);
+      if (err && /DIED/.test(String(err)) && attempt < 3) {
+        console.log(`character died during part 1 (attempt ${attempt}); starting another`);
+        results.length = mark;
+        await c1.close();
+        continue;
+      }
+      if (err) {
+        check('part 1 completed', false, String(err));
+        await p1.screenshot({ path: `${out}/error-part1.png` }).catch(() => {});
+      }
+      break;
+    }
     await c1.close();
     if (saveFile) {
       const c2 = await browser.newContext(ctxOpts);

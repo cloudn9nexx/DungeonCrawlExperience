@@ -83,3 +83,12 @@ does: at experience level 5 the tome becomes that scroll, so the menu, its store
 are upstream code. Level 5 is the donor's value, kept as the experiment's parameter. The tome's tile is appended at
 the end of the main tile sheet so no existing tile index moves. New background letters: Archaeologist takes `m` in
 the Adventurer column, so every later background shifts by one letter (Alchemist becomes `A`).
+Player-visible text follows the game's setting, not the donor's: crawlers were forced into the Dungeon, so the
+background and tome descriptions are original (owner correction, 2026-12-11); the donor's mechanics and its
+in-world artefact lore lines are kept. The undeciphered tome is not offered as a quiver action (it has none).
+
+## D15 — Crash screen shows the game's own reason (engineering)
+A DCSS ASSERT/die in the browser build ends in `abort()`, which the shell showed only as "Aborted(). Build with
+-sASSERTIONS for more info." The worker now appends the game's last stderr line starting `ERROR in '` (file, line,
+failed check) to the crash message. Nothing is suppressed or recovered differently; the point is that a crash a
+player meets (e.g. the owner's Android report) can be diagnosed from its screenshot alone.

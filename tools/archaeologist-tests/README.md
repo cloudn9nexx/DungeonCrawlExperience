@@ -17,13 +17,18 @@ Build in a worktree separate from the WebAssembly build:
 | `scenC.py SRC` | Tome dropped and picked up again before XL5 stays a tome; converts at XL5 |
 | `compat.py OLD new NAME SPECIES BG`, copy `OLD/saves/NAME.cs` to `NEW/saves/`, `compat.py NEW load NAME` | Saves of the unmodified build load in this build |
 | `compat.py NEW new NAME Human Archaeologist`, copy to `OLD/saves/`, `oldload.py OLD NAME` | This build's saves are refused by older builds ("incompatible version"), not crashed |
-| `bot.py SRC NAME SPECIES BG SEED MAX_ACTIONS [STOP_XL]` | Crude autoplay (auto-fight, rest, auto-explore, travel down; Delver travels up) for rough comparisons between backgrounds; prints JSON (death, XL, place, turns, skills) |
+| `bot.py SRC NAME SPECIES BG SEED MAX_ACTIONS [STOP_XL [STOP_NEXT_PCT]]` | Crude autoplay (auto-fight, rest to full, auto-explore, travel down at full health; Delver travels up); prints JSON (death, XL, place, turns, skills); also makes the browser fixture. Too crude for balance conclusions |
 
 ## Browser (built site, e.g. `cd web && pnpm preview`, or a preview address)
-`mkweb.py SRC acweb` makes `SRC/saves/acweb.cs` (Human Archaeologist, XL4, tome + potions of experience).
-`node browser-ac.cjs BASE_URL OUTDIR phone|desktop SRC/saves/acweb.cs`
-(`phone` = Playwright Pixel 7 emulation, taps on the touch dock; `desktop` = 1366×850, keys and clicks):
-new Human Archaeologist through the new-game screens, kit, tome description, explore/fight, descend, save, page
-reload, continue; then the imported save: quaff to XL5, unlock, acquirement menu, cancel, same choices after
-cancel and after save + page reload, acquire, pick up, one more level without a second reward; no page errors.
-Screenshots and `results.json` go to OUTDIR.
+Saves made after entering wizard mode cannot be loaded by the browser build (it has no wizard mode: ASSERT
+on ability 10000 in `tags.cc`, inherited), so the browser fixture comes from ordinary play:
+`bot.py SRC fx33 Human Archaeologist 33 3000 4 70` (no wizard mode) stops at XL4 with ≥70% progress and saves
+`SRC/saves/fx33.cs`.
+
+| Script | Checks |
+|---|---|
+| `browser-ac.cjs BASE_URL OUTDIR phone\|desktop SRC/saves/fx33.cs` | New Human Archaeologist through the new-game screens (taps on phone), description, kit, tome description, explore/fight, descend, save, page reload, continue (a new character if one dies); then the imported save: play to XL5, unlock message, tome → scroll of acquirement, menu, cancel, same choices after cancel and after save + page reload, acquire, pick up, inspect, use (wear/wield/put on/read), play on: no second reward after save + reload; no page errors. Screenshots and `results.json` in OUTDIR |
+| `phone-soak.cjs BASE_URL OUTDIR PREFIX BG ACTIONS` | Repeated games with ordinary touch play plus the inputs of the owner's Android crash report: Fight/Throw/Quaff tap bursts while "too injured to fight recklessly", dart throws, map taps and long-presses. Logs the game's own error lines; exit 1 on a crash or page error. `games.json` (XL/depth/turns per game) doubles as a rough background comparison |
+| `crash-report.cjs BASE_URL WIZARD_SAVE.cs OUTDIR` | Uses the inherited wizard-save ASSERT as a reliable crash: the crash screen must name the game's error (`ERROR in '<file>' at line N`), not only "Aborted()" |
+
+(`phone` = Playwright Pixel 7 emulation; `desktop` = 1366×850, keys and clicks. Emulation is not a real phone.)

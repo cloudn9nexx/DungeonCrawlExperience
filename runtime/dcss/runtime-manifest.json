@@ -1,0 +1,344 @@
+{
+  "schemaVersion": 1,
+  "gameId": "dcss",
+  "buildId": "4066148659e82983",
+  "upstream": {
+    "repository": "https://github.com/crawl/crawl",
+    "tag": "0.34.1-26-g5ec37a8c29",
+    "commit": "5ec37a8c29471471b96bc653b2365958079b7d4b"
+  },
+  "toolchain": "emscripten 6.0.13",
+  "files": [
+    {
+      "path": "client/fonts/DejaVuSans.woff2",
+      "size": 242280,
+      "sha256": "090d9f4cfc769299799fac85f6ea2915daee965c8202a2b647bf759c961693b7"
+    },
+    {
+      "path": "client/fonts/DejaVuSansMono.woff2",
+      "size": 140612,
+      "sha256": "fc7780a76f6c63feed8b0dfa4b29d337ce0e6b1cd26282e815bd2b84943c5951"
+    },
+    {
+      "path": "client/fonts/fonts.css",
+      "size": 448,
+      "sha256": "7fae65f00058c7e6a7390ec00f8f360f8866151f58738862806965970c5958e4"
+    },
+    {
+      "path": "client/game.html",
+      "size": 15905,
+      "sha256": "2414097f8a3612cb802d9b319ba5fd0eb30f8dcc80b37cd492966d4166cd98fe"
+    },
+    {
+      "path": "client/game/action_panel.js",
+      "size": 20559,
+      "sha256": "b3e7d5cf987d9a2bcaadf495444c69232b30dee4d3177953b9a7efc940f927ef"
+    },
+    {
+      "path": "client/game/cell_renderer.js",
+      "size": 46103,
+      "sha256": "77f7be1c188b2c0edc09a99c4c3de00684271e3cc922a7f586b86de86d097137"
+    },
+    {
+      "path": "client/game/debug.js",
+      "size": 1405,
+      "sha256": "cfe30e217b81eec68f0383b68c0add3d5521c2a0e84be899d89ec4d25d739186"
+    },
+    {
+      "path": "client/game/display.js",
+      "size": 3299,
+      "sha256": "ce07b21c5bc60e88e4de81af25babab40049a352e8d2cee0f8334a2ca3f890cc"
+    },
+    {
+      "path": "client/game/dungeon_renderer.js",
+      "size": 16684,
+      "sha256": "891bb9f244ae8d14ba8d0fd53f589e517ed865964277f63cdc6c013a5719fa64"
+    },
+    {
+      "path": "client/game/enums.js",
+      "size": 9710,
+      "sha256": "8849de6cb32416e3bf03bb0385ee3a7a0fddc8339d44674d4a1bfac44dc453cc"
+    },
+    {
+      "path": "client/game/feat.png",
+      "size": 720907,
+      "sha256": "7be9946c851c5dad0042617820571ab4a3b12339ed0db388232e4d40341c140b"
+    },
+    {
+      "path": "client/game/floor.png",
+      "size": 1171804,
+      "sha256": "0abe6b8f8f5892212ef2e9e2b5d6c4548d1ec96525a6dc3899c6923e1e10bdf3"
+    },
+    {
+      "path": "client/game/focus-trap.js",
+      "size": 15915,
+      "sha256": "ce34a2260594d5029cfb86f72c358588f06b23ebdb17d169567de51c095656d0"
+    },
+    {
+      "path": "client/game/game.js",
+      "size": 17213,
+      "sha256": "634d585872f79c5e23823351e5afd325dbe423c4a75e7c058a50d187d71790e5"
+    },
+    {
+      "path": "client/game/gui.png",
+      "size": 706959,
+      "sha256": "effd94926ae1271752ae784d6fa4a8e3ed9b388a6291307c8b9765cfe64dac91"
+    },
+    {
+      "path": "client/game/icons.png",
+      "size": 35162,
+      "sha256": "2454c9b6e188cb0d9e226478153d3b500ef9e659bb1b665a2db9c2745092bdf7"
+    },
+    {
+      "path": "client/game/main.png",
+      "size": 1229033,
+      "sha256": "e3ad573251e45d8d3c24a2cd2db18a45e5d148c740b8853a8a3f6fb09d917640"
+    },
+    {
+      "path": "client/game/map_knowledge.js",
+      "size": 5032,
+      "sha256": "ded7ea037855b1d0132637a7a0e75972985b2389b0f324c705e4c9d8182b85ae"
+    },
+    {
+      "path": "client/game/menu.js",
+      "size": 37534,
+      "sha256": "7156c8fc83b5aae611331dae5b8533de3f4d48487b3bc844e9b3b0a378dfa353"
+    },
+    {
+      "path": "client/game/messages.js",
+      "size": 4792,
+      "sha256": "b58bd1acef6a41657d2d190cc1136796f2df947ebb67436ee9da11f1bcc0b5e4"
+    },
+    {
+      "path": "client/game/minimap.js",
+      "size": 8518,
+      "sha256": "42765828a56d9a0149027fb6d8b370708fab614ee4ac5d2984ef49092e72dc0e"
+    },
+    {
+      "path": "client/game/monster_list.js",
+      "size": 9107,
+      "sha256": "80730309d39474a827a0c891585bf02f49762a8e73e4ce92c91a348e38a79cb5"
+    },
+    {
+      "path": "client/game/mouse_control.js",
+      "size": 3115,
+      "sha256": "d33e963db3ece2d971567a099f36c6d8db08aca1a6447e7a63464848eaa29e3f"
+    },
+    {
+      "path": "client/game/options.js",
+      "size": 1678,
+      "sha256": "b08339a2e07149fbd88d855fdcbf2b568ba6b747372b42df0d76c69801d74178"
+    },
+    {
+      "path": "client/game/player.js",
+      "size": 21217,
+      "sha256": "63500a7bf9e9cc16c5a787b5313deb3c97e2ee64fc7ad2e26ae53859492f3a10"
+    },
+    {
+      "path": "client/game/player.png",
+      "size": 2170943,
+      "sha256": "646d038b879d07629b40e5429ed089b604f9d167b3565512839a4590d0a02060"
+    },
+    {
+      "path": "client/game/scroller.js",
+      "size": 1295,
+      "sha256": "29a89234c449cb8384b9f55d43a11350f402a940113b3ab50d482b9e0aca9877"
+    },
+    {
+      "path": "client/game/simplebar.css",
+      "size": 2321,
+      "sha256": "de00961f481498bac0b6f9e2c1ef0251a96d6fd1dba2f4ea8b2a6baf4cffd549"
+    },
+    {
+      "path": "client/game/simplebar.js",
+      "size": 97522,
+      "sha256": "2045c0ac0c1fa320db753e500a7f3b7fe2b774ffd76745bd851a7d2d9e67bdfc"
+    },
+    {
+      "path": "client/game/status-icon-sizes.js",
+      "size": 2656,
+      "sha256": "5501012d646c71b12f061c628b5ecff9a62004f0e8e56c879fa0fbf209b5beb6"
+    },
+    {
+      "path": "client/game/style.css",
+      "size": 32878,
+      "sha256": "22650210080f284d797af0e7bf958ed9f370b1a7beda7c74351ea5fc988fc6f6"
+    },
+    {
+      "path": "client/game/text.js",
+      "size": 1610,
+      "sha256": "287b9b1447eab0ee714d125d2ea5c2278daffc48714a739571de105fac90be6e"
+    },
+    {
+      "path": "client/game/textinput.js",
+      "size": 10619,
+      "sha256": "223abac7929d0b66aebaef87bacaa4fb1a013d5f02e7db1530afa503f15699fd"
+    },
+    {
+      "path": "client/game/tileinfo-dngn.js",
+      "size": 1534,
+      "sha256": "8b3560963df8fab7be66f72fd4ab7180e8d33e3835ed73f1fd676060bfff55f7"
+    },
+    {
+      "path": "client/game/tileinfo-feat.js",
+      "size": 95321,
+      "sha256": "f6c282bcb7da9f75caf6a695c09f4cf069c9b4913ec883943c7496cdf59bc131"
+    },
+    {
+      "path": "client/game/tileinfo-floor.js",
+      "size": 133172,
+      "sha256": "f0cb14681861cad6ef18e667c644a004d0f5baf3cbb628b964d52b8844f1e97f"
+    },
+    {
+      "path": "client/game/tileinfo-gui.js",
+      "size": 154026,
+      "sha256": "4bf9ad20b2b95786e7146a5db61dc58fe85cd3a46630c7730846ec78a771c464"
+    },
+    {
+      "path": "client/game/tileinfo-icons.js",
+      "size": 19649,
+      "sha256": "de0542a425bc6f04173b34c014d160fe0699dbc8518c4b8da8bd4b6d7d4eaaf9"
+    },
+    {
+      "path": "client/game/tileinfo-main.js",
+      "size": 213064,
+      "sha256": "03f2296bc8476ca33226451c9254d60e4353c2741268ca48b4f1cfd69689757f"
+    },
+    {
+      "path": "client/game/tileinfo-player.js",
+      "size": 456195,
+      "sha256": "4a047fa31e996026353b61395ed0d9d3b2115e6a686fb7198d11364baf0f1235"
+    },
+    {
+      "path": "client/game/tileinfo-wall.js",
+      "size": 192530,
+      "sha256": "e595efbc946e96cb1b12d7c36250bce6fdcc982db7bf16b26b76282dc48ea050"
+    },
+    {
+      "path": "client/game/tileinfos.js",
+      "size": 423,
+      "sha256": "7845991a3ae4ecac64aa8605113fcea3ef63018358f4a64f8477221716a99921"
+    },
+    {
+      "path": "client/game/ui-layouts.js",
+      "size": 40524,
+      "sha256": "97ed1ebfc4e1c733bc5bb22389b92dc3ff43ca5f937bd1a27bdff808d3c721a9"
+    },
+    {
+      "path": "client/game/ui.js",
+      "size": 17724,
+      "sha256": "2800b64af18d7889ca7735a17d36bd35c8ad07bd31a9926993021b8a4749b24b"
+    },
+    {
+      "path": "client/game/util.js",
+      "size": 5737,
+      "sha256": "4e6916679a86d5d3bb6bd8008b4ff8cee7f9bcd6ddfc5e334c01ea51a0db3b0a"
+    },
+    {
+      "path": "client/game/view_data.js",
+      "size": 2286,
+      "sha256": "8616bcb222e8a66a90d662bf2b20cb3d257dc179684ad722c9699ec8408937f2"
+    },
+    {
+      "path": "client/game/wall.png",
+      "size": 2138624,
+      "sha256": "1e69763aeb090c9c0323633c16c9504b585ccde301481e9124f5c331605f1c8e"
+    },
+    {
+      "path": "client/host.css",
+      "size": 6153,
+      "sha256": "79903a5b7222fe88400bfe02e4b39e20a366bfe5370690ff20cd93fe7ec90f17"
+    },
+    {
+      "path": "client/host.js",
+      "size": 33298,
+      "sha256": "8291e9782bb09836c92ec9fc1a870ab4613ea38980f953cebeb1fe9760b46533"
+    },
+    {
+      "path": "client/index.html",
+      "size": 1255,
+      "sha256": "4d23c7983df7d81d21dfc0275752341d0e6897f6b20ba4f33f8148544f5cb56c"
+    },
+    {
+      "path": "client/lobby-style.css",
+      "size": 7327,
+      "sha256": "ddb183e49ecb0c64aecaf445117b6b7ed47b824421f678913357dac451a765a6"
+    },
+    {
+      "path": "client/scripts/contrib/jquery.js",
+      "size": 93436,
+      "sha256": "26c5d701dc6e208bcf7bd69e97cd711ae156ce4c6bbeb198f6154491eb4a9b40"
+    },
+    {
+      "path": "client/scripts/contrib/jquery.json.js",
+      "size": 7959,
+      "sha256": "d1942da16ac4945debc74a8d7ff05c9ffd53c788420bde2174a848a927f3e285"
+    },
+    {
+      "path": "client/scripts/contrib/require.js",
+      "size": 15005,
+      "sha256": "9b935bda7709001067d9f40d0b008cb0c56170776245f4ff90c77156980ff5e9"
+    },
+    {
+      "path": "client/scripts/key_conversion.js",
+      "size": 11194,
+      "sha256": "36fe03d9328fb6633247e3de67acb3cc9968e8725903aff945d1193d4ed3bd91"
+    },
+    {
+      "path": "crawl-data.data.gzip",
+      "size": 5870449,
+      "sha256": "25c491ef0e21d42ac5abc4c45411b3096a0b27545db371bce8d4d8a3a8954123"
+    },
+    {
+      "path": "crawl.mjs",
+      "size": 191680,
+      "sha256": "8f7ee99ace8590bbbdd23fd9a43469f2ec973434a9a5d84876239fd63ad0d118"
+    },
+    {
+      "path": "crawl.wasm.gzip",
+      "size": 6248052,
+      "sha256": "baf9108b2b320a26d6f63ca7165dfe357240f24cb302b0a268436f0c36453146"
+    },
+    {
+      "path": "licenses/DCSS-LICENSE.txt",
+      "size": 19608,
+      "sha256": "9567806dee0f63849647525d0e3a739f1e5f40e8956e394ef51b0026ebad96eb"
+    },
+    {
+      "path": "licenses/DejaVu-fonts-LICENSE.txt",
+      "size": 5002,
+      "sha256": "fcf0ac8dcf2291fc073d74ef480b0c14e98a765c295e07652136cc2abe9963f5"
+    },
+    {
+      "path": "licenses/cc0.txt",
+      "size": 7048,
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    },
+    {
+      "path": "licenses/lgpl.txt",
+      "size": 23511,
+      "sha256": "5a92f701938fd61c927a77504c135bbc3efad4af4a93ec873fa85b13b8086ab2"
+    },
+    {
+      "path": "licenses/libpng-LICENSE.txt",
+      "size": 4198,
+      "sha256": "d4d57be45c41a5c2b7a4b4ad1499e248c3e8dca94175e01aef812c0826c5f88d"
+    },
+    {
+      "path": "licenses/lualicense.txt",
+      "size": 1527,
+      "sha256": "204b253f2c7afcd21fa0517318ca1562122d87c61d7335240d74305f354cef81"
+    },
+    {
+      "path": "licenses/pcre_license.txt",
+      "size": 2496,
+      "sha256": "d494463cdad306784ac07648f34c2cbc5abd2a4b8b87262381e036c25572f161"
+    },
+    {
+      "path": "licenses/worley.txt",
+      "size": 693,
+      "sha256": "0df45e656fcb2c9e46d22abd961ee0718cc376fc944a890cc4d20531ba2b17d4"
+    }
+  ],
+  "baseUrl": "4066148659e82983/"
+}

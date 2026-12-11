@@ -1,0 +1,224 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * Rogue Archive adjustments to upstream's WebTiles client styles. The client
+ * fills the frame; the shell draws its own controls around it.
+ */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  /* No browser gestures on the game: taps and drags belong to it. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+/* Phones: one finger drags the map to look around, two pinch it (host.js map_gestures). */
+html.compact #dungeon {
+  touch-action: none;
+}
+
+/* Long-pressing the map describes a square (host.js); a long press anywhere
+   (messages, the status panel, menus) starts no text selection or callout
+   menu either. Text fields stay editable. */
+body {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The shell provides its own text entry button. */
+#mobile_input {
+  display: none !important;
+}
+
+/* ---- Phones ("compact"): the map fills the frame; the shell shows a
+   status band, a message line and the controls, and the stats panel opens
+   as a drawer. ---- */
+
+html.compact #right_column {
+  display: none;
+}
+
+html.compact.drawer #right_column {
+  display: block;
+  position: fixed;
+  z-index: 50;
+  top: 8px;
+  left: 8px;
+  bottom: 8px;
+  width: min(28rem, calc(100vw - 16px));
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  border: 1px solid rgba(224, 170, 74, 0.35);
+  border-radius: 14px;
+  background: rgba(10, 9, 7, 0.97);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+
+/* Phones: the minimap as a popup over the map (the map button in the status
+   band). The stats column becomes an invisible full-frame backdrop that only
+   shows the minimap; tapping the backdrop closes it. */
+html.compact.minimap-open #right_column {
+  display: flex;
+  visibility: hidden;
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+html.compact.minimap-open #right_column::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  visibility: visible;
+  background: rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+
+html.compact.minimap-open #minimap_block {
+  visibility: visible;
+  position: relative;
+  padding: 6px;
+  border: 1px solid rgba(224, 170, 74, 0.45);
+  border-radius: 12px;
+  background: #050403;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+
+/* The client sizes the stats to a fixed width when it lays out the map; in
+   the drawer they use the drawer's width. */
+html.compact.drawer #stats,
+html.compact.drawer #monster_list {
+  width: auto !important;
+}
+
+/* The shell shows recent messages and the full log; keep the in-frame
+   message pane to the lines the game is actively using (prompts, --more--). */
+html.compact #message_pane {
+  font-size: 13px;
+}
+
+/* Popups (menus, descriptions, the character sheet, character creation)
+   use the whole frame. The inner box keeps upstream's height limit, sized to
+   the frame, so upstream's own scrollers scroll (and Page up/down move them a
+   screen at a time); the outer box scrolls only what still doesn't fit. */
+html.compact .ui-popup-outer {
+  margin: 6px;
+  padding: 10px;
+  max-width: calc(100vw - 14px);
+  max-height: calc(100dvh - 14px);
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.compact .ui-popup-inner {
+  max-width: 100%;
+  max-height: calc(100dvh - 34px);
+}
+
+/* Character creation scrolls as a whole (see below). */
+html.compact .ui-popup-inner:has(.newgame-choice) {
+  max-height: none;
+}
+
+/* Descriptions and the god screen are laid out 80 characters wide upstream:
+   on a phone they take the frame's width and their text wraps, instead of
+   panning sideways. (Text pages, such as help and the character dump, keep
+   their columns.) */
+html.compact .ui-popup-inner [class^='describe-'],
+html.compact .ui-popup-inner [class*=' describe-'],
+html.compact .describe-god > .body .pane {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+/* (Upstream's scroller hides its own scroll bar by being a little wider.) */
+html.compact .ui-popup-outer:has(.ui-popup-inner > [class^='describe-']) {
+  overflow-x: hidden;
+}
+
+html.compact .describe-god .body .tbl {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+html.compact .ui-popup + .ui-popup {
+  padding-top: 0;
+}
+
+html.compact .menu li {
+  min-height: 30px;
+  line-height: 30px;
+}
+
+/* Character creation on phones: upstream lays species and backgrounds out in
+   columns (Simple, Intermediate, Advanced...) placed with inline
+   grid-row/grid-column, wider than a phone. Flow them into one column, column
+   by column (host.js sets each item's `order` from its upstream place), let
+   the header wrap, and let the whole popup scroll rather than a short inner
+   list. */
+html.compact .newgame-choice .header {
+  white-space: normal;
+}
+
+html.compact .newgame-choice > .body,
+html.compact .newgame-choice .grid {
+  min-height: auto;
+  flex: none;
+}
+
+html.compact .newgame-choice .grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+html.compact .newgame-choice .grid > * {
+  grid-row: auto !important;
+  grid-column: 1 !important;
+}
+
+html.compact .newgame-choice .grid .button {
+  white-space: normal;
+  min-height: 36px;
+}
+
+/* The whole width on every step (species, background, weapon), not each list's own width. */
+html.compact .ui-popup-inner:has(.newgame-choice),
+html.compact .newgame-choice {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* What the tapped option is (a first tap shows it, a second chooses: host.js),
+   kept in view at the bottom of the screen rather than after the long list. */
+html.compact .newgame-choice .descriptions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  max-height: 34dvh;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid rgb(224 170 74 / 0.6);
+  background: #0b0a08;
+  white-space: normal;
+}
+html.compact .newgame-choice .descriptions:empty {
+  display: none;
+}

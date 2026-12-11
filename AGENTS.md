@@ -47,6 +47,15 @@ finding. Say "no findings" if none.
    4.0, GPL-3.0-only, Apache-2.0, AGPL: only with the owner's authorization. Unknown or non-commercial: never.
    Any protected expression from Dungeon Crawler Carl (names, characters, setting, plot, dialogue).
 10. Public repository: private design documents or plans committed to the repo.
+11. Direction and player experience, alongside technical correctness (CLAUDE.md "Direction"): player-facing
+    gameplay, text (descriptions, dialogue, backstories, messages, terminology) and visuals that conflict with
+    the established identity, e.g. backgrounds that describe voluntary expeditions (crawlers were forced into
+    the dungeon); donor assumptions inherited unexamined (donors give mechanics, not narrative authority);
+    lost player agency or opportunities; DCC treated as literal mechanics to copy or as a source of protected
+    expression; quality problems left for the owner's playtest to find.
+12. Gameplay purpose: what the change adds to ordinary play; unnecessary systems, restrictions, resources,
+    management or chores; complexity without depth; isolated demos instead of integration with existing
+    content; existing mechanics that would already achieve the experience.
 
 ## Safeguards (must stay in place)
 No pushes to `main`; no `--no-verify`; no bypassing or changing safeguards without the owner's approval:

@@ -73,3 +73,16 @@ names exact hosts; a new preview address must be added there before a session ca
 in `--staged` mode, and checks the whole snapshot. A pre-commit run without the pinned donor commit available
 locally reports INCOMPLETE but does not block the commit (failing every offline commit would push sessions
 toward skipping hooks); CI always fetches and fails if a pinned donor cannot be fetched.
+
+## D14 — Crash screen shows the game's own reason (engineering)
+A DCSS ASSERT/die in the browser build ends in `abort()`, which the shell showed only as "Aborted(). Build with
+-sASSERTIONS for more info." The worker now appends the game's last stderr line starting `ERROR in '` (file, line,
+failed check) to the crash message (`web/games/dcss/adapter/crash.ts`). Nothing is suppressed or recovered
+differently; a crash a player meets can be diagnosed from its screenshot alone. It diagnoses, it does not fix: the
+owner's Android "Aborted()" report (Dungeon:1, low HP, "too injured to fight recklessly") was not reproduced and
+its cause is unknown.
+
+## D15 — Direction and game-first rules in the standing instructions (owner)
+CLAUDE.md "Direction" and AGENTS.md review items 11–12 carry the owner's direction: DCC as primary experiential
+reference (never a source), DCSS as foundation not design authority, crawlers forced into the dungeon, donors give
+mechanics not narrative authority, game-first judgement, player-facing review before owner playtests.

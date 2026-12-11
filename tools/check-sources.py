@@ -41,16 +41,23 @@ DONOR_DIRS = [os.path.expanduser('~/donors'), '/home/user/donors']
 FETCH_TIMEOUT = 600
 # Never let our own git calls trigger auto-gc in a cache that holds trees only.
 GIT_SAFE = ['-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
+# Set by git for hooks (e.g. an absolute GIT_INDEX_FILE in a linked worktree): they describe this repository
+# and must not leak into commands run in a donor clone or the cache.
+REPO_ENV = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY',
+            'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_PREFIX', 'GIT_SHALLOW_FILE', 'GIT_GRAFT_FILE',
+            'GIT_NO_REPLACE_OBJECTS', 'GIT_REPLACE_REF_BASE')
 
 
 class SetupError(Exception):
     pass
 
 
-def git(*args, cwd, check=True, timeout=None):
+def git(*args, cwd, check=True, timeout=None, foreign=False):
+    """Run git in this repository, or (foreign=True) in a donor clone or the cache."""
     # GIT_NO_LAZY_FETCH: probing for a donor commit in a partial clone (CI) must not ask origin for it.
-    r = subprocess.run(['git', *GIT_SAFE, *args], cwd=cwd, capture_output=True, timeout=timeout,
-                       env={**os.environ, 'GIT_NO_LAZY_FETCH': '1'})
+    env = {k: v for k, v in os.environ.items() if not (foreign and k in REPO_ENV)}
+    env['GIT_NO_LAZY_FETCH'] = '1'
+    r = subprocess.run(['git', *GIT_SAFE, *args], cwd=cwd, capture_output=True, timeout=timeout, env=env)
     if check and r.returncode != 0:
         raise SetupError(f'git {" ".join(args)} failed: {r.stderr.decode(errors="replace").strip()}')
     return r
@@ -114,14 +121,15 @@ def covered(path, globs):
 
 # ---- donors ---------------------------------------------------------------
 
-def has_commit(commit, cwd=None, git_dir=None):
+def has_commit(commit, cwd=None, git_dir=None, foreign=True):
     args = ['--git-dir', git_dir] if git_dir else []
-    return git(*args, 'cat-file', '-e', f'{commit}^{{tree}}', cwd=cwd or '/', check=False).returncode == 0
+    return git(*args, 'cat-file', '-e', f'{commit}^{{tree}}', cwd=cwd or '/', check=False,
+               foreign=foreign).returncode == 0
 
 
-def tree_blobs(commit, cwd=None, git_dir=None):
+def tree_blobs(commit, cwd=None, git_dir=None, foreign=True):
     args = ['--git-dir', git_dir] if git_dir else []
-    out = git(*args, 'ls-tree', '-r', '-z', commit, cwd=cwd or '/').stdout
+    out = git(*args, 'ls-tree', '-r', '-z', commit, cwd=cwd or '/', foreign=foreign).stdout
     return {meta.split()[2] for meta, _ in (e.split('\t', 1) for e in split_z(out)) if meta.split()[1] == 'blob'}
 
 
@@ -132,7 +140,7 @@ def in_this_repo(root, commit):
                   cwd=root, check=False).stdout.strip()
     if partial and commit not in git('rev-list', '--all', cwd=root).stdout.decode().split():
         return False
-    return has_commit(commit, cwd=root)
+    return has_commit(commit, cwd=root, foreign=False)
 
 
 def cache_dir(root):
@@ -143,7 +151,7 @@ def cache_dir(root):
 def locate_donor(root, name, commit, donor_dirs, cache):
     """Where the recorded commit's tree can be read, or None."""
     if in_this_repo(root, commit):
-        return {'cwd': root}, 'this repository'
+        return {'cwd': root, 'foreign': False}, 'this repository'
     for d in donor_dirs:
         path = os.path.join(d, name)
         if os.path.isdir(path) and has_commit(commit, cwd=path):
@@ -155,9 +163,9 @@ def locate_donor(root, name, commit, donor_dirs, cache):
 
 def fetch_donor(url, commit, cache):
     if not os.path.isdir(cache):
-        git('init', '-q', '--bare', cache, cwd='/')
+        git('init', '-q', '--bare', cache, cwd='/', foreign=True)
     r = git('--git-dir', cache, 'fetch', '-q', '--no-tags', '--depth', '1', '--filter=blob:none',
-            url, f'{commit}:refs/donors/{commit}', cwd='/', check=False, timeout=FETCH_TIMEOUT)
+            url, f'{commit}:refs/donors/{commit}', cwd='/', check=False, timeout=FETCH_TIMEOUT, foreign=True)
     if r.returncode != 0:
         return r.stderr.decode(errors='replace').strip() or f'exit {r.returncode}'
     if not has_commit(commit, git_dir=cache):
@@ -180,9 +188,9 @@ def check(root, staged=False, fetch=False, fork_base=FORK_BASE, donor_dirs=DONOR
         if not any(covered(path, [pattern]) for path in paths):
             errors.append(f'SOURCES.md lists `{pattern}` but no file matches it')
 
-    if not has_commit(fork_base, cwd=root):
+    if not has_commit(fork_base, cwd=root, foreign=False):
         raise SetupError(f'fork base {fork_base} is not in this repository (fetch full history)')
-    upstream = tree_blobs(fork_base, cwd=root)
+    upstream = tree_blobs(fork_base, cwd=root, foreign=False)
 
     donors, missing = set(), []
     for url, commit in repos:

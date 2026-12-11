@@ -164,6 +164,28 @@ class Staged(Fixture):
         write(self.root, 'game/a.c', 'edited after staging\n')
         self.assertStatus(self.check(staged=True), 'failed', 'game/a.c is identical to a donor file')
 
+    def test_hook_environment_not_used_for_donor_clone(self):
+        # git exports these to hooks; in a linked worktree GIT_INDEX_FILE is absolute.
+        gd = run('rev-parse', '--absolute-git-dir', cwd=self.root)
+        env = {'GIT_DIR': gd, 'GIT_WORK_TREE': self.root, 'GIT_INDEX_FILE': os.path.join(gd, 'index')}
+        self.add('notes.txt', 'our own new file\n', commit=False)
+        with mock.patch.dict(os.environ, env):
+            out = self.assertStatus(self.check(staged=True), 'passed')
+            self.assertIn('checked (' + os.path.join(self.donor_dirs[0], 'lib') + ')', out)
+            self.add('game/a.c', 'donor a, pinned revision\n', commit=False)
+            self.assertStatus(self.check(staged=True), 'failed', 'game/a.c is identical to a donor file')
+
+    def test_temporary_index_from_git_commit_is_checked(self):
+        # `git commit -a` / `git commit <path>` hand the hook a temporary index via GIT_INDEX_FILE.
+        gd = run('rev-parse', '--absolute-git-dir', cwd=self.root)
+        tmp_index = os.path.join(gd, 'tmp-index')
+        shutil.copy(os.path.join(gd, 'index'), tmp_index)
+        write(self.root, 'game/a.c', 'donor a, pinned revision\n')
+        with mock.patch.dict(os.environ, {'GIT_INDEX_FILE': tmp_index}):
+            run('add', 'game/a.c', cwd=self.root)
+            self.assertStatus(self.check(staged=True), 'failed', 'game/a.c is identical to a donor file')
+        self.assertStatus(self.check(staged=True), 'passed')  # the real index never saw the file
+
     def test_rename_to_unlogged_path_rejected(self):
         self.add('game/a.c', 'donor a, pinned revision\n', commit=False)
         self.set_sources(['game/'], commit=True)

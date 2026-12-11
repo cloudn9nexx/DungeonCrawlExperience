@@ -114,8 +114,13 @@ async function play(page, until, max) {
     if (d.map.hostiles > 0) { await fight(page); n.fight++; continue; }
     if (d.player.hp < d.player.hp_max * 0.7) { await act(page, /^Rest/, '5', 1500); n.rest++; continue; }
     await act(page, /^Explore/, 'o', 1200); n.explore++;
-    const tail = (await dbg(page)).text.split('\n').slice(-3).join('\n');
-    if (/Done exploring|explored|nothing left/.test(tail)) {
+    const x = await dbg(page);
+    const tail = x.text.split('\n').filter((l) => l.trim()).slice(-12).join('\n');
+    // Explored: auto-explore passes no turn with nothing hostile in view (or says so).
+    const explored = x.context === 'map' && !x.map.hostiles &&
+      (Number(x.player.turn) === Number(d.player.turn) || /Done exploring|explored|nothing left/.test(tail));
+    if (process.env.AC_DEBUG && explored) console.log('explored at turn', x.player.turn, JSON.stringify(tail.slice(-120)));
+    if (explored) {
       const depth = Number(d.player.depth);
       if ((await dbg(page)).map.underfoot === 'down') await act(page, /^Down >/, '>', 1500);
       else { await key(page, 'G', 600); await key(page, '>', 600); await key(page, 'Enter', 2000); }

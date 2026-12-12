@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "mon-pick.h"
 #include "mon-pick-data.h"
 
@@ -67,6 +69,7 @@ monster_type pick_monster_by_hash(branch_type branch, uint32_t hash)
 
 monster_type pick_monster(level_id place, mon_pick_vetoer veto)
 {
+    place = dce_gen_place(place);
 #ifdef ASSERTS
     if (!place.is_valid())
         die("trying to pick a monster from %s", place.describe().c_str());
@@ -76,6 +79,7 @@ monster_type pick_monster(level_id place, mon_pick_vetoer veto)
 
 monster_type pick_monster(level_id place, monster_picker &picker, mon_pick_vetoer veto)
 {
+    place = dce_gen_place(place);
     ASSERT(place.is_valid());
     return picker.pick_with_veto(population[place.branch], place.depth, MONS_0, veto);
 }
@@ -234,6 +238,7 @@ bool monster_in_population(branch_type branch, monster_type m, bool check_noncor
 
 int monster_probability(level_id place, monster_type m)
 {
+    place = dce_gen_place(place);
     // TODO: does not check fish, zombies etc...
     if (!monster_in_population(place.branch, m, false))
         return -1;

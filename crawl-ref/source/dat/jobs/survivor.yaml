@@ -1,0 +1,18 @@
+# The crawler campaign's only starting background: a human taken from Earth.
+# Their prior occupation (dce-crawler.cc) adds skills, items and attributes;
+# race and class are earned in the dungeon.
+enum: JOB_SURVIVOR
+name: "Survivor"
+short_name: Sv
+category: Adventurer
+category_priority: 0
+str: 2
+int: 2
+dex: 2
+equipment:
+  - "robe"
+recommended_species:
+  - human
+skills:
+  fighting: 1
+create_enum: false

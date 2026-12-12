@@ -917,6 +917,10 @@ bool is_valid_shaft_level(bool respect_brflags)
     if (!is_connected_branch(place))
         return false;
 
+    // Crawler-world floors connect only through their own passages.
+    if (dce_world_map(place) >= 0)
+        return false;
+
     const Branch &branch = branches[place.branch];
 
     if (respect_brflags && branch.branch_flags & brflag::no_shafts)

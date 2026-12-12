@@ -13,6 +13,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "feature.h"
 #include "mpr.h"
 #include "tags.h"
@@ -7216,6 +7218,8 @@ static void _tag_read_level(reader &th)
     env.elapsed_time = unmarshallInt(th);
     env.old_player_pos = unmarshallCoord(th);
     env.absdepth0 = absdungeon_depth(you.where_are_you, you.depth);
+    if (const int eq = dce_world_equiv_depth(level_id::current()))
+        env.absdepth0 = eq - 1;
 
     // Map grids.
     // how many X?

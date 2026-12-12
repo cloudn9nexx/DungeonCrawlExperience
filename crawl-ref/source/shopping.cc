@@ -75,6 +75,9 @@ static int _shop_get_item_value(const item_def& item, int greed, bool id)
     if (_item_has_extra_greed(item) && id)
         result = max(result, result * (15 + greed) / 30);
 
+    // A crawler's Charisma, and a trader's discount.
+    result = result * dce_price_percent(true) / 100;
+
     return max(result, 1);
 }
 
@@ -884,6 +887,9 @@ static bool _purchase(shop_struct& shop, const level_pos& pos, int index,
 {
     item_def item = shop.stock[index]; // intentional copy
     shop.stock.erase(shop.stock.begin() + index);
+    // What was paid caps what a merchant will give back for it.
+    item.props["dce_paid"] = cost;
+    dce_note_trade(cost, dce_safe_room_at(you.pos()));
 
     // Remove from shopping list if it's unique
     // (i.e., if the shop has multiple scrolls of
@@ -1553,6 +1559,10 @@ void shop()
 
     shop_struct& shop = *shop_at(you.pos());
     const string shopname = shop_name(shop);
+
+    // A crawler can also sell here, and take on contracts.
+    if (dce_attributes_active() && dce_shop_counter(shop))
+        return;
 
     // Quick out, if no inventory
     if (shop.stock.empty())

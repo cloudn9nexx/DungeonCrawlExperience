@@ -28,6 +28,7 @@
 #include "attitude-change.h"
 #include "branch.h"
 #include "coordit.h"
+#include "cloud.h"
 #include "dungeon.h"
 #include "env.h"
 #include "item-name.h"
@@ -52,9 +53,8 @@
 #include "rltiles/tiledef-dngn.h"
 #include "view.h"
 
-#define PLAN_KEY        "dce_plan"          // vector of district ids, D:1..
-#define BOSSES_KEY      "dce_boss_names"    // hash "D:n" -> boss name
-#define CLEARED_KEY     "dce_cleared"       // hash "D:n" -> turn cleared
+#define BOSSES_KEY      "dce_boss_names"    // hash district key -> boss name
+#define CLEARED_KEY     "dce_cleared"       // hash district key -> turn cleared
 #define VISITED_KEY     "dce_visited"       // hash "D:n" -> turn first entered
 #define LVL_BOSS_MID    "dce_boss_mid"
 #define LVL_CLEARED     "dce_level_cleared"
@@ -64,8 +64,6 @@
 #define MON_DISTRICT    "dce_district_born"
 #define MON_SEEN_KEY    "dce_boss_seen"
 
-static const int FLOOR_MAPS = 3;
-static const int DISTRICT_FLOORS = 5;   // D:1-15
 
 enum dress_type
 {
@@ -334,61 +332,53 @@ static bool _district_game()
 }
 
 // ---------------------------------------------------------------------------
-// The plan: which district each map of each floor is
+// Which district a map is (the world record, dce-world.cc)
 // ---------------------------------------------------------------------------
 
-static void _make_plan()
+vector<string> dce_districts_for_floor(int floor)
 {
-    CrawlVector &plan = you.props[PLAN_KEY].new_vector(SV_STR);
-    for (int floor = 1; floor <= DISTRICT_FLOORS; ++floor)
+    vector<string> out;
+    for (const auto &d : districts)
+        if (floor >= d.floor_min && floor <= d.floor_max)
+            out.push_back(d.id);
+    return out;
+}
+
+int dce_district_terrain(const string &id)
+{
+    const district_def *d = _find_district(id);
+    if (!d)
+        return TERRAIN_CAVE;
+    switch (d->dress)
     {
-        vector<const district_def *> pool;
-        for (const auto &d : districts)
-            if (floor >= d.floor_min && floor <= d.floor_max)
-                pool.push_back(&d);
-        shuffle_array(pool);
-        // Floor 3 always has a settlement, first: the floor of inhabitants.
-        if (floor == 3)
-        {
-            for (size_t i = 0; i < pool.size(); ++i)
-                if (string(pool[i]->id) == "settlement")
-                    swap(pool[0], pool[i]);
-        }
-        // Avoid reusing a district picked on the floor above, if possible.
-        for (int m = 0; m < FLOOR_MAPS; ++m)
-        {
-            const district_def *pick = pool[m % pool.size()];
-            if (floor > 1 && m == 0 && pool.size() > FLOOR_MAPS)
-            {
-                const string prev = plan[plan.size() - 1].get_string();
-                if (prev == pick->id)
-                    swap(pool[0], pool[FLOOR_MAPS]), pick = pool[0];
-            }
-            plan.push_back(string(pick->id));
-        }
+    case DRESS_FLOODED: return TERRAIN_WET;
+    case DRESS_WARREN:
+    case DRESS_RUINS:
+    case DRESS_SCRAP:   return TERRAIN_BUILT;
+    case DRESS_BURROW:
+    case DRESS_HIVE:    return TERRAIN_BURROW;
+    default:            return TERRAIN_CAVE;
     }
+}
+
+string dce_district_display_name(const string &id)
+{
+    const district_def *d = _find_district(id);
+    return d ? string("the ") + d->name : id;
 }
 
 static const district_def *_district_for(const level_id &lid)
 {
-    if (!_district_game() || lid.branch != BRANCH_DUNGEON || lid.depth < 1
-        || lid.depth > DISTRICT_FLOORS * FLOOR_MAPS)
-    {
+    if (!_district_game())
         return nullptr;
-    }
-    if (!you.props.exists(PLAN_KEY))
-        _make_plan();
-    const CrawlVector &plan = you.props[PLAN_KEY].get_vector();
-    if (lid.depth > (int)plan.size())
-        return nullptr;
-    return _find_district(plan[lid.depth - 1].get_string());
+    const int m = dce_world_map(lid);
+    return m < 0 ? nullptr : _find_district(dce_map_district(m));
 }
 
 int dce_floor_of(const level_id &lid)
 {
-    if (!_district_for(lid))
-        return 0;
-    return (lid.depth - 1) / FLOOR_MAPS + 1;
+    const int m = dce_world_map(lid);
+    return m < 0 || !_district_game() ? 0 : dce_map_floor(m);
 }
 
 int dce_floor_here()
@@ -396,19 +386,33 @@ int dce_floor_here()
     return dce_floor_of(level_id::current());
 }
 
-static int _map_index(const level_id &lid)
+// How far into its floor a map lies (0-2): its local difficulty.
+static int _tier(const level_id &lid)
 {
-    return (lid.depth - 1) % FLOOR_MAPS;
+    const int m = dce_world_map(lid);
+    return m < 0 ? 0 : dce_map_tier(m);
 }
 
-// Floor 1 is introductory: packs there are small (at most one follower on
-// its first map, two on the second, three on the third).
+static int _flags(const level_id &lid)
+{
+    const int m = dce_world_map(lid);
+    return m < 0 ? 0 : dce_map_flags(m);
+}
+
+static string _district_key(const level_id &lid)
+{
+    const int m = dce_world_map(lid);
+    return m < 0 ? "" : dce_map_district_key(m);
+}
+
+// Floor 1 is introductory: packs there are small (at most one follower near
+// the landing point, up to three in its far reaches).
 int dce_band_cap()
 {
     const level_id here = level_id::current();
     if (dce_floor_of(here) != 1)
         return 99;
-    return 1 + _map_index(here);
+    return 1 + _tier(here);
 }
 
 bool dce_district_level(const level_id &lid)
@@ -445,42 +449,13 @@ string dce_place_label(bool terse)
     return make_stringf("Floor %d · %s", floor, d->name);
 }
 
-/// How stairs read inside the districts: passages between the districts of
-/// a floor, stairwells between floors. Empty for anything else.
-string dce_stair_description(dungeon_feature_type feat)
+/// How an entrance reads inside the districts (passages between maps,
+/// stairwells between floors). Empty for anything else.
+string dce_stair_description(const coord_def &pos)
 {
-    const level_id here = level_id::current();
-    if (!dce_district_level(here))
+    if (!dce_in_district())
         return "";
-    const int floor = dce_floor_of(here);
-    const int idx = _map_index(here);
-    if (feat_is_stone_stair_down(feat))
-    {
-        if (idx == FLOOR_MAPS - 1)
-            return make_stringf("stairwell down to Floor %d", floor + 1);
-        level_id next = here;
-        next.depth++;
-        const string name = dce_district_name(next);
-        return name.empty() ? "" : "passage on to " + name;
-    }
-    if (feat_is_stone_stair_up(feat))
-    {
-        if (idx == 0)
-            return floor > 1 ? make_stringf("stairwell up to Floor %d", floor - 1)
-                             : "";
-        level_id prev = here;
-        prev.depth--;
-        const string name = dce_district_name(prev);
-        return name.empty() ? "" : "passage back to " + name;
-    }
-    return "";
-}
-
-bool dce_is_floor_descent(const level_id &from, dungeon_feature_type feat)
-{
-    if (!dce_district_level(from) || !feat_is_stone_stair_down(feat))
-        return false;
-    return _map_index(from) == FLOOR_MAPS - 1;
+    return dce_passage_description(pos);
 }
 
 // ---------------------------------------------------------------------------
@@ -500,6 +475,7 @@ static bool _pickable(monster_type mt, monster_type kind)
 // given depth (an introductory floor holds only those).
 static bool _dungeon_native_by(monster_type mt, int depth)
 {
+    dce_raw_place_guard raw;
     for (int dep = 1; dep <= depth; ++dep)
         if (monster_probability(level_id(BRANCH_DUNGEON, dep), mt) > 0)
             return true;
@@ -525,13 +501,14 @@ static bool _intro_ok(monster_type mt, int hd_cap, int map)
 static monster_type _pick_from(const district_def &d, const level_id &lid,
                                monster_type kind)
 {
-    // The first map of a floor is the gentlest: weaker half weighted up.
-    const bool first = _map_index(lid) == 0;
+    // Maps near a floor's landing points are the gentlest: weaker half
+    // weighted up.
+    const bool first = _tier(lid) == 0;
     // Floor 1 is introductory: its maps hold creatures of HD 2/3/4 at most
     // that are ordinary Dungeon fare by then or plainly weak hitters (see
     // _intro_ok); the stronger members of a district live on deeper floors.
     const bool intro = dce_floor_of(lid) == 1;
-    const int max_hd = 2 + _map_index(lid);
+    const int max_hd = 2 + _tier(lid);
     int total = 0;
     vector<pair<monster_type, int>> w;
     for (int pass = 0; pass < 2 && !total; ++pass)
@@ -540,7 +517,7 @@ static monster_type _pick_from(const district_def &d, const level_id &lid,
         if (!_pickable(d.pop[i].first, kind))
             continue;
         if (!pass && intro
-            && !_intro_ok(d.pop[i].first, max_hd, _map_index(lid)))
+            && !_intro_ok(d.pop[i].first, max_hd, _tier(lid)))
         {
             continue;
         }
@@ -752,8 +729,10 @@ void dce_district_dress()
             _scatter_item(r.first, r.second, 1);
     }
 
-    // Floor 1 teaches: each district hides a potion for one useful skill.
-    if (dce_floor_here() == 1)
+    // Floor 1 teaches: each district hides a potion for one useful skill,
+    // on its boss's ground or in its side area.
+    if (dce_floor_here() == 1
+        && (_flags(level_id::current()) & (WMAP_BOSS | WMAP_OPTIONAL)))
     {
         static const skill_type intro_skills[] =
         {
@@ -814,38 +793,48 @@ void dce_district_place_vaults()
     if (!d)
         return;
     const int floor = dce_floor_of(here);
+    const int flags = _flags(here);
 
-    // Every district has at least one safe room; floor 1 is generous.
-    // Floors 2+ add merchants inside them; floor 3's settlement adds the
-    // guild where race and class are chosen.
+    // Every map outside the dead-end locations has a safe room; Floors 2+
+    // add merchants inside them; the settlement's guild hall has the
+    // registrar where race and class are chosen.
     static const char *basic_rooms[] =
         { "dce_safe_room_den", "dce_safe_room_bunk", "dce_safe_room_cell" };
     static const char *market_rooms[] =
         { "dce_safe_room_market", "dce_safe_room_clinic" };
 
-    // The first room always has a guide on duty (the cell has none).
-    if (floor >= 2)
-        _place_safe_room(RANDOM_ELEMENT(market_rooms));
-    else
-        _place_safe_room(basic_rooms[random2(2)]);
-    if (floor == 1 || one_chance_in(2))
-        _place_safe_room(RANDOM_ELEMENT(basic_rooms));
-    if (string(d->id) == "settlement")
+    if (!(flags & WMAP_OPTIONAL))
+    {
+        // The first room always has a guide on duty (the cell has none).
+        if (floor >= 2)
+            _place_safe_room(RANDOM_ELEMENT(market_rooms));
+        else
+            _place_safe_room(basic_rooms[random2(2)]);
+        if (floor == 1 && one_chance_in(3))
+            _place_safe_room(RANDOM_ELEMENT(basic_rooms));
+    }
+    if (flags & WMAP_GUILD)
         _place_safe_room("dce_safe_room_guild");
 
-    // Constituent locations. Their residents (mutants, hulks, raiders) are
-    // beyond an introductory floor, so they start on Floor 2.
+    // Constituent locations: the settlement's own, and the side locations
+    // off each floor. Their residents (mutants, hulks, raiders) are beyond
+    // an introductory floor, so they start on Floor 2.
     for (const char *loc : d->locations)
-        if (floor >= 2 && (string(d->id) == "settlement" || x_chance_in_y(2, 3)))
+    {
+        if (floor >= 2 && (string(d->id) == "settlement"
+                           || (flags & WMAP_OPTIONAL) || one_chance_in(4)))
+        {
             _place_named(loc);
+        }
+    }
 
-    // The System's challenge pylon: one district per floor offers it.
-    if (_map_index(here) == (floor % FLOOR_MAPS) && floor <= 4)
+    // The System's challenge pylon: one map per floor offers it.
+    if (flags & WMAP_PIT)
         _place_named("dce_challenge_pit");
 }
 
 // ---------------------------------------------------------------------------
-// Bosses
+// Bosses and their encounters
 // ---------------------------------------------------------------------------
 
 enum boss_rank
@@ -877,6 +866,68 @@ int dce_boss_rank(const monster &mons)
                                             : RANK_NONE;
 }
 
+// How a boss uses what surrounds it.
+enum encounter_type
+{
+    ENC_LEADER,   // followers rally to it, lose heart when it falls
+    ENC_PACK,     // calls its pack across the map; the pack scatters after
+    ENC_FUNGAL,   // fed by the organisms around it, wreathed in spores
+    ENC_UNDEAD,   // raises the dead lying in its territory
+    ENC_MECH,     // shielded by its turrets, shorted by water and lightning
+    ENC_HIVE,     // workers keep coming out of the combs while it lives
+};
+
+struct encounter_def
+{
+    const char *district;
+    encounter_type type;
+    // Native characters who rule here, by first floor they may appear on.
+    vector<pair<int, monster_type>> uniques;
+    // What it keeps around it: organisms, devices, followers.
+    vector<monster_type> retinue;
+};
+
+static const vector<encounter_def> encounters =
+{
+    { "warrens",   ENC_LEADER, { { 1, MONS_ROBIN }, { 1, MONS_IJYB },
+                                 { 1, MONS_TERENCE } },
+      { MONS_GOBLIN, MONS_HOBGOBLIN, MONS_KOBOLD } },
+    { "burrows",   ENC_PACK,   { }, { MONS_JACKAL, MONS_RAT, MONS_QUOKKA } },
+    { "grotto",    ENC_FUNGAL, { },
+      { MONS_TOADSTOOL, MONS_BALLISTOMYCETE, MONS_OKLOB_SAPLING } },
+    { "boneyard",  ENC_UNDEAD, { { 1, MONS_MENKAURE } },
+      { MONS_ZOMBIE, MONS_SOUL_WISP } },
+    { "drains",    ENC_PACK,   { { 2, MONS_PRINCE_RIBBIT } },
+      { MONS_BULLFROG, MONS_RIVER_RAT } },
+    { "orchold",   ENC_LEADER, { { 2, MONS_BLORKULA_THE_ORCULA } },
+      { MONS_ORC, MONS_ORC_WARRIOR, MONS_ORC_PRIEST } },
+    { "hunt",      ENC_PACK,   { { 2, MONS_GRUM } },
+      { MONS_HOUND, MONS_JACKAL, MONS_GNOLL } },
+    { "hive",      ENC_HIVE,   { }, { MONS_KILLER_BEE } },
+    { "catacombs", ENC_UNDEAD, { { 3, MONS_JOSEPHINE } },
+      { MONS_ZOMBIE, MONS_NECROPHAGE } },
+    { "scrapyard", ENC_MECH,   { }, { MONS_SENTRY_TURRET, MONS_SCRAP_DRONE } },
+    { "raiders",   ENC_LEADER, { { 2, MONS_PIKEL }, { 3, MONS_HAROLD } },
+      { MONS_DESPERATE_CRAWLER, MONS_KOBOLD_BRIGAND, MONS_HOUND } },
+    { "settlement", ENC_LEADER, { { 3, MONS_HAROLD } },
+      { MONS_DESPERATE_CRAWLER, MONS_GLOWING_MUTANT } },
+    { "ruins",     ENC_LEADER, { { 3, MONS_SNORG } },
+      { MONS_OGRE, MONS_HOBGOBLIN, MONS_WARG } },
+    { "warcamp",   ENC_LEADER, { { 3, MONS_URUG } },
+      { MONS_ORC_WARRIOR, MONS_ORC_PRIEST, MONS_WARG } },
+    { "forges",    ENC_MECH,   { }, { MONS_SENTRY_TURRET, MONS_SCRAP_DRONE } },
+    { "halls",     ENC_PACK,   { }, { } },
+    { "depths",    ENC_LEADER, { }, { } },
+};
+
+static const encounter_def *_encounter(const string &district)
+{
+    for (const auto &e : encounters)
+        if (district == e.district)
+            return &e;
+    return nullptr;
+}
+
 static string _boss_name()
 {
     static const char *a[] = { "Gr", "Sk", "Vor", "Mak", "Dr", "Ul", "Kre",
@@ -889,62 +940,259 @@ static string _boss_name()
     return string(RANDOM_ELEMENT(a)) + RANDOM_ELEMENT(b) + RANDOM_ELEMENT(c);
 }
 
-static monster *_place_boss(monster_type mt, int rank, bool roaming,
-                            const string &title)
+static monster *_place_near(monster_type mt, const coord_def &centre,
+                            int radius, beh_type beh, int boss_mid)
 {
+    if (mt == MONS_NO_MONSTER)
+        return nullptr;
+    for (distance_iterator di(centre, true, true, radius); di; ++di)
+    {
+        if (!in_bounds(*di) || actor_at(*di)
+            || !monster_habitable_grid(mt, *di)
+            || feat_is_stair(env.grid(*di)) || dce_safe_room_at(*di))
+        {
+            continue;
+        }
+        mgen_data mg(mt);
+        mg.pos = *di;
+        mg.proximity = PROX_ANYWHERE;
+        mg.behaviour = beh;
+        mg.flags |= MG_FORCE_PLACE;
+        if (mt == MONS_ZOMBIE)
+            mg.base_type = coinflip() ? MONS_GOBLIN : MONS_RAT;
+        monster *m = place_monster(mg, true);
+        if (m && boss_mid)
+            m->props["dce_retinue"] = boss_mid;
+        return m;
+    }
+    return nullptr;
+}
+
+// Where a territory's boss keeps itself: open floor away from the map's
+// entrances, or next to the stairwell it controls.
+static coord_def _territory_spot(bool by_descent)
+{
+    vector<coord_def> entrances, descents;
+    for (rectangle_iterator ri(1); ri; ++ri)
+    {
+        if (feat_is_stair(env.grid(*ri)) || env.grid(*ri) == DNGN_STONE_ARCH)
+            entrances.push_back(*ri);
+        if (dce_descent_at(*ri))
+            descents.push_back(*ri);
+    }
+    if (by_descent && !descents.empty())
+    {
+        for (distance_iterator di(descents[0], true, true, 5); di; ++di)
+            if (_open_floor(*di) && !actor_at(*di) && grid_distance(*di, descents[0]) >= 2)
+                return *di;
+    }
+    coord_def best;
+    int best_d = -1;
+    for (int t = 0; t < 400; ++t)
+    {
+        const coord_def c = random_in_bounds();
+        if (!_room_interior(c) || actor_at(c) || dce_safe_room_at(c))
+            continue;
+        int d = 1000;
+        for (const coord_def &e : entrances)
+            d = min(d, grid_distance(c, e));
+        if (d > best_d)
+            best_d = d, best = c;
+        if (best_d > 25)
+            break;
+    }
+    return best;
+}
+
+// The boss for a district territory: a native character who rules here, if
+// one fits the floor (and is not met yet), otherwise one of the district's
+// boss kinds. Floor 1's are a new crawler's match.
+static monster_type _choose_boss(const district_def &d, const level_id &here)
+{
+    const int floor = dce_floor_of(here);
+    const int cap = 3 + _tier(here);
+    if (const encounter_def *e = _encounter(d.id))
+    {
+        vector<monster_type> u;
+        for (const auto &p : e->uniques)
+        {
+            if (p.first > floor || you.unique_creatures[p.second]
+                || floor == 1 && mons_class_hit_dice(p.second) > cap)
+            {
+                continue;
+            }
+            u.push_back(p.second);
+        }
+        if (!u.empty() && x_chance_in_y(2, 3))
+            return u[random2(u.size())];
+    }
+    vector<monster_type> ok;
+    if (floor == 1)
+    {
+        for (monster_type b : d.bosses)
+            if (_intro_ok(b, cap, _tier(here) + 1))
+                ok.push_back(b);
+        if (ok.empty())
+        {
+            int best = 0;
+            for (const auto &e : d.pop)
+            {
+                const int hd = mons_class_hit_dice(e.first);
+                if (hd >= best && !mons_class_is_stationary(e.first)
+                    && !mons_class_is_zombified(e.first)
+                    && _intro_ok(e.first, cap, _tier(here) + 1))
+                {
+                    if (hd > best)
+                        ok.clear();
+                    best = hd;
+                    ok.push_back(e.first);
+                }
+            }
+        }
+    }
+    else
+        ok = d.bosses;
+    if (!ok.empty())
+        return ok[random2(ok.size())];
+    level_id deeper = dce_gen_place(here);
+    deeper.depth = min(deeper.depth + (floor == 1 ? 1 : 3), 15);
+    for (int t = 0; t < 30; ++t)
+    {
+        dce_raw_place_guard raw;
+        const monster_type bt = pick_monster(deeper, mons_class_is_stationary);
+        if (bt != MONS_NO_MONSTER && !mons_is_unique(bt))
+            return bt;
+    }
+    return MONS_NO_MONSTER;
+}
+
+static monster *_place_boss(monster_type mt, int rank, bool roaming,
+                            const string &title, const string &district,
+                            bool by_descent)
+{
+    const coord_def spot = _territory_spot(by_descent);
     mgen_data mg(mt);
-    mg.proximity = PROX_AWAY_FROM_STAIRS;
+    if (!spot.origin())
+    {
+        mg.pos = spot;
+        mg.proximity = PROX_CLOSE_TO_PLAYER; // ignored without a player: near pos
+    }
+    else
+        mg.proximity = PROX_AWAY_FROM_STAIRS;
     mg.behaviour = roaming ? BEH_WANDER : BEH_SLEEP;
     mg.flags |= MG_PERMIT_BANDS;
     mg.map_mask |= MMT_NO_MONS;
     monster *boss = place_monster(mg);
     if (!boss)
+    {
+        mg.pos.reset();
+        mg.proximity = PROX_AWAY_FROM_STAIRS;
+        boss = place_monster(mg);
+    }
+    if (!boss)
         return nullptr;
 
     const int floor = max(1, dce_floor_here());
-    boss->mname = _boss_name();
+    const encounter_def *enc = _encounter(district);
+    if (!mons_is_unique(mt))
+        boss->mname = _boss_name();
     boss->props[MON_BOSS_RANK] = rank;
     boss->props["dce_boss_title"] = title;
+    boss->props["dce_enc"] = enc ? (int)enc->type : (int)ENC_LEADER;
     boss->props[MON_DISTRICT] = dce_district_name(level_id::current());
-    boss->set_hit_dice(boss->get_hit_dice() + rank + floor - 1);
-    // Floor 1 bosses are tougher locals, not walls: half again their health.
-    const int mult = floor == 1 ? 150 : 150 + 50 * rank;
-    boss->max_hit_points = max(boss->max_hit_points * mult / 100,
-                               boss->max_hit_points + 10 * rank);
-    boss->hit_points = boss->max_hit_points;
+    // Rank, not raw health, is what makes a boss: experience and gear.
+    if (rank > RANK_NEIGHBORHOOD || floor > 1 && !mons_is_unique(mt))
+        boss->set_hit_dice(boss->get_hit_dice() + rank - 1 + (floor - 1) / 2);
+    if (!mons_is_unique(mt))
+    {
+        boss->max_hit_points = boss->max_hit_points * (125 + 25 * rank) / 100;
+        boss->hit_points = boss->max_hit_points;
+    }
     boss->flags |= MF_FIGHTER;
     give_item(boss, env.absdepth0 + 3 * rank, false);
+    // Territorial: it keeps to its ground (the stairwell, for a borough boss).
+    boss->patrol_point = boss->pos();
+    if (!roaming)
+        boss->travel_target = MTRAV_PATROL;
 
-    // An escort from the district, if its kind has no band of its own.
-    int escort = 0;
-    for (monster_near_iterator mi(boss->pos(), LOS_NO_TRANS); mi; ++mi)
-        if (*mi != boss && mi->type != MONS_NO_MONSTER)
-            ++escort;
+    // What it keeps around it.
+    const int mid = boss->mid;
+    const beh_type beh = roaming ? BEH_WANDER : BEH_SLEEP;
+    const int tier = _tier(level_id::current());
     const district_def *d = _district_for(level_id::current());
-    // Floor 1 is introductory: its first boss stands alone, the next ones
-    // bring one or two followers.
-    const int want = floor == 1 ? _map_index(level_id::current()) : 2 + rank;
-    for (int i = escort; d && i < want && !d->pop.empty(); ++i)
+    if (enc && !enc->retinue.empty())
     {
-        mgen_data emg(_pick_from(*d, level_id::current(), RANDOM_MOBILE_MONSTER));
-        emg.pos = boss->pos();
-        emg.proximity = PROX_ANYWHERE;
-        emg.behaviour = mg.behaviour;
-        emg.flags |= MG_FORCE_PLACE;
-        // place near the boss
-        for (distance_iterator di(boss->pos(), true, true, 3); di; ++di)
+        switch (enc->type)
         {
-            if (!monster_habitable_grid(emg.cls, *di) || actor_at(*di)
-                || map_masked(*di, MMT_VAULT) && !map_masked(boss->pos(), MMT_VAULT))
+        case ENC_FUNGAL:
+            // A ring of organisms: harmless toadstools on Floor 1, spore
+            // launchers and acid spitters deeper.
+            for (int i = 0; i < 4 + rank; ++i)
             {
-                continue;
+                const monster_type o = floor == 1
+                    ? (i % 3 ? MONS_TOADSTOOL : MONS_TOADSTOOL)
+                    : enc->retinue[random2(enc->retinue.size())];
+                _place_near(o, boss->pos(), 4, BEH_SLEEP, mid);
             }
-            emg.pos = *di;
-            place_monster(emg, true);
+            for (radius_iterator ri(boss->pos(), 4, C_SQUARE); ri; ++ri)
+                if (_open_floor(*ri) && coinflip())
+                    env.pgrid(*ri) |= FPROP_GLOW_MOLD;
             break;
+        case ENC_MECH:
+            for (int i = 0; i < 2 + rank; ++i)
+                _place_near(MONS_SENTRY_TURRET, boss->pos(), 5, BEH_SLEEP, mid);
+            for (int i = 0; i < rank; ++i)
+                _place_near(MONS_SCRAP_DRONE, boss->pos(), 3, beh, mid);
+            break;
+        case ENC_UNDEAD:
+            _scatter_feature(DNGN_GRANITE_STATUE, 2, true);
+            for (radius_iterator ri(boss->pos(), 5, C_SQUARE); ri; ++ri)
+                if (_open_floor(*ri) && one_chance_in(4))
+                    env.pgrid(*ri) |= FPROP_OLD_BLOOD;
+            for (int i = 0; i < 1 + (floor > 1 ? rank : tier); ++i)
+                _place_near(enc->retinue[random2(enc->retinue.size())],
+                            boss->pos(), 3, beh, mid);
+            break;
+        case ENC_HIVE:
+            for (int i = 0; i < 2 + rank; ++i)
+                _place_near(enc->retinue[0], boss->pos(), 3, beh, mid);
+            break;
+        case ENC_LEADER:
+        case ENC_PACK:
+        {
+            // Its own band came with it; make up the rest from the district.
+            int have = 0;
+            for (monster_near_iterator mi(boss->pos(), LOS_NO_TRANS); mi; ++mi)
+                if (*mi != boss && !mi->props.exists("dce_retinue"))
+                    mi->props["dce_retinue"] = mid, ++have;
+            const int want = floor == 1 ? 1 + tier : 2 + rank;
+            for (int i = have; i < want; ++i)
+            {
+                monster_type f = enc->retinue[random2(enc->retinue.size())];
+                if (floor == 1 && d && !_intro_ok(f, 2 + tier, tier))
+                    f = _pick_from(*d, level_id::current(), RANDOM_MOBILE_MONSTER);
+                _place_near(f, boss->pos(), 3, beh, mid);
+            }
+            break;
+        }
         }
     }
     return boss;
+}
+
+static string _major_key(int rank)
+{
+    return make_stringf("%d:%s", dce_world_map(level_id::current()),
+                        dce_boss_rank_name(rank));
+}
+
+#define MAJOR_DEAD_KEY "dce_major_dead"
+#define BOSS_MAP_KEY   "dce_boss_map"   // hash floor -> true: map revealed
+
+static bool _major_dead(int rank)
+{
+    return you.props.exists(MAJOR_DEAD_KEY)
+           && you.props[MAJOR_DEAD_KEY].get_table().exists(_major_key(rank));
 }
 
 void dce_district_populate()
@@ -954,83 +1202,53 @@ void dce_district_populate()
     if (!d)
         return;
     const int floor = dce_floor_of(here);
+    const int flags = _flags(here);
+    const string dkey = _district_key(here);
+    // From Floor 2 local bosses roam their ground.
     const bool roaming = floor >= 2;
 
-    // Neighborhood boss.
-    monster_type bt = MONS_NO_MONSTER;
-    if (floor == 1)
+    // The neighborhood boss holds one map of its district, unless the
+    // district has already been cleared.
+    if ((flags & WMAP_BOSS) && !dce_district_key_cleared(dkey))
     {
-        // Introductory floor: the boss is a local creature a new crawler
-        // can beat (ordinary Dungeon fare by D:3-5, HD 3-5 by map), made
-        // tougher below; the district's own boss kinds come later.
-        const int cap = 3 + _map_index(here);
-        vector<monster_type> ok;
-        for (monster_type b : d->bosses)
-            if (_intro_ok(b, cap, _map_index(here) + 1))
-                ok.push_back(b);
-        if (ok.empty())
+        const monster_type bt = _choose_boss(*d, here);
+        if (bt != MONS_NO_MONSTER)
         {
-            int best = 0;
-            for (const auto &e : d->pop)
+            if (monster *boss = _place_boss(bt, RANK_NEIGHBORHOOD, roaming,
+                                            d->boss_title, d->id, false))
             {
-                const int hd = mons_class_hit_dice(e.first);
-                if (hd >= best && !mons_class_is_stationary(e.first)
-                    && !mons_class_is_zombified(e.first)
-                    && _intro_ok(e.first, cap, _map_index(here) + 1))
-                {
-                    if (hd > best)
-                        ok.clear();
-                    best = hd;
-                    ok.push_back(e.first);
-                }
+                env.properties[LVL_BOSS_MID] = (int)boss->mid;
+                you.props[BOSSES_KEY].get_table()[dkey]
+                    = boss->full_name(DESC_PLAIN);
             }
         }
-        if (!ok.empty())
-            bt = ok[random2(ok.size())];
     }
-    else if (!d->bosses.empty())
-        bt = d->bosses[random2(d->bosses.size())];
-    if (bt == MONS_NO_MONSTER)
-    {
-        level_id deeper = here;
-        deeper.depth = min(deeper.depth + (floor == 1 ? 1 : 3), 15);
-        for (int t = 0; t < 30; ++t)
-        {
-            bt = pick_monster(deeper, mons_class_is_stationary);
-            if (bt != MONS_NO_MONSTER && !mons_is_unique(bt))
-                break;
-        }
-    }
-    if (bt != MONS_NO_MONSTER)
-    {
-        if (monster *boss = _place_boss(bt, RANK_NEIGHBORHOOD, roaming,
-                                        d->boss_title))
-        {
-            env.properties[LVL_BOSS_MID] = (int)boss->mid;
-            you.props[BOSSES_KEY].get_table()[here.describe()]
-                = boss->full_name(DESC_PLAIN);
-        }
-    }
+    if (dce_district_key_cleared(dkey))
+        env.properties[LVL_CLEARED] = true;
 
-    // Borough boss: one per floor from Floor 2, roaming the middle district.
-    if (floor >= 2 && _map_index(here) == 1)
+    // Higher ranks hold more: the borough boss sits on one of the floor's
+    // stairwells; the city boss rules its district and carries the floor's
+    // boss map; the province boss holds the way on from the bottom floor.
+    if ((flags & WMAP_BOROUGH) && !_major_dead(RANK_BOROUGH))
     {
         static const monster_type borough[] =
             { MONS_OGRE, MONS_ORC_KNIGHT, MONS_BLACK_BEAR, MONS_MUTANT_HULK };
-        _place_boss(RANDOM_ELEMENT(borough), RANK_BOROUGH, true,
-                    "Borough Boss");
+        if (monster *b = _place_boss(RANDOM_ELEMENT(borough), RANK_BOROUGH,
+                                     false, "Borough Boss", d->id, true))
+        {
+            b->props["dce_guards_descent"] = true;
+        }
     }
-    // City boss: one per floor from Floor 3, in the last district.
-    if (floor >= 3 && _map_index(here) == FLOOR_MAPS - 1)
+    if ((flags & WMAP_CITY) && !_major_dead(RANK_CITY))
     {
         static const monster_type city[] =
             { MONS_TWO_HEADED_OGRE, MONS_ORC_HIGH_PRIEST, MONS_ETTIN };
         _place_boss(floor >= 4 ? RANDOM_ELEMENT(city) : MONS_TWO_HEADED_OGRE,
-                    RANK_CITY, true, "City Boss");
+                    RANK_CITY, false, "City Boss", d->id, false);
     }
-    // Province boss: Floor 5's final district.
-    if (floor >= 5 && _map_index(here) == FLOOR_MAPS - 1)
-        _place_boss(MONS_DEEP_TROLL, RANK_PROVINCE, false, "Province Boss");
+    if ((flags & WMAP_PROVINCE) && !_major_dead(RANK_PROVINCE))
+        _place_boss(MONS_DEEP_TROLL, RANK_PROVINCE, false, "Province Boss",
+                    d->id, true);
 
     // Companion candidates: calm strays living in the district.
     for (int i = 0, n = d->strays.empty() ? 0 : 1 + random2(2); i < n; ++i)
@@ -1046,6 +1264,12 @@ void dce_district_populate()
             mons_att_changed(m);
         }
     }
+
+    // Side locations hold more of the district's supplies.
+    if (flags & WMAP_OPTIONAL)
+        for (const auto &r : d->resources)
+            if (r.first == OBJ_GOLD)
+                _scatter_item(OBJ_GOLD, 0, 2);
 
     // Remember the starting population for replenishment.
     int pop = 0;
@@ -1066,11 +1290,217 @@ void dce_boss_noticed(monster &mons)
          mons.props["dce_boss_title"].get_string().c_str(),
          dce_boss_rank_name(rank));
     dsys_award("boss_seen", rank >= RANK_BOROUGH ? "big" : "");
+    switch (mons.props["dce_enc"].get_int())
+    {
+    case ENC_FUNGAL:
+        dce_guide_topic("boss_fungal");
+        break;
+    case ENC_MECH:
+        dce_guide_topic("boss_mech");
+        break;
+    case ENC_UNDEAD:
+        dce_guide_topic("boss_undead");
+        break;
+    default:
+        break;
+    }
     if (rank == RANK_NEIGHBORHOOD && !dce_district_cleared(level_id::current()))
     {
         dsys_say("Bring it down and this district stops getting new "
                  "residents. The current ones will stay, of course.");
     }
+    if (mons.props.exists("dce_guards_descent"))
+        dsys_say("That one sits on a stairwell down. There are others.");
+}
+
+static bool _is_retinue_of(const monster &m, const monster &boss)
+{
+    return m.props.exists("dce_retinue")
+           && m.props["dce_retinue"].get_int() == (int)boss.mid;
+}
+
+// What a living, awake boss does with its surroundings: called every turn.
+static void _encounter_turn(monster &boss)
+{
+    if (boss.asleep() || boss.foe != MHITNOT && !boss.get_foe())
+        return;
+    const bool engaged = you.can_see(boss) && boss.foe == MHITYOU;
+    const int type = boss.props["dce_enc"].get_int();
+    const int now = you.num_turns;
+    const int next = boss.props.exists("dce_enc_next")
+                     ? boss.props["dce_enc_next"].get_int() : 0;
+
+    switch (type)
+    {
+    case ENC_FUNGAL:
+    {
+        // Fed by its living organisms: kill them and it stops mending.
+        int fed = 0;
+        for (monster_near_iterator mi(boss.pos(), LOS_NO_TRANS); mi; ++mi)
+            if (_is_retinue_of(**mi, boss) && mi->alive())
+                ++fed;
+        if (fed && boss.hit_points < boss.max_hit_points)
+        {
+            boss.heal(fed);
+            if (one_chance_in(8) && you.can_see(boss))
+            {
+                mprf("Pale threads pulse between %s and the fungus around it.",
+                     boss.name(DESC_THE).c_str());
+            }
+        }
+        // Spores burst around it while it fights.
+        if (engaged && now >= next)
+        {
+            boss.props["dce_enc_next"] = now + 6;
+            int puffs = 0;
+            for (adjacent_iterator ai(boss.pos()); ai; ++ai)
+                if (!cell_is_solid(*ai) && !cloud_at(*ai) && coinflip())
+                    place_cloud(CLOUD_POISON, *ai, 3 + random2(3), &boss), ++puffs;
+            if (puffs && you.can_see(boss))
+                mprf("%s releases a cloud of spores.", boss.name(DESC_THE).c_str());
+        }
+        break;
+    }
+    case ENC_MECH:
+    {
+        // Its turrets power its plating.
+        int turrets = 0;
+        for (monster_iterator mi; mi; ++mi)
+            if (_is_retinue_of(**mi, boss) && mi->type == MONS_SENTRY_TURRET)
+                ++turrets;
+        const bool shielded = turrets > 0;
+        if (shielded != boss.props.exists("dce_shielded"))
+        {
+            if (shielded)
+                boss.props["dce_shielded"] = true;
+            else
+            {
+                boss.props.erase("dce_shielded");
+                if (you.can_see(boss))
+                    mprf("%s's plating flickers and goes dark.",
+                         boss.name(DESC_THE).c_str());
+            }
+        }
+        // Standing water shorts it out.
+        if (feat_is_water(env.grid(boss.pos())) && !boss.has_ench(ENCH_PARALYSIS)
+            && now >= next)
+        {
+            boss.props["dce_enc_next"] = now + 10;
+            boss.add_ench(mon_enchant(ENCH_PARALYSIS, nullptr, 20));
+            if (you.can_see(boss))
+                mprf("%s shorts out in the water!", boss.name(DESC_THE).c_str());
+        }
+        break;
+    }
+    case ENC_UNDEAD:
+        // Raises the dead lying in sight.
+        if (engaged && now >= next)
+        {
+            for (radius_iterator ri(boss.pos(), LOS_NO_TRANS, true); ri; ++ri)
+            {
+                for (stack_iterator si(*ri); si; ++si)
+                {
+                    if (si->base_type != OBJ_CORPSES || actor_at(*ri)
+                        || !mons_class_can_be_zombified(si->mon_type))
+                    {
+                        continue;
+                    }
+                    mgen_data mg(MONS_ZOMBIE);
+                    mg.base_type = si->mon_type;
+                    mg.pos = *ri;
+                    mg.proximity = PROX_ANYWHERE;
+                    mg.behaviour = BEH_HOSTILE;
+                    mg.flags |= MG_FORCE_PLACE;
+                    const string what = si->name(DESC_THE);
+                    if (monster *z = place_monster(mg, true))
+                    {
+                        z->props["dce_retinue"] = (int)boss.mid;
+                        destroy_item(si->index());
+                        if (you.can_see(*z))
+                            mprf("%s gestures; %s lurches upright.",
+                                 boss.name(DESC_THE).c_str(), what.c_str());
+                        boss.props["dce_enc_next"] = now + 8;
+                        return;
+                    }
+                }
+            }
+            boss.props["dce_enc_next"] = now + 3;
+        }
+        break;
+    case ENC_HIVE:
+        // Workers emerge from the combs while the queen lives.
+        if (engaged && now >= next)
+        {
+            boss.props["dce_enc_next"] = now + 12;
+            int workers = 0;
+            for (monster_iterator mi; mi; ++mi)
+                if (_is_retinue_of(**mi, boss))
+                    ++workers;
+            if (workers < 6
+                && _place_near(MONS_KILLER_BEE, boss.pos(), 2, BEH_HOSTILE,
+                               boss.mid)
+                && you.can_see(boss))
+            {
+                mpr("A worker crawls out of the comb.");
+            }
+        }
+        break;
+    case ENC_LEADER:
+    case ENC_PACK:
+        // A rallying cry or a howl: the band comes, from across the map.
+        if (engaged && now >= next)
+        {
+            boss.props["dce_enc_next"] = now + (type == ENC_LEADER ? 10 : 15);
+            int came = 0;
+            for (monster_iterator mi; mi; ++mi)
+            {
+                if (*mi == &boss || mi->wont_attack() || mi->neutral()
+                    || mi->is_firewood()
+                    || !_is_retinue_of(**mi, boss)
+                       && grid_distance(mi->pos(), boss.pos()) > 20)
+                {
+                    continue;
+                }
+                if (mi->asleep())
+                    mi->behaviour = BEH_SEEK;
+                mi->foe = MHITYOU;
+                mi->target = you.pos();
+                if (type == ENC_LEADER && you.can_see(**mi)
+                    && grid_distance(mi->pos(), boss.pos()) <= 6
+                    && !mi->has_ench(ENCH_MIGHT))
+                {
+                    mi->add_ench(mon_enchant(ENCH_MIGHT, &boss, 60));
+                }
+                ++came;
+            }
+            if (came && you.can_see(boss))
+            {
+                mprf(MSGCH_WARN, type == ENC_LEADER
+                     ? "%s bellows orders: the band rallies!"
+                     : "%s lets out a long howl, and the pack answers.",
+                     boss.name(DESC_THE).c_str());
+            }
+        }
+        break;
+    }
+}
+
+/// A mechanical boss's plating holds while its turrets stand; lightning
+/// stuns it. Returns the damage to apply.
+int dce_boss_adjust_damage(monster &mons, int amount, beam_type flavour)
+{
+    if (!dce_boss_rank(mons) || mons.props["dce_enc"].get_int() != ENC_MECH)
+        return amount;
+    if (flavour == BEAM_ELECTRICITY && !mons.has_ench(ENCH_PARALYSIS))
+    {
+        mons.add_ench(mon_enchant(ENCH_PARALYSIS, nullptr, 20));
+        if (you.can_see(mons))
+            mprf("%s seizes up, sparking.", mons.name(DESC_THE).c_str());
+        return amount * 3 / 2;
+    }
+    if (mons.props.exists("dce_shielded"))
+        return amount / 2;
+    return amount;
 }
 
 void dce_boss_died(monster &mons)
@@ -1089,20 +1519,122 @@ void dce_boss_died(monster &mons)
     g.rnd = 1 + random2(255); // appearance seed; saves reject 0
     copy_item_to_grid(g, mons.pos());
 
-    if (env.properties.exists(LVL_BOSS_MID)
+    // What it kept around it falls apart.
+    const int type = mons.props["dce_enc"].get_int();
+    int broke = 0;
+    for (monster_iterator mi; mi; ++mi)
+    {
+        if (*mi == &mons || !_is_retinue_of(**mi, mons))
+            continue;
+        switch (type)
+        {
+        case ENC_FUNGAL:
+        case ENC_MECH:
+            // Organisms wither, turrets shut down.
+            if (mons_class_is_stationary(mi->type))
+            {
+                monster_die(**mi, KILL_RESET, NON_MONSTER, true);
+                ++broke;
+            }
+            break;
+        case ENC_UNDEAD:
+            if (mi->type == MONS_ZOMBIE)
+            {
+                monster_die(**mi, KILL_RESET, NON_MONSTER, true);
+                ++broke;
+            }
+            break;
+        default:
+            // The band loses heart: some flee, a beaten animal may calm.
+            if (type == ENC_PACK && dce_companion_candidate(**mi)
+                && one_chance_in(3))
+            {
+                mi->attitude = ATT_GOOD_NEUTRAL;
+                mi->props["dce_stray"] = true;
+                mons_att_changed(*mi);
+            }
+            else
+                mi->add_ench(mon_enchant(ENCH_FEAR, &you, 100 + random2(100)));
+            ++broke;
+            break;
+        }
+    }
+    if (broke)
+    {
+        mprf(MSGCH_GOD, "<cyan>%s</cyan>",
+             type == ENC_FUNGAL ? "The fungus around it withers."
+             : type == ENC_MECH ? "Its turrets power down."
+             : type == ENC_UNDEAD ? "Its dead fall still."
+             : "Its followers lose heart.");
+    }
+
+    if (rank == RANK_NEIGHBORHOOD && env.properties.exists(LVL_BOSS_MID)
         && env.properties[LVL_BOSS_MID].get_int() == (int)mons.mid)
     {
         env.properties[LVL_CLEARED] = true;
-        you.props[CLEARED_KEY].get_table()[here.describe()] = you.num_turns;
+        you.props[CLEARED_KEY].get_table()[_district_key(here)] = you.num_turns;
         mprf(MSGCH_GOD, "<cyan>%s is cleared: no more residents will arrive.</cyan>",
              dce_district_name(here).c_str());
     }
+    if (rank > RANK_NEIGHBORHOOD)
+        you.props[MAJOR_DEAD_KEY].get_table()[_major_key(rank)] = you.num_turns;
+    if (rank == RANK_CITY)
+    {
+        you.props[BOSS_MAP_KEY].get_table()[make_stringf("%d", floor)] = true;
+        mprf(MSGCH_GOD, "<cyan>The city boss carried a map of this floor, "
+             "marked with every major boss's ground.</cyan>");
+        for (const auto &l : dce_boss_map_lines(floor))
+            mprf("  %s: %s", l.first.c_str(), l.second.c_str());
+    }
+}
+
+/// The floor's major boss territories, once a city boss's map is taken.
+vector<pair<string, string>> dce_boss_map_lines(int floor)
+{
+    vector<pair<string, string>> out;
+    if (!you.props.exists(BOSS_MAP_KEY)
+        || !you.props[BOSS_MAP_KEY].get_table().exists(make_stringf("%d", floor)))
+    {
+        return out;
+    }
+    for (int m = 0; m < dce_world_map_count(); ++m)
+    {
+        if (dce_map_floor(m) != floor)
+            continue;
+        const int f = dce_map_flags(m);
+        const string where = dce_district_display_name(dce_map_district(m));
+        auto add = [&](int rank, const char *what)
+        {
+            const bool dead = you.props.exists(MAJOR_DEAD_KEY)
+                && you.props[MAJOR_DEAD_KEY].get_table().exists(
+                       make_stringf("%d:%s", m, dce_boss_rank_name(rank)));
+            out.emplace_back(what, where + (dead ? " (defeated)" : ""));
+        };
+        if (f & WMAP_BOROUGH)
+            add(RANK_BOROUGH, "Borough boss, on a stairwell");
+        if (f & WMAP_CITY)
+            add(RANK_CITY, "City boss");
+        if (f & WMAP_PROVINCE)
+            add(RANK_PROVINCE, "Province boss");
+        if (f & WMAP_BOSS)
+        {
+            const string key = dce_map_district_key(m);
+            out.emplace_back("Neighborhood boss", where
+                             + (dce_district_key_cleared(key) ? " (defeated)" : ""));
+        }
+    }
+    return out;
+}
+
+bool dce_district_key_cleared(const string &key)
+{
+    return you.props.exists(CLEARED_KEY)
+           && you.props[CLEARED_KEY].get_table().exists(key);
 }
 
 bool dce_district_cleared(const level_id &lid)
 {
-    return you.props.exists(CLEARED_KEY)
-           && you.props[CLEARED_KEY].get_table().exists(lid.describe());
+    return dce_district_key_cleared(_district_key(lid));
 }
 
 // ---------------------------------------------------------------------------
@@ -1113,7 +1645,7 @@ static void _replenish()
 {
     const level_id here = level_id::current();
     const district_def *d = _district_for(here);
-    if (!d || env.properties.exists(LVL_CLEARED))
+    if (!d || env.properties.exists(LVL_CLEARED) || dce_district_cleared(here))
         return;
     const int initial = env.properties.exists(LVL_POP)
                         ? env.properties[LVL_POP].get_int() : 10;
@@ -1141,6 +1673,7 @@ void dce_district_arrived()
     const district_def *d = _district_for(here);
     if (!d)
         return;
+    dce_world_arrived();
     CrawlHashTable &visited = you.props[VISITED_KEY].get_table();
     const string key = here.describe();
     if (visited.exists(key))
@@ -1148,21 +1681,25 @@ void dce_district_arrived()
     visited[key] = you.num_turns;
 
     const int floor = dce_floor_of(here);
-    mprf(MSGCH_GOD, "<cyan>Floor %d, district %d of %d: %s.</cyan>", floor,
-         _map_index(here) + 1, FLOOR_MAPS, d->name);
-    mpr(d->arrival);
-    dsys_award("district", d->name);
-    if (you.props.exists(BOSSES_KEY)
-        && you.props[BOSSES_KEY].get_table().exists(key))
-    {
-        mprf(MSGCH_GOD, "<cyan>Its neighborhood boss is %s.</cyan>",
-             you.props[BOSSES_KEY].get_table()[key].get_string().c_str());
-    }
-    if (_map_index(here) == FLOOR_MAPS - 1)
-        mprf("The stairwell down to Floor %d is somewhere in this district.",
-             floor + 1);
+    const int flags = _flags(here);
+    const string dkey = _district_key(here);
+    const bool new_district = !visited.exists("district:" + dkey);
+    visited["district:" + dkey] = you.num_turns;
+    if (flags & WMAP_OPTIONAL)
+        mprf(MSGCH_GOD, "<cyan>Floor %d: a side area of %s.</cyan>", floor,
+             dce_district_display_name(d->id).c_str());
     else
-        mpr("Passages lead on to the floor's other districts.");
+        mprf(MSGCH_GOD, "<cyan>Floor %d: %s.</cyan>", floor,
+             dce_district_display_name(d->id).c_str());
+    if (new_district)
+    {
+        mpr(d->arrival);
+        dsys_award("district", d->name);
+    }
+    if (flags & WMAP_BOSS && !dce_district_key_cleared(dkey))
+        mprf(MSGCH_GOD, "<cyan>This is the neighborhood boss's own ground.</cyan>");
+    if (flags & WMAP_GUILD)
+        mpr("Somewhere here is the guild hall, where crawlers register.");
 }
 
 void dce_district_turn()
@@ -1170,19 +1707,22 @@ void dce_district_turn()
     if (!dce_in_district())
         return;
     _replenish();
+    dce_world_note_seen();
 
     // Boss encounters, and the first sighting of a descent stairwell.
     for (monster_near_iterator mi(you.pos(), LOS_NO_TRANS); mi; ++mi)
         if (dce_boss_rank(**mi) && you.can_see(**mi))
             dce_boss_noticed(**mi);
+    for (monster_iterator mi; mi; ++mi)
+        if (dce_boss_rank(**mi) && mi->props.exists("dce_enc"))
+            _encounter_turn(**mi);
 
     const level_id here = level_id::current();
-    if (_map_index(here) == FLOOR_MAPS - 1
-        && !env.properties.exists("dce_descent_seen"))
+    if (!env.properties.exists("dce_descent_seen"))
     {
         for (radius_iterator ri(you.pos(), LOS_NO_TRANS); ri; ++ri)
         {
-            if (feat_is_stone_stair_down(env.grid(*ri)) && you.see_cell(*ri))
+            if (dce_descent_at(*ri) && you.see_cell(*ri))
             {
                 env.properties["dce_descent_seen"] = true;
                 mprf(MSGCH_GOD, "<cyan>You have found a stairwell down to "
@@ -1286,32 +1826,37 @@ vector<pair<string, string>> dce_district_summary()
     const district_def *d = _district_for(here);
     if (!d)
         return out;
-    const string key = here.describe();
+    const string dkey = _district_key(here);
     out.emplace_back(dce_place_label(false), d->arrival);
     string boss = "unknown";
     if (you.props.exists(BOSSES_KEY)
-        && you.props[BOSSES_KEY].get_table().exists(key))
+        && you.props[BOSSES_KEY].get_table().exists(dkey))
     {
-        boss = you.props[BOSSES_KEY].get_table()[key].get_string();
+        boss = you.props[BOSSES_KEY].get_table()[dkey].get_string();
     }
     out.emplace_back("Neighborhood boss",
                      boss + (dce_district_cleared(here)
                              ? " - defeated; no new arrivals"
                              : " - alive; residents keep arriving"));
-    // Other districts of this floor.
+    for (const auto &l : dce_world_here_lines())
+        out.push_back(l);
+    // Districts of this floor the crawler has been through.
     const int floor = dce_floor_of(here);
-    for (int m = 0; m < FLOOR_MAPS; ++m)
+    vector<string> seen;
+    const CrawlHashTable *visited = you.props.exists(VISITED_KEY)
+        ? &you.props[VISITED_KEY].get_table() : nullptr;
+    for (int m = 0; m < dce_world_map_count(); ++m)
     {
-        level_id other(BRANCH_DUNGEON, (floor - 1) * FLOOR_MAPS + m + 1);
-        if (other == here)
+        const string k = dce_map_district_key(m);
+        if (dce_map_floor(m) != floor || find(seen.begin(), seen.end(), k) != seen.end())
             continue;
-        const bool visited = you.props.exists(VISITED_KEY)
-            && you.props[VISITED_KEY].get_table().exists(other.describe());
-        out.emplace_back(make_stringf("District %d", m + 1),
-                         visited ? dce_district_name(other)
-                                   + (dce_district_cleared(other)
-                                      ? " (cleared)" : "")
-                                 : string("not yet visited"));
+        seen.push_back(k);
+        if (!visited || !visited->exists("district:" + k))
+            continue;
+        out.emplace_back("Visited", dce_district_display_name(dce_map_district(m))
+                         + (dce_district_key_cleared(k) ? " (cleared)" : ""));
     }
+    for (const auto &l : dce_boss_map_lines(floor))
+        out.push_back(l);
     return out;
 }

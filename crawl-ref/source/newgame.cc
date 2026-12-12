@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "newgame.h"
 
 #include "cio.h"
@@ -423,6 +425,21 @@ static void _choose_char(newgame_def& ng, newgame_def& choice,
         choice.allowed_jobs.clear();
         choice.allowed_species.clear();
         choice.allowed_weapons.clear();
+    }
+
+    // The crawler campaign: everyone arrives as themselves, a human taken
+    // from Earth, with the life they had; race and class are earned below.
+    if (ng.type == GAME_TYPE_NORMAL || ng.type == GAME_TYPE_CUSTOM_SEED)
+    {
+        choice.species = SP_HUMAN;
+        choice.job = JOB_SURVIVOR;
+        choice.weapon = WPN_UNARMED;
+        choice.fully_random = false;
+        choice.allowed_jobs.clear();
+        choice.allowed_species.clear();
+        choice.allowed_weapons.clear();
+        if (!dce_choose_occupation())
+            game_ended(game_exit::abort);
     }
 
 #if defined(DGAMELAUNCH) && defined(TOURNEY)

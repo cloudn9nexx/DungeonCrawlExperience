@@ -10,6 +10,9 @@
 
 #include "dsystem.h"
 
+#include "beam.h"
+#include "viewchar.h"
+
 #include "coordit.h"
 #include "env.h"
 #include "item-name.h"
@@ -416,7 +419,16 @@ bool dce_set_trap(item_def &kit)
     env.grid(p) = DNGN_TRAP_SPEAR;
     set_terrain_changed(p);
     env.map_knowledge(p).set_feature(DNGN_TRAP_SPEAR);
-    mpr("You set a spike trap at your feet. Lure something onto it.");
+    const bool blast = kit.props.exists("dce_trap_blast");
+    if (blast)
+    {
+        env.properties["dce_blast_traps"].get_table()[
+            make_stringf("%d,%d", p.x, p.y)] = true;
+        mpr("You set a blast charge at your feet. Lure something onto it, and "
+            "don't stand next to it.");
+    }
+    else
+        mpr("You set a spike trap at your feet. Lure something onto it.");
     dce_guide_topic("traps");
 
     const int uses = dce_item_uses(kit) - 1;
@@ -442,8 +454,38 @@ void dce_trap_triggered(trap_def &trap, actor &triggerer)
         return;
     }
     const int floor = max(1, dce_floor_here());
-    const int dam = roll_dice(3, 6 + 2 * floor) + 2 * floor;
+    // Evocations is the skill of setting traps well.
+    const int dam = roll_dice(3, 6 + 2 * floor) + 2 * floor
+                    + you.skill(SK_EVOCATIONS, 1);
     const coord_def p = trap.pos;
+    const string bkey = make_stringf("%d,%d", p.x, p.y);
+    if (env.properties.exists("dce_blast_traps")
+        && env.properties["dce_blast_traps"].get_table().exists(bkey))
+    {
+        env.properties["dce_blast_traps"].get_table().erase(bkey);
+        dsys_note_cause(*m, "trap");
+        trap.destroy(true);
+        bolt beam;
+        beam.name = "blast";
+        beam.flavour = BEAM_FRAG;
+        beam.glyph = dchar_glyph(DCHAR_FIRED_BURST);
+        beam.colour = YELLOW;
+        beam.damage = dice_def(3, 8 + 3 * floor + you.skill(SK_EVOCATIONS, 1));
+        beam.ex_size = 1;
+        beam.source = beam.target = p;
+        beam.thrower = KILL_YOU_MISSILE;
+        beam.source_id = MID_PLAYER;
+        beam.attitude = ATT_FRIENDLY;
+        beam.aux_source = "blast charge";
+        beam.is_explosion = true;
+        if (you.see_cell(p))
+            mprf("The blast charge under %s goes off!", m->name(DESC_THE).c_str());
+        for (adjacent_iterator ai(p, false); ai; ++ai)
+            if (monster *v = monster_at(*ai))
+                dsys_note_cause(*v, "trap");
+        beam.explode();
+        return;
+    }
     if (you.see_cell(p))
     {
         mprf("Spikes burst up through %s!", m->name(DESC_THE).c_str());

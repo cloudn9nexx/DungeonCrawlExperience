@@ -1557,6 +1557,8 @@ void dgn_reset_level(bool enable_random_maps)
     env.heightmap.reset(nullptr);
 
     env.absdepth0 = absdungeon_depth(you.where_are_you, you.depth);
+    if (const int eq = dce_world_equiv_depth(level_id::current()))
+        env.absdepth0 = eq - 1;
 
     if (!crawl_state.test)
         dprf(DIAG_DNGN, "absdepth0 = %d", env.absdepth0);
@@ -2762,6 +2764,9 @@ static void _build_dungeon_level()
 
         // District dressing: water, mould, graves, scrap, resources.
         dce_district_dress();
+
+        // The map's own entrances: passages, stairwells, landings.
+        dce_world_place_links();
 
         if (player_in_branch(BRANCH_SLIME))
             _adjust_slime_stairs();

@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "player.h"
 
 #include <cmath>
@@ -236,9 +238,15 @@ static random_var _player_attack_delay(bool melee_only)
  */
 random_var player::attack_delay(const item_def *projectile) const
 {
+    // A crawler's Dexterity speeds throwing and firing.
+    const int pct = dce_ranged_speed_percent();
     if (projectile && projectile->base_type == OBJ_MISSILES)
-        return attack_delay_with(projectile);
+        return pct == 100 ? attack_delay_with(projectile)
+                          : div_rand_round(attack_delay_with(projectile) * pct, 100);
 
+    const item_def *w = weapon();
+    if (pct != 100 && w && is_range_weapon(*w))
+        return div_rand_round(_player_attack_delay(false) * pct, 100);
     return _player_attack_delay(false);
 }
 

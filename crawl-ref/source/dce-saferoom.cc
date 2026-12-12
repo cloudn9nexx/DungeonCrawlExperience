@@ -339,6 +339,9 @@ static const vector<recipe_def> recipes =
       "an armour upgrade component", { { "hide", 2 }, { "chitin", 1 } } },
     { "harness", "companion harness",
       "a companion harness", { { "hide", 2 }, { "scrap", 2 } } },
+    // Engineering workshop (sappers): a charge that bursts when triggered.
+    { "blast_charge", "blast charge",
+      "a blast charge (a trap that explodes)", { { "scrap", 2 }, { "spore", 1 } } },
 };
 
 static const recipe_def *_recipe(const string &id)
@@ -427,6 +430,14 @@ static bool _craft(const recipe_def &r)
         _deliver(_simple_item(OBJ_POTIONS, POT_CURING, 1));
     else if (id == "spike_trap")
         _deliver(dce_make_trap_kit(1));
+    else if (id == "blast_charge")
+    {
+        item_def kit = dce_make_trap_kit(1);
+        kit.props["dce_trap_blast"] = true;
+        kit.props["dce_name"] = "blast charge";
+        kit.props["dce_stack_key"] = "blast";
+        _deliver(kit);
+    }
     else if (id == "treats")
         _deliver(dce_make_treat(2));
     else if (id == "carrier")
@@ -707,23 +718,6 @@ static bool _use_healer()
 // The guild: earned race and class
 // ---------------------------------------------------------------------------
 
-static const species_type guild_races[] =
-{
-    SP_HUMAN, SP_MOUNTAIN_DWARF, SP_DEEP_ELF, SP_HILL_ORC, SP_KOBOLD,
-    SP_MINOTAUR, SP_TROLL, SP_SPRIGGAN, SP_GARGOYLE, SP_MERFOLK, SP_NAGA,
-    SP_TENGU, SP_DEMONSPAWN, SP_VINE_STALKER, SP_OCTOPODE, SP_ONI, SP_ARMATAUR,
-};
-
-static const job_type guild_classes[] =
-{
-    JOB_FIGHTER, JOB_GLADIATOR, JOB_MONK, JOB_HUNTER, JOB_BRIGAND,
-    JOB_BERSERKER, JOB_CINDER_ACOLYTE, JOB_CHAOS_KNIGHT, JOB_WARPER,
-    JOB_HEXSLINGER, JOB_ENCHANTER, JOB_REAVER, JOB_HEDGE_WIZARD,
-    JOB_CONJURER, JOB_SUMMONER, JOB_NECROMANCER, JOB_FIRE_ELEMENTALIST,
-    JOB_ICE_ELEMENTALIST, JOB_AIR_ELEMENTALIST, JOB_EARTH_ELEMENTALIST,
-    JOB_ALCHEMIST, JOB_SHAPESHIFTER, JOB_WANDERER,
-};
-
 static int _choose(const string &title, const vector<string> &opts,
                    const vector<string> &help)
 {
@@ -746,94 +740,15 @@ static int _choose(const string &title, const vector<string> &opts,
     return k >= 'a' && k <= 'z' ? k - 'a' : k - 'A' + 26;
 }
 
-static void _apply_class(job_type job)
-{
-    // The class adds its training on top of what you already know: every
-    // skill it teaches is raised to at least its starting level, and its
-    // signature spells join your library.
-    const job_def &jd = get_job_def(job);
-    for (const auto &entry : jd.skills)
-    {
-        skill_type sk = entry.first;
-        int level = entry.second;
-        if (sk == SK_WEAPON)
-            sk = you.weapon() ? item_attack_skill(*you.weapon())
-                              : SK_UNARMED_COMBAT;
-        if (is_invalid_skill(sk) || is_useless_skill(sk))
-            continue;
-        if (you.skills[sk] < level)
-            set_skill_level(sk, level, true);
-    }
-    vector<spell_type> spells;
-    for (const spell_type sp : jd.library)
-        if (sp != SPELL_NO_SPELL)
-            spells.push_back(sp);
-    if (!spells.empty())
-        library_add_spells(spells);
-    you.char_class = job;
-    you.chr_class_name = get_job_name(job);
-    you.redraw_title = true;
-}
-
 static bool _use_guild()
 {
     dce_guide_topic("guild");
-    if (you.props.exists(GUILD_KEY))
-    {
-        mprf("The registrar checks the ledger: you are a %s %s.",
-             species::name(you.species).c_str(),
-             get_job_name(you.char_class));
-        return false;
-    }
-    if (dce_floor_here() < 3)
+    if (dce_floor_here() < 3 && dce_class().empty())
     {
         mpr("The registrar won't see you until you've reached Floor 3.");
         return false;
     }
-    mpr("The registrar opens a ledger. \"You've earned this. Choose carefully: "
-        "it's permanent.\"");
-    vector<string> race_names, race_help;
-    for (species_type sp : guild_races)
-    {
-        race_names.push_back(species::name(sp));
-        race_help.push_back(sp == you.species ? "your current race" : "");
-    }
-    const int r = _choose("Choose your race", race_names, race_help);
-    if (r < 0 || r >= (int)ARRAYSZ(guild_races))
-    {
-        canned_msg(MSG_OK);
-        return false;
-    }
-    vector<string> job_names, job_help;
-    for (job_type j : guild_classes)
-    {
-        job_names.push_back(get_job_name(j));
-        job_help.push_back("");
-    }
-    const int c = _choose("Choose your class", job_names, job_help);
-    if (c < 0 || c >= (int)ARRAYSZ(guild_classes))
-    {
-        canned_msg(MSG_OK);
-        return false;
-    }
-    const species_type sp = guild_races[r];
-    const job_type job = guild_classes[c];
-    if (!yesno(make_stringf("Become a %s %s? This can't be undone.",
-                            species::name(sp).c_str(), get_job_name(job)).c_str(),
-               false, 'n'))
-    {
-        canned_msg(MSG_OK);
-        return false;
-    }
-    if (sp != you.species)
-        change_species_to(sp);
-    _apply_class(job);
-    you.props[GUILD_KEY] = you.num_turns;
-    mprf(MSGCH_INTRINSIC_GAIN, "You are now a %s %s.",
-         species::name(sp).c_str(), get_job_name(job));
-    dsys_award("guild");
-    you.turn_is_over = true;
-    return true;
+    return dce_guild_register();
 }
 
 // ---------------------------------------------------------------------------

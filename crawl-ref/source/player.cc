@@ -1267,6 +1267,9 @@ int player_regen()
     // Add in miscellaneous bonuses
     rr += _player_bonus_regen();
 
+    // A crawler's Constitution.
+    rr = rr * dce_regen_percent() / 100;
+
     // Before applying other effects, make sure that there's something
     // to heal.
     rr = max(1, rr);
@@ -3039,7 +3042,13 @@ void level_change(bool skip_attribute_increase)
 
             // Must do this before actually changing experience_level,
             // so we will re-prompt on load if a hup is received.
-            if (manual_stat_level && !skip_attribute_increase)
+            // A crawler banks three attribute points a level instead.
+            if (dce_attributes_active())
+            {
+                if (new_exp > you.max_level)
+                    dce_level_gained();
+            }
+            else if (manual_stat_level && !skip_attribute_increase)
                 if (!attribute_increase())
                     return; // abort level gain, the xp is still there
 
@@ -4179,6 +4188,9 @@ int get_real_hp(bool trans, bool drained)
     hitp += you.experience_level * you.skill(SK_FIGHTING, 5, false, false) / 70
           + (you.skill(SK_FIGHTING, 3, false, false) + 1) / 2;
 
+    // A crawler's Constitution.
+    hitp += dce_hp_bonus();
+
     // Racial modifier.
     hitp *= 10 + species::get_hp_modifier(you.species);
     hitp /= 10;
@@ -4239,6 +4251,11 @@ int get_real_mp(bool include_items)
     int invoc_extra = you.skill(SK_INVOCATIONS, 1 * scale, false, false) / 2; // 50%
     int highest_skill = max(spell_extra, invoc_extra);
     enp += highest_skill + min(8 * scale, min(highest_skill, scaled_xl)) / 2;
+
+    // A crawler's mana is their Intelligence, one point each, plus half
+    // their trained Spellcasting.
+    if (dce_attributes_active())
+        enp = you.intel() * scale + max(spell_extra, invoc_extra) / 2;
 
     // Analogous to ROBUST/FRAIL
     enp *= 100 + (you.get_mutation_level(MUT_HIGH_MAGIC) * 10)
@@ -4491,6 +4508,9 @@ bool confuse_player(int amount, bool quiet, bool force)
 bool poison_player(int amount, string source, string source_aux, bool force)
 {
     ASSERT(!crawl_state.game_is_arena());
+
+    // A crawler's Constitution blunts poison.
+    amount = dce_poison_amount(amount);
 
     if (crawl_state.disables[DIS_AFFLICTIONS])
         return false;
@@ -6537,7 +6557,7 @@ static int _meek_bonus()
 
 int player::armour_class() const
 {
-    return div_rand_round(armour_class_scaled(100), 100);
+    return div_rand_round(armour_class_scaled(100) * dce_ac_percent() / 100, 100);
 }
 
 int player::armour_class_scaled(int scale) const

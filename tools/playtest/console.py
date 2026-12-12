@@ -14,8 +14,8 @@ ROWS, COLS = 24, 80
 
 class Game:
     def __init__(self, crawl, workdir, name, species='Human', background='Fighter',
-                 seed=None, fresh=True, extra_rc='', helpers=None):
-        self.helpers = helpers
+                 seed=None, fresh=True, extra_rc='', helpers=None, occupation='a'):
+        self.helpers, self.occupation = helpers, occupation
         self.crawl, self.dir, self.name = crawl, workdir, name
         self.species, self.background, self.seed = species, background, seed
         if fresh and os.path.isdir(workdir):
@@ -41,8 +41,11 @@ class Game:
         self.stream = pyte.ByteStream(self.screen)
         self.p = pexpect.spawn(self.crawl, args, cwd=os.path.dirname(self.crawl),
                                dimensions=(ROWS, COLS), env=dict(os.environ, TERM='xterm'))
-        t = self.wait(r'choice of|Place:|Health:', 60)
+        t = self.wait(r'choice of|Place:|Health:|dungeon took you', 60)
         for _ in range(3):
+            if 'dungeon took you' in t:   # survivor occupation menu
+                self.keys(self.occupation)
+                t = self.wait(r'choice of|Place:|dungeon took you', 30)
             if 'choice of' in t:   # starting weapon/equipment menu
                 self.keys('+')
                 t = self.wait(r'choice of|Place:', 30)

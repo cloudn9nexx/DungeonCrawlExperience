@@ -19,6 +19,8 @@
 
 #include "item-def.h"
 #include "killer-type.h"
+#include "beam-type.h"
+#include "coord-def.h"
 #include "dungeon-feature-type.h"
 #include "level-id.h"
 #include "monster-type.h"
@@ -78,6 +80,64 @@ bool dsys_item_from_box(const item_def &item);
 // Districts and major floors (dce-district.cc)
 // ---------------------------------------------------------------------------
 
+// The world (dce-world.cc): floors as networks of district maps.
+enum world_map_flag
+{
+    WMAP_BOSS     = 1 << 0, // the district's neighborhood boss holds this map
+    WMAP_OPTIONAL = 1 << 1, // a dead-end side location
+    WMAP_ENTRY    = 1 << 2, // a landing point (the start, or below a stairwell)
+    WMAP_BOROUGH  = 1 << 3, // borough boss territory (guards a stairwell)
+    WMAP_CITY     = 1 << 4, // city boss territory
+    WMAP_PROVINCE = 1 << 5, // province boss territory
+    WMAP_PIT      = 1 << 6, // the System's challenge pit
+    WMAP_GUILD    = 1 << 7, // the guild registrar's hall
+    WMAP_DEPTHS   = 1 << 8, // the way on from the bottom floor
+};
+enum world_link_kind
+{
+    LINK_TUNNEL, LINK_ROAD, LINK_WATERWAY, LINK_CRAWLWAY, LINK_STREET,
+    LINK_DESCENT,
+    LINK_LANDING, // (only from dce_passage_kind: where a stairwell landed you)
+};
+enum district_terrain { TERRAIN_CAVE, TERRAIN_BUILT, TERRAIN_WET, TERRAIN_BURROW };
+bool dce_world_game();
+void dce_world_create();
+int dce_world_floors();
+int dce_world_map_count();
+int dce_world_map(const level_id &lid);
+level_id dce_map_level(int m);
+int dce_map_floor(int m);
+string dce_map_district(int m);
+string dce_map_district_key(int m);
+int dce_map_flags(int m);
+int dce_map_tier(int m);
+int dce_link_count();
+void dce_link_ends(int l, int &a, int &b, int &kind);
+bool dce_link_known(const string &key);
+/// Generation difficulty: a world map's floor and tier as a Dungeon depth.
+int dce_world_equiv_depth(const level_id &lid);
+level_id dce_gen_place(const level_id &lid);
+struct dce_raw_place_guard
+{
+    dce_raw_place_guard();
+    ~dce_raw_place_guard();
+    bool old;
+};
+void dce_world_place_links();
+bool dce_passage_at(const coord_def &p);
+bool dce_descent_at(const coord_def &p);
+int dce_passage_kind(const coord_def &p);
+level_id dce_passage_destination(const coord_def &p, bool for_real);
+bool dce_arrival_pos(coord_def &pos);
+string dce_passage_description(const coord_def &p);
+void dce_world_arrived();
+void dce_world_note_seen();
+vector<pair<string, string>> dce_world_here_lines();
+// District metadata for the world generator (dce-district.cc).
+vector<string> dce_districts_for_floor(int floor);
+int dce_district_terrain(const string &id);
+string dce_district_display_name(const string &id);
+
 /// Major floor number for a level (1-based), or 0 if not a district level.
 int dce_floor_of(const level_id &lid);
 int dce_floor_here();
@@ -89,9 +149,7 @@ string dce_district_id(const level_id &lid);
 string dce_district_name(const level_id &lid);
 /// Status-line place: "Floor 1 · Goblin Warrens".
 string dce_place_label(bool terse);
-string dce_stair_description(dungeon_feature_type feat);
-/// True for the stairwell that leads down to the next major floor.
-bool dce_is_floor_descent(const level_id &from, dungeon_feature_type feat);
+string dce_stair_description(const coord_def &pos);
 /// Level generation hooks (dungeon.cc).
 monster_type dce_district_pick(const level_id &place, monster_type kind);
 const map_def *dce_district_layout();
@@ -103,6 +161,7 @@ bool dce_district_flavour(tile_flavour &flv);
 void dce_district_turn();
 void dce_district_arrived();
 bool dce_district_cleared(const level_id &lid);
+bool dce_district_key_cleared(const string &key);
 /// A scavenger looks for abandoned corpses; true if it acted.
 bool dce_scavenger_act(monster &mons);
 bool dce_is_scavenger(const monster &mons);
@@ -110,9 +169,51 @@ bool dce_is_scavenger(const monster &mons);
 int dce_boss_rank(const monster &mons);
 const char *dce_boss_rank_name(int rank);
 void dce_boss_died(monster &mons);
+/// Encounter damage rules (a mechanical boss's plating, lightning).
+int dce_boss_adjust_damage(monster &mons, int amount, beam_type flavour);
+/// The floor's major bosses, once a city boss's map has been taken.
+vector<pair<string, string>> dce_boss_map_lines(int floor);
 void dce_boss_noticed(monster &mons);
 /// Lines for the hero panel: floor, district, boss, cleared state.
 vector<pair<string, string>> dce_district_summary();
+
+// ---------------------------------------------------------------------------
+// The crawler: attributes, prior life, guild race and class (dce-crawler.cc)
+// ---------------------------------------------------------------------------
+
+enum dce_attribute { DCE_STR, DCE_DEX, DCE_CON, DCE_INT, DCE_CHA, NUM_DCE_ATTRS };
+bool dce_attributes_active();
+int dce_con();
+int dce_cha();
+int dce_hp_bonus();
+int dce_regen_percent();
+int dce_poison_amount(int amount);
+int dce_ranged_speed_percent();
+int dce_price_percent(bool buying);
+int dce_companion_allowance();
+int dce_calm_threshold();
+int dce_ac_percent();
+int dce_class_apt_bonus(skill_type sk);
+bool dce_choose_occupation();
+void dce_apply_occupation();
+string dce_occupation_name();
+int dce_attribute_points();
+bool dce_allocation_unlocked();
+void dce_unlock_allocation(const string &why);
+void dce_level_gained();
+bool dce_can_allocate();
+bool dce_allocate_attributes();
+vector<pair<string, string>> dce_attribute_lines();
+void dce_note_kill(const string &method, const monster &mons);
+void dce_note_trade(int gold, bool market);
+string dce_class();
+bool dce_guild_register();
+void dce_crawler_turn();
+bool dce_try_dismantle(const coord_def &p);
+struct shop_struct;
+int dce_shop_counter(shop_struct &shop);
+int dce_sale_price(const item_def &item);
+vector<pair<string, string>> dce_contract_lines();
 
 // ---------------------------------------------------------------------------
 // Safe rooms, facilities, guide, crafting, guild (dce-saferoom.cc)

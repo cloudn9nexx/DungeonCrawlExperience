@@ -1,5 +1,7 @@
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "stairs.h"
 
 #include <sstream>
@@ -698,6 +700,10 @@ static level_id _travel_destination(const dungeon_feature_type how,
     // in main.cc: _can_take_stairs())
     _maybe_use_runes(how);
 
+    // Crawler-world passages and stairwells lead where the world says.
+    if (!shaft && dce_passage_at(you.pos()))
+        return dce_passage_destination(you.pos(), true);
+
     // Markers might be deleted when removing portals.
     const string dst = env.markers.property_at(you.pos(), MAT_ANY, "dst");
 
@@ -733,6 +739,9 @@ level_id level_above()
         return level_id();
     // can't re-enter old zig floors; they get regenerated
     if (player_in_branch(BRANCH_ZIGGURAT))
+        return level_id();
+    // Crawler-world maps have no level above, only the floor's own network.
+    if (dce_world_map(level_id::current()) >= 0)
         return level_id();
     if (you.depth > 1)
         return level_id(you.where_are_you, you.depth - 1);
@@ -1180,6 +1189,8 @@ void up_stairs(dungeon_feature_type force_stair, bool update_travel_cache)
 // than merely asking what is on the other side.
 level_id stair_destination(coord_def pos, bool for_real)
 {
+    if (dce_passage_at(pos))
+        return dce_passage_destination(pos, for_real);
     return stair_destination(orig_terrain(pos),
                              env.markers.property_at(pos, MAT_ANY, "dst"),
                              for_real);

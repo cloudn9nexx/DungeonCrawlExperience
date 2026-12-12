@@ -368,6 +368,7 @@ enum ability_type
     ABIL_WATERY_GRAVE,
     ABIL_BESTIAL_TAKEDOWN,
     ABIL_BREATHE_RUST,
+    ABIL_DCE_ALLOCATE,     // crawler: spend banked attribute points
 
 #ifdef WIZARD
     ABIL_WIZ_BUILD_TERRAIN = 10000,

@@ -4268,6 +4268,7 @@ int monster::hurt(const actor *agent, int amount, beam_type flavour,
                 amount /= 2;
             else if (petrifying())
                 amount = amount * 2 / 3;
+            amount = dce_boss_adjust_damage(*this, amount, flavour);
         }
 
         if (amount != INSTANT_DEATH && has_ench(ENCH_INJURY_BOND))

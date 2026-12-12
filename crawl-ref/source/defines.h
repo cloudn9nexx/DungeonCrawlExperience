@@ -134,7 +134,7 @@ const int MAPGEN_BORDER    = 2;
 #define MIN_OVERFLOW_LEVEL 3
 #define MAX_OVERFLOW_LEVEL 10
 
-#define MAX_BRANCH_DEPTH 27
+#define MAX_BRANCH_DEPTH 60
 COMPILE_CHECK(MAX_BRANCH_DEPTH < 256); // 8 bits
 
 // This value is used to make test_hit checks always succeed

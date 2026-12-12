@@ -391,7 +391,7 @@ bool dce_companion_may_follow(const monster &mons)
 {
     if (!mons.props.exists(PET_KEY))
         return true;
-    return !dce_is_floor_descent(level_id::current(), env.grid(you.pos()));
+    return !dce_descent_at(you.pos());
 }
 
 // ---------------------------------------------------------------------------

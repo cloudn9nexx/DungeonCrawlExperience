@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "mapdef.h"
 
 #include <algorithm>
@@ -428,15 +430,19 @@ void level_range::reset()
     branch  = NUM_BRANCHES;
 }
 
-bool level_range::matches(const level_id &lid) const
+bool level_range::matches(const level_id &where) const
 {
+    // A crawler-world map counts as the Dungeon depth its floor and tier
+    // correspond to (D:15 being the bottom).
+    const level_id lid = dce_gen_place(where);
+    const int bottom = lid != where ? 15 : brdepth[lid.branch];
     if (branch == NUM_BRANCHES)
         return matches(absdungeon_depth(lid.branch, lid.depth));
     else
     {
         return branch == lid.branch
                && (lid.depth >= shallowest
-                   || shallowest == BRANCH_END && lid.depth == brdepth[branch])
+                   || shallowest == BRANCH_END && lid.depth == bottom)
                && lid.depth <= deepest;
     }
 }

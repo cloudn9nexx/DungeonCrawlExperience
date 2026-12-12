@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "ability.h"
 
 #include <cctype>
@@ -394,6 +396,9 @@ static vector<ability_def> &_get_ability_list()
             0, 0, 0, -1, {}, abflag::delay },
         { ABIL_IMPRINT_WEAPON, "Imprint Weapon",
             0, 0, 0, -1, {}, abflag::delay },
+        { ABIL_DCE_ALLOCATE, "Allocate Attributes",
+            0, 0, 0, -1, {}, abflag::instant },
+
         { ABIL_END_TRANSFORMATION, "End Transformation",
             0, 0, 0, -1, {}, abflag::none },
         { ABIL_INVENT_GIZMO, "Invent Gizmo",
@@ -2693,6 +2698,7 @@ unique_ptr<targeter> find_ability_targeter(ability_type ability)
 #endif
     case ABIL_EVOKE_TURN_INVISIBLE:
     case ABIL_END_TRANSFORMATION:
+    case ABIL_DCE_ALLOCATE:
     case ABIL_ZIN_VITALISATION:
     case ABIL_TSO_DIVINE_SHIELD:
     case ABIL_YRED_RECALL_UNDEAD_HARVEST:
@@ -3405,6 +3411,10 @@ static spret _do_ability(const ability_def& abil, bool fail, dist *target,
             return spret::abort;
         return_to_default_form();
         break;
+
+    case ABIL_DCE_ALLOCATE:
+        dce_allocate_attributes();
+        return spret::abort; // takes no time
 
     case ABIL_INVENT_GIZMO:
         if (!coglin_invent_gizmo())
@@ -4389,6 +4399,8 @@ bool player_has_ability(ability_type abil, bool include_unusable)
                && (!you.is_silenced() || include_unusable);
     case ABIL_END_TRANSFORMATION:
         return you.form != you.default_form && !you.transform_uncancellable;
+    case ABIL_DCE_ALLOCATE:
+        return dce_can_allocate();
     // TODO: other god abilities
     case ABIL_RENOUNCE_RELIGION:
         return !you_worship(GOD_NO_GOD);
@@ -4461,6 +4473,7 @@ vector<talent> your_talents(bool include_unusable, bool ignore_piety)
             ABIL_IMBUE_SERVITOR,
             ABIL_IMPRINT_WEAPON,
             ABIL_END_TRANSFORMATION,
+            ABIL_DCE_ALLOCATE,
             ABIL_RENOUNCE_RELIGION,
             ABIL_CONVERT_TO_BEOGH,
             ABIL_EVOKE_BLINK,

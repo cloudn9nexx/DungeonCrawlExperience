@@ -3195,7 +3195,7 @@ string feature_description_at(const coord_def& where, bool covering,
     }
 
     // Crawler districts: passages between districts, stairwells between floors.
-    const string district_stair = dce_stair_description(grid);
+    const string district_stair = dce_stair_description(where);
     if (!district_stair.empty())
         return thing_do_grammar(dtype, district_stair + covering_description);
 

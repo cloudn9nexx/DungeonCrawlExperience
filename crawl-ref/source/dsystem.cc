@@ -189,6 +189,9 @@ static const vector<achievement_def> achievements =
       BOX_SILVER, "Quest" },
     { "betrayal", "Burned Bridges",
       "You attacked people who trusted you. They won't forget.", -1, "" },
+    { "contract", "Bonded Courier",
+      "A sealed contract delivered across districts. Merchants talk; more "
+      "work will come your way.", BOX_BRONZE, "Adventurer" },
     { "shopper", "Consumer Confidence",
       "You bought something. The economy of the damned thanks you.", -1, "" },
     { "new_branch", "New Neighbourhood",
@@ -456,6 +459,7 @@ void dsys_monster_died(monster &mons, killer_type killer, int killer_index,
     const string method = _kill_method(mons, killer, pet_kill);
 
     _award("first_blood");
+    dce_note_kill(method, mons);
 
     if (method == "trap")
         _award("trap_kill", make_stringf("Floor %d", max(1, dce_floor_here())));
@@ -870,6 +874,7 @@ void dsys_turn_update()
     dsys_check_arrival();
 
     dce_district_turn();
+    dce_crawler_turn();
     dce_safe_room_turn();
     dce_companion_turn();
     dce_equipment_changed();

@@ -1096,6 +1096,13 @@ turns and dealing minor asphyxiation damage.
 After using this ability, you must gain experience points before you can recover
 enough power to use it again.
 %%%%
+Allocate Attributes ability
+
+Spend banked attribute points on Strength, Dexterity, Constitution,
+Intelligence or Charisma. Every experience level banks three points; spending
+them opens when you register with the guild, or earlier through an
+exceptional reward. Points you don't spend stay banked. Takes no time.
+%%%%
 Bestial Takedown ability
 
 Unleashes the full power of your predatory instincts to leap towards a terrified

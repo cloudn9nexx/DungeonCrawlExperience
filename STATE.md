@@ -32,6 +32,26 @@ items, companions, event-driven System; built on `ccr-39aaadc0-8y0edn` 2eba93a; 
 - Sessions reach the site through personal cloud environment `dungeoncrawlexperience` (exact-host allowlist;
   add each new preview host before testing it).
 
+## Work in progress on `ccr-0600f8b0-anwqul` (rework from 141260e; PAUSED by owner 2026-12-12)
+Owner stopped Floor 2+ work to refocus on Floor 1; no further implementation until the new Floor 1 direction.
+Committed unfinished; native console build links; NOT run, NOT browser-built, NOT verified; console suite and
+browser bot not updated for it (they still expect the old depth structure and species/background start).
+- `dce-world.cc`: per-game floor graph in `you.props["dce_world"]`: districts on a 3x3 grid, 1-3 maps each,
+  spanning tree + loops, optional dead ends, tunnel/road/waterway/crawlway/street links, two descents per floor,
+  landings, boss/borough/city/province/pit/guild map flags. D-branch levels are storage only (`brdepth[D]` = map
+  count, MAX_BRANCH_DEPTH 60); monster/vault depth translated from floor + BFS tier (`dce_gen_place`, mon-pick,
+  mapdef, dungeon/tags absdepth). Passages placed on builder stairs (`dce_world_place_links`), traversed via
+  stairs.cc/files.cc/main.cc hooks to the matching entrance; descending deletes the previous floor's levels.
+- `dce-district.cc`: old linear plan removed; boss encounters by family (leader rally, pack howl, fungal
+  heal/spores, mech shield/water/electric weakness, undead raising, hive spawning), retinue collapse on death,
+  city boss reveals the floor's major bosses.
+- `dce-crawler.cc` + `dat/jobs/survivor.yaml` (JOB_SURVIVOR) + newgame.cc: human survivor start with 10
+  occupations; CON/CHA added to STR/DEX/INT; 3 banked points per level (ABIL_DCE_ALLOCATE, locked until guild);
+  attribute effects in player.cc/player-act.cc (HP, INT mana, regen, poison, ranged speed, AC%); guild options
+  built from skills/deeds (brawler, sapper, trader + native jobs); shop selling, trader prices, courier contracts.
+- Save minor `TAG_MINOR_DCE_WORLD` added. Not started: magic rework, companion rescale, Floor 3 quests.
+- Known open issue: the occupation menu did not accept the first keypress in the console harness (uninvestigated).
+
 ## Dungeon structure branch `ccr-0600f8b0-anwqul` (not merged; preview `site-ccr-0600f8b0-anwqul`)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,
 `dat/mons/safe-room-guide.yaml`. Save minor `TAG_MINOR_DCE_DISTRICTS` (enums appended).

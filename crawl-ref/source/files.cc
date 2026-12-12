@@ -1459,7 +1459,13 @@ static void _place_player(dungeon_feature_type stair_taken,
     else if (stair_taken == DNGN_ALTAR_IGNIS) // hack: we're rocketeers!
         _place_player_randomly();
     else
-        _place_player_on_stair(stair_taken, dest_pos, hatch_name);
+    {
+        coord_def entrance;
+        if (dce_arrival_pos(entrance))
+            you.move_to(entrance, MV_INTERNAL);
+        else
+            _place_player_on_stair(stair_taken, dest_pos, hatch_name);
+    }
 
     // Don't return the player into walls, deep water, or a trap.
     if (!you.is_habitable_feat(env.grid(you.pos()))

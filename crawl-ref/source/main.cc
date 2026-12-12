@@ -1687,6 +1687,9 @@ static void _take_transporter()
 
 static void _take_stairs(bool down)
 {
+    // A passage between districts goes either way: < or >.
+    if (dce_passage_at(you.pos()))
+        down = true;
     ASSERT(!crawl_state.game_is_arena());
     ASSERT(!crawl_state.arena_suspended);
 

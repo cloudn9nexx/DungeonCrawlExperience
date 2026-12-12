@@ -1,5 +1,7 @@
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "ng-setup.h"
 
 #include "adjust.h"
@@ -287,6 +289,10 @@ void give_items_skills(const newgame_def& ng)
         you.raw_piety = 150;
         break;
 
+    case JOB_SURVIVOR:
+        dce_apply_occupation();
+        break;
+
     default:
         break;
     }
@@ -496,6 +502,7 @@ void initial_dungeon_setup()
     rng::generator levelgen_rng(BRANCH_DUNGEON);
 
     initialise_branch_depths();
+    dce_world_create();
     initialise_temples();
     init_level_connectivity();
     initialise_item_descriptions();

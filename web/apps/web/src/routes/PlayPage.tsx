@@ -104,8 +104,13 @@ function GameShell({ gameId }: { gameId: string }) {
   const running = phase === 'running' && adapter !== null;
   const layout = session.touchLayout;
   const hapticsEnabled = settings.haptics === 'on';
+  /**
+   * The game draws its own interface around itself (title, tools, actions):
+   * the shell keeps only its movement pad, floated where the game says.
+   */
+  const owned = running && !!adapter.ownsChrome;
   /** Phones held sideways: the dock, and the pad under the tools, in rails beside the game. */
-  const rails = compact && !portrait;
+  const rails = compact && !portrait && !owned;
 
   useEffect(() => {
     document.title = `${game.title} · Working Title`;
@@ -124,6 +129,11 @@ function GameShell({ gameId }: { gameId: string }) {
     if (!running || !adapter.setPresentation) return;
     const stage = stageRef.current;
     const measure = () => {
+      if (owned) {
+        // The game places its own frame; the pad floats over it.
+        adapter.setPresentation!({ compact, insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+        return;
+      }
       if (!compact || !stage) {
         adapter.setPresentation!({ compact: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } });
         return;
@@ -154,7 +164,7 @@ function GameShell({ gameId }: { gameId: string }) {
     const observer = new ResizeObserver(measure);
     if (stage) observer.observe(stage);
     return () => observer.disconnect();
-  }, [running, adapter, compact, rails, layout]);
+  }, [running, adapter, compact, rails, layout, owned]);
 
   const leave = useCallback(async () => {
     if (leaving) return;
@@ -244,6 +254,20 @@ function GameShell({ gameId }: { gameId: string }) {
     }
     return false;
   };
+
+  // Commands from a game that draws its own toolbar (its menu, full screen, leave...).
+  const shellRequest = session.shellRequest;
+  const shellRequestHandler = useRef<(command: string) => void>(() => undefined);
+  useEffect(() => {
+    shellRequestHandler.current = (command) => {
+      if (command === SHELL_COMMAND.fullscreen) toggleFullscreen();
+      else if (command === SHELL_COMMAND.leave) requestLeave();
+      else onShellCommand(command);
+    };
+  });
+  useEffect(() => {
+    if (shellRequest) shellRequestHandler.current(shellRequest.command);
+  }, [shellRequest]);
 
   const tools = (
     <>
@@ -377,8 +401,9 @@ function GameShell({ gameId }: { gameId: string }) {
       data-touch={showTouch ? 'on' : 'off'}
       data-hand={settings.handedness}
       data-context={session.touchContext}
+      data-owned={owned ? 'true' : undefined}
     >
-      {compact ? null : (
+      {compact || owned ? null : (
         <header className="play__bar">
           {backLink}
           <h1 className="play__title">{game.title}</h1>
@@ -387,11 +412,11 @@ function GameShell({ gameId }: { gameId: string }) {
       )}
 
       <div className="play__stage" ref={stageRef}>
-        {(!compact && showTouch && running) || rails ? (
+        {((!compact && showTouch && running) || rails) && !owned ? (
           <div className="play__rail play__rail--actions">{dock}</div>
         ) : null}
         <div className="play__screen" ref={mountRef} />
-        {(!compact && showTouch && running) || rails ? (
+        {((!compact && showTouch && running) || rails) && !owned ? (
           <div className="play__rail play__rail--pad">
             {rails ? (
               <div className="play__rail-tools">
@@ -404,7 +429,18 @@ function GameShell({ gameId }: { gameId: string }) {
         ) : null}
 
         {compact ? <h1 className="visually-hidden">{game.title}</h1> : null}
-        {compact && !rails ? (
+        {owned && pad ? (
+          <div
+            className="play__pad play__pad--owned"
+            style={{
+              bottom: `${session.chrome?.padBottom ?? 8}px`,
+              right: `${session.chrome?.padRight ?? 8}px`,
+            }}
+          >
+            {pad}
+          </div>
+        ) : null}
+        {compact && !rails && !owned ? (
           <>
             <div className="play__float play__float--tools">
               {backLink}

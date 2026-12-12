@@ -308,3 +308,21 @@ html.dce .newgame-choice .descriptions {
   border-top-color: rgba(66, 217, 207, 0.6);
   background: var(--dce-bg);
 }
+/* Phones: menus wrap their long lines (occupations, the attribute split,
+   merchants) instead of running off the side; each choice is a tall target. */
+html.dce.compact .menu {
+  min-width: 0;
+}
+html.dce.compact .menu_title,
+html.dce.compact .menu_more,
+html.dce.compact .menu_contents li {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+html.dce.compact .menu_contents li.selectable {
+  display: block;
+  min-height: 44px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  box-sizing: border-box;
+}

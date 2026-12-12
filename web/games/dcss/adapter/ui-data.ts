@@ -141,6 +141,19 @@ export interface CrawlerInfo {
   safe: boolean;
   /** Permanent skill bonuses from equipment: [skill, levels]. */
   skill_bonus: [string, number][];
+  /** Skills grow only from use (survivors): no experience allocation or training toggles. */
+  use_based: boolean;
+  /** Practical and social skills (dce-skills.cc), the whole roster. */
+  pskills: PracticalSkill[];
+}
+
+export interface PracticalSkill {
+  id: string;
+  name: string;
+  /** Level in tenths (0-270). */
+  l: number;
+  /** What it is used for. */
+  use?: string;
 }
 
 /** A map of the current floor the crawler has visited or knows an entrance to. */
@@ -404,6 +417,8 @@ function parseCrawler(value: unknown): CrawlerInfo | null {
     district: typeof c.district === 'string' ? c.district : '',
     safe: !!c.safe,
     skill_bonus: Array.isArray(c.skill_bonus) ? c.skill_bonus : [],
+    use_based: c.use_based === true,
+    pskills: Array.isArray(c.pskills) ? c.pskills : [],
   };
 }
 
@@ -502,6 +517,9 @@ export interface MonsterDescription {
 
 export interface CellDescription {
   kind: 'cell';
+  /** The cell asked about (map coordinates, as the client has them). */
+  x: number;
+  y: number;
   unknown?: boolean;
   feat?: string;
   visible?: boolean;

@@ -307,6 +307,24 @@ static void _write_crawler()
         tiles.json_close_array();
     }
     tiles.json_close_array();
+
+    // Survivors learn by doing: no experience allocation, no training
+    // toggles (dce-skills.cc). Practical and social skills, whole roster.
+    tiles.json_write_bool("use_based", dce_use_based_skills());
+    tiles.json_open_array("pskills");
+    const vector<pair<string, string>> uses = dce_pskill_lines(true);
+    const vector<string> &ids = dce_pskill_ids();
+    for (size_t i = 0; i < ids.size(); ++i)
+    {
+        tiles.json_open_object();
+        tiles.json_write_string("id", ids[i]);
+        tiles.json_write_string("name", dce_pskill_name(ids[i]));
+        tiles.json_write_int("l", dce_pskill10(ids[i]));
+        if (i < uses.size())
+            tiles.json_write_string("use", uses[i].second);
+        tiles.json_close_object();
+    }
+    tiles.json_close_array();
     tiles.json_close_object();
 }
 
@@ -768,11 +786,13 @@ void dce_ui_send_item_desc(const item_def &item, int slot, int floor_index)
     tiles.finish_message();
 }
 
-void dce_ui_send_cell_desc(const coord_def &pos)
+void dce_ui_send_cell_desc(const coord_def &origin, const coord_def &pos)
 {
     tiles.json_open_object();
     tiles.json_write_string("msg", "ra_desc");
     tiles.json_write_string("kind", "cell");
+    tiles.json_write_int("x", pos.x - origin.x);
+    tiles.json_write_int("y", pos.y - origin.y);
     if (!in_bounds(pos) || !env.map_knowledge(pos).seen())
     {
         tiles.json_write_bool("unknown", true);

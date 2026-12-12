@@ -29,6 +29,6 @@ void dce_ui_write_events(const coord_def &origin);
 /// One-off description messages ("ra_desc") for the interface's inspection
 /// panels. They take no game time.
 void dce_ui_send_item_desc(const item_def &item, int slot, int floor_index);
-void dce_ui_send_cell_desc(const coord_def &pos);
+void dce_ui_send_cell_desc(const coord_def &origin, const coord_def &pos);
 
 #endif

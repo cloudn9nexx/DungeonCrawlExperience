@@ -78,6 +78,8 @@ export interface MenuInfo {
   always: boolean;
   /** The keys the menu's key help lists (item menus: describe, modes). */
   keys?: MenuKeyHelp;
+  /** The menu's title, plain text. */
+  title?: string;
 }
 
 /**
@@ -458,5 +460,10 @@ function menuInfo(message: WebTilesMessage): MenuInfo {
     // Its first hotkey is the item's key (menu.cc webtiles_write_item).
     always: items.some((item) => Array.isArray(item?.hotkeys) && item.hotkeys[0] === 'A'.charCodeAt(0)),
     keys: menuKeyHelp(message.more),
+    title: plainText(
+      typeof (message.title as { text?: unknown } | undefined)?.text === 'string'
+        ? ((message.title as { text: string }).text)
+        : '',
+    ).trim(),
   };
 }

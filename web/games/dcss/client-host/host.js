@@ -979,8 +979,8 @@
       // Skip the cell's black fill and bars: just the sprite.
       r.ctx.fillRect = function () {};
       var t = map_cell.t;
-      var clone = $.extend({}, map_cell, {
-        t: $.extend({}, t, { bg: 0, cloud: 0, ov: undefined, icons: [], flv: { f: 0, s: 0 } }),
+      var clone = Object.assign({}, map_cell, {
+        t: Object.assign({}, t, { bg: 0, cloud: 0, ov: undefined, icons: [], flv: { f: 0, s: 0 } }),
         flc: 0,
         mon: map_cell.mon,
       });

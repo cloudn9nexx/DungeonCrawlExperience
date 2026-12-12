@@ -955,6 +955,22 @@ function menuControls(menu: MenuInfo | null | undefined): TouchControlLayout {
       palette: PALETTE,
     };
   }
+  // The survivor's starting attribute split (dce-crawler.cc): a tap on an
+  // attribute adds a point; these take one back (A-E) and finish (z).
+  if (menu?.title && /more attribute points?\b.*take back/i.test(menu.title)) {
+    return {
+      actions: [
+        a(`${KEY}z`, { label: 'Done', emphasis: 'primary' }),
+        a(`${KEY}A`, { label: '− Str' }),
+        a(`${KEY}B`, { label: '− Dex' }),
+        a(`${KEY}C`, { label: '− Con' }),
+        a(`${KEY}D`, { label: '− Int' }),
+        a(`${KEY}E`, { label: '− Cha' }),
+        a('cancel', { label: 'Back' }),
+      ],
+      palette: PALETTE,
+    };
+  }
   // Multi-select menus (pick up, drop): select items, then accept.
   if (menu && (menu.tag === 'pickup' || menu.flags & MenuFlag.MULTISELECT)) {
     return {

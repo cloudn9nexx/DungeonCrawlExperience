@@ -47,6 +47,12 @@ export function linkKindName(kind: number): string {
   return kind === LinkKind.DESCENT ? 'Way down' : (LINK_STYLE[kind]?.label ?? 'Passage');
 }
 
+/** A district's name as it fits its region's label. */
+function shortName(name: string): string {
+  const text = name.replace(/^the\s+/i, '').toUpperCase();
+  return text.length > 19 ? `${text.slice(0, 18)}…` : text;
+}
+
 interface Placed {
   map: WorldMap;
   x: number;
@@ -123,10 +129,10 @@ export function districtMap(world: WorldInfo, onSelect?: (map: WorldMap) => void
         {
           x: x0 + 9,
           y: y0 + 17,
-          'font-size': 11,
+          'font-size': 10,
           fill: visited ? '#D9DEE5' : '#8D97A5',
         },
-        [maps[0]!.d.toUpperCase().slice(0, 18)],
+        [shortName(maps[0]!.d)],
       ),
     );
     if (cleared)
@@ -206,7 +212,7 @@ export function districtMap(world: WorldInfo, onSelect?: (map: WorldMap) => void
         svg('title', {}, ['Safe room seen here']),
       );
     if (map.entry)
-      group.append(svg('text', { x, y: y - 12, 'font-size': 8, fill: '#42D9CF', 'text-anchor': 'middle' }, ['LANDING']));
+      group.append(svg('text', { x, y: y + (map.pit || map.guild || map.side ? 27 : 19), 'font-size': 8, fill: '#42D9CF', 'text-anchor': 'middle' }, ['LANDING']));
     if (map.pit)
       group.append(svg('text', { x, y: y + 18, 'font-size': 8, fill: '#D74747', 'text-anchor': 'middle' }, ['PIT']));
     if (map.guild)

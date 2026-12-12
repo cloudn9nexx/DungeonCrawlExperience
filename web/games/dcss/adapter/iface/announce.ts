@@ -89,6 +89,12 @@ export class Announcer {
     setTimeout(() => this.#dropBanner(node), 4200 + Math.min(3000, text.length * 25));
   }
 
+  /** Removes banners saying this (a broadcast is about to say it bigger). */
+  dropBanners(text: string): void {
+    for (const node of [...this.banners.children] as HTMLElement[])
+      if (node.querySelector('.wt-banner__text')?.textContent === text) this.#dropBanner(node);
+  }
+
   #dropBanner(node: HTMLElement): void {
     if (!node.isConnected || node.dataset.out) return;
     node.dataset.out = 'true';

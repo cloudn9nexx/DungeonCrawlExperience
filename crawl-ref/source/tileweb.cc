@@ -653,7 +653,7 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
         }
         else if (x.node && x->tag == JSON_NUMBER && y.node && y->tag == JSON_NUMBER)
         {
-            dce_ui_send_cell_desc(coord_def((int) x->number_, (int) y->number_)
+            dce_ui_send_cell_desc(m_origin, coord_def((int) x->number_, (int) y->number_)
                                   + m_origin);
         }
     }

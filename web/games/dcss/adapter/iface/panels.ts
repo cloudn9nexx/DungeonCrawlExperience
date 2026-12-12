@@ -606,17 +606,22 @@ export class Panels {
     }
 
     // Permanent skills.
-    const learnt = view.ui.skills.filter((skill) => skill.level > 0);
+    const learnt = [
+      ...view.ui.skills.filter((skill) => skill.level > 0).map((skill) => `${skill.name} ${tenths(skill.effective)}`),
+      ...(c?.pskills ?? []).filter((skill) => skill.l > 0).map((skill) => `${skill.name} ${tenths(skill.l)}`),
+    ];
     const skills = h('div', {}, [
-      this.#section('Skills', `${learnt.length} learnt`),
+      this.#section('Permanent skills', `${learnt.length} learnt`),
       learnt.length
         ? h(
             'div',
             { class: 'wt-attrs-list' },
-            learnt.map((skill) => h('span', { text: `${skill.name} ${tenths(skill.effective)}` })),
+            learnt.map((text) => h('span', { text })),
           )
         : h('p', { class: 'wt-empty', text: 'No skills yet. Hit things; it helps.' }),
-      this.#button('Manage training', () => this.show('skills'), { style: 'margin-top:6px' }),
+      this.#button(view.ui.crawler?.use_based ? 'All skills' : 'Manage training', () => this.show('skills'), {
+        style: 'margin-top:6px',
+      }),
     ]);
 
     // Equipment and its bonuses.
@@ -738,6 +743,10 @@ export class Panels {
   // --------------------------------------------------------------- skills
 
   #skills(body: HTMLElement, view: PanelView): void {
+    if (view.ui.crawler?.use_based) {
+      this.#survivorSkills(body, view);
+      return;
+    }
     const host = this.#host;
     const auto = view.ui.auto_training;
     const fixed = view.ui.fixed_training;
@@ -794,6 +803,60 @@ export class Panels {
       if (this.#skillTarget?.id === skill.id) list.append(h('li', {}, [this.#targetStepper(skill)]));
     }
     body.append(list);
+  }
+
+  /**
+   * Survivors learn by doing: every skill grows from use, so there is
+   * nothing to steer. Combat and magic skills the crawler has met, then the
+   * practical and social roster; a skill is discovered once it has a level.
+   */
+  #survivorSkills(body: HTMLElement, view: PanelView): void {
+    body.append(
+      h('p', {
+        class: 'wt-note',
+        text: 'You learn by doing. Every skill below improves when you use it; nothing here needs managing.',
+      }),
+    );
+    const native = view.ui.skills.filter((skill) => skill.level > 0 || skill.shown);
+    const level = (tenthsValue: number) => (tenthsValue > 0 ? tenths(tenthsValue) : '—');
+    const row = (name: string, value: number, meta: string, progress: number | null, image: string | null) =>
+      h(
+        'div',
+        { class: 'wt-row', 'data-off': value > 0 ? undefined : 'true', 'data-skill': name, style: 'cursor:default' },
+        [
+          image ? h('img', { src: image, alt: '' }) : h('span', { class: 'wt-box-glyph', text: name.charAt(0) }),
+          h('span', { class: 'wt-row__main' }, [
+            h('span', { class: 'wt-row__name' }, [name, ' ', h('b', { class: 'wt-num', text: level(value) })]),
+            h('span', { class: 'wt-row__meta', text: value > 0 ? meta : `Undiscovered · ${meta}` }),
+            progress !== null ? h('span', { class: 'wt-progress', style: `--v:${progress / 100}` }, [h('i')]) : null,
+          ]),
+        ],
+      );
+    body.append(this.#section('Combat & magic', `${native.filter((skill) => skill.level > 0).length} discovered`));
+    const list = h('ul', { class: 'wt-list', 'data-testid': 'wt-skills-native' });
+    for (const skill of native)
+      list.append(
+        h('li', {}, [
+          row(
+            skill.name,
+            skill.effective,
+            `Aptitude ${aptitude(skill.apt)}`,
+            skill.level > 0 ? skill.progress : null,
+            this.#host.tile([skill.tile], skill.tex),
+          ),
+        ]),
+      );
+    if (!native.length) list.append(h('li', { class: 'wt-empty', text: 'Nothing yet. Fight something.' }));
+    body.append(list);
+    const practical = view.ui.crawler?.pskills ?? [];
+    if (practical.length) {
+      body.append(
+        this.#section('Practical & social', `${practical.filter((skill) => skill.l > 0).length} discovered`),
+      );
+      const plist = h('ul', { class: 'wt-list', 'data-testid': 'wt-skills-practical' });
+      for (const skill of practical) plist.append(h('li', {}, [row(skill.name, skill.l, skill.use ?? '', null, null)]));
+      body.append(plist);
+    }
   }
 
   #skillRow(skill: SkillInfo, fixed: boolean): HTMLElement {
@@ -1192,10 +1255,10 @@ export class Panels {
         h('div', {}, [
           this.#section('Crawler'),
           h('ul', { class: 'wt-list' }, [
-            h('li', {}, [tile('Skills', 'skills', go('skills'))]),
-            h('li', {}, [tile('Achievements', 'feats', go('feats'), { 'data-badge': view.ui.unopened_boxes || undefined })]),
-            h('li', {}, [tile('Comms', 'comms', go('comms'))]),
-            view.ui.floor.length ? h('li', {}, [tile(`Underfoot (${view.ui.floor.length})`, 'ground', go('ground'))]) : null,
+            h('li', {}, [tile('Skills', 'skills', go('skills'), { 'data-panel': 'skills' })]),
+            h('li', {}, [tile('Achievements', 'feats', go('feats'), { 'data-badge': view.ui.unopened_boxes || undefined, 'data-panel': 'feats' })]),
+            h('li', {}, [tile('Comms', 'comms', go('comms'), { 'data-panel': 'comms' })]),
+            view.ui.floor.length ? h('li', {}, [tile(`Underfoot (${view.ui.floor.length})`, 'ground', go('ground'), { 'data-panel': 'ground' })]) : null,
             h('li', {}, [tile('Full character file', 'hero', () => this.#act(() => host.keys(['%'])))]),
             h('li', {}, [tile('Traits & mutations', 'hero', () => this.#act(() => host.keys(['A'])))]),
             h('li', {}, [tile('Religion', 'powers', () => this.#act(() => host.keys(['^'])))]),

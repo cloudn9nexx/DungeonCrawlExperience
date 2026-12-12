@@ -9,3 +9,7 @@ games.d/
 
 # Browser build output (web/games/dcss/scripts/build.sh)
 crawl-ref/source/crawl.wasm
+
+# Local playtest output and agent worktrees (scratch)
+/pt-out/
+/.claude/worktrees/

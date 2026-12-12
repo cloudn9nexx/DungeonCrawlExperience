@@ -28,6 +28,7 @@
 #include "rltiles/tiledef-dngn.h"
 #include "tileview.h"
 #include "view.h"
+#include "dsystem.h"
 
 static const char *VAULT_PLACEMENT_METATABLE = "crawl.vault-placement";
 
@@ -1786,8 +1787,38 @@ LUAFN(dgn_state_is_descent)
     return 1;
 }
 
+// Crawler world graph, for tests and tools: "M idx floor district flags
+// tier" and "L a b kind" lines, then "H idx" for the current map.
+LUAFN(dgn_dce_world)
+{
+    string out;
+    for (int m = 0; m < dce_world_map_count(); ++m)
+    {
+        out += make_stringf("M %d %d %s %d %d\n", m, dce_map_floor(m),
+                            dce_map_district(m).c_str(), dce_map_flags(m),
+                            dce_map_tier(m));
+    }
+    for (int l = 0; l < dce_link_count(); ++l)
+    {
+        int a, b, kind;
+        dce_link_ends(l, a, b, kind);
+        out += make_stringf("L %d %d %d\n", a, b, kind);
+    }
+    out += make_stringf("H %d\n", dce_world_map(level_id::current()));
+    lua_pushstring(ls, out.c_str());
+    return 1;
+}
+
+LUAFN(dgn_dce_links_here)
+{
+    lua_pushstring(ls, dce_world_links_here().c_str());
+    return 1;
+}
+
 const struct luaL_Reg dgn_dlib[] =
 {
+{ "dce_world", dgn_dce_world },
+{ "dce_links_here", dgn_dce_links_here },
 { "reset_level", _dgn_reset_level },
 
 { "name", dgn_name },

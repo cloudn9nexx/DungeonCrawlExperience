@@ -1690,6 +1690,8 @@ static void _take_stairs(bool down)
     // A passage between districts goes either way: < or >.
     if (dce_passage_at(you.pos()))
         down = true;
+    if (dce_descent_sealed(you.pos()))
+        return;
     ASSERT(!crawl_state.game_is_arena());
     ASSERT(!crawl_state.arena_suspended);
 

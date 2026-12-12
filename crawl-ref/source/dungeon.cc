@@ -1522,8 +1522,11 @@ static bool _valid_dungeon_level()
     // D:1 only.
     // Also, what's the point of this check?  Regular connectivity should
     // do that already.
-    if (player_in_branch(BRANCH_DUNGEON) && you.depth == 1)
+    if (player_in_branch(BRANCH_DUNGEON) && you.depth == 1
+        && dce_world_map(level_id::current()) < 0)
+    {
         return _is_level_stair_connected(branches[BRANCH_DUNGEON].exit_stairs);
+    }
 
     return true;
 }
@@ -7152,6 +7155,10 @@ static bool _fixup_interlevel_connectivity()
     //      this check.
 
     if (!player_in_connected_branch() || brdepth[you.where_are_you] == -1)
+        return true;
+    // Floor-world maps are joined by the world graph's own passages
+    // (dce_world_place_links), not by native stair rotation.
+    if (dce_world_map(level_id::current()) >= 0)
         return true;
     if (branches[you.where_are_you].branch_flags & brflag::islanded)
         return true;

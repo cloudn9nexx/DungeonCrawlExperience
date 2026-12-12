@@ -633,6 +633,126 @@ def scen_scavenger():
     g.p.close()
 
 
+def _block(g, code, token):
+    """Run Lua that prints "PT: <token> ..." lines; return the newest block."""
+    g.lua('crawl.mpr("PT: BEGIN")'); g.lua(code)
+    h = g.history()
+    h = h[h.rfind('PT: BEGIN'):]
+    return re.findall(r'PT: %s ([^\n]*)' % token, h)
+
+
+def world_graph(g):
+    maps, links, here = {}, [], None
+    for l in _block(g, 'pt_world()', 'W'):
+        p = l.split()
+        if p[0] == 'M':
+            maps[int(p[1])] = dict(floor=int(p[2]), dist=p[3], flags=int(p[4]), tier=int(p[5]))
+        elif p[0] == 'L':
+            links.append((int(p[1]), int(p[2]), int(p[3])))
+        elif p[0] == 'H':
+            here = int(p[1])
+    return maps, links, here
+
+
+def links_here(g):
+    out = {}
+    for l in _block(g, 'pt_links()', 'K'):
+        p = l.split()
+        if len(p) == 3:
+            out[p[0]] = (int(p[1]), int(p[2]))
+    return out
+
+
+def player_pos(g):
+    r = _block(g, 'local x, y = you.pos() crawl.mpr("PT: P " .. x .. " " .. y)', 'P')
+    return tuple(int(v) for v in r[-1].split()) if r else None
+
+
+LINK_DESCENT = 5
+WMAP_OPTIONAL, WMAP_BOSS = 2, 1
+
+
+def scen_world():
+    """Floor 1 world graph: connected, at least two independent loops,
+    settlement and scrapyard, optional side locations, two sealed
+    stairwells; every passage leads to its partner entrance and back."""
+    for seed in (5, 17, 29):
+        g = game('world%d' % seed, seed=seed)
+        maps, links, here = world_graph(g)
+        f1 = {m for m, v in maps.items() if v['floor'] == 1}
+        l1 = [(a, b, k) for a, b, k in links if a in f1 and b in f1 and k != LINK_DESCENT]
+        adj = {m: set() for m in f1}
+        for a, b, k in l1:
+            adj[a].add(b); adj[b].add(a)
+        seen, stack = {0}, [0]
+        while stack:
+            for o in adj[stack.pop()]:
+                if o not in seen:
+                    seen.add(o); stack.append(o)
+        dists = {maps[m]['dist'] for m in f1}
+        loops = len(l1) - len(f1) + 1
+        down = [a for a, b, k in links if k == LINK_DESCENT and a in f1]
+        opt = [m for m in f1 if maps[m]['flags'] & WMAP_OPTIONAL]
+        check('seed %d: Floor 1 has %d maps in %d districts, all connected' % (seed, len(f1), len(dists)),
+              seen == f1 and len(dists) >= 6 and len(f1) >= 12, '%s %s' % (sorted(seen), sorted(dists)))
+        check('seed %d: at least two independent loops (%d)' % (seed, loops), loops >= 2)
+        check('seed %d: settlement and scrapyard present' % seed, {'settlement', 'scrapyard'} <= dists, str(dists))
+        check('seed %d: two optional side locations, one tier 3' % seed,
+              len(opt) == 2 and any(maps[m]['tier'] == 3 for m in opt), str([(m, maps[m]) for m in opt]))
+        check('seed %d: two stairwells down from Floor 1' % seed, len(set(down)) == 2, str(down))
+        check('seed %d: one neighborhood boss map per district' % seed,
+              all(sum(1 for m in f1 if maps[m]['dist'] == d and maps[m]['flags'] & WMAP_BOSS) == 1 for d in dists))
+        # Walk every passage: depth-first, returning through the same one.
+        errors, bad_return, visited, sealed = [], [], {0}, []
+        g.lua('pt_clear()')
+        start = links_here(g)
+        check('seed %d: arrival shaft on the first map, crawler on it' % seed,
+              'S' in start and player_pos(g) == start['S'], '%s %s' % (start.get('S'), player_pos(g)))
+
+        def take(key, pos):
+            g.lua('pt_moveto(%d, %d)' % pos)
+            g.keys('>'); g.settle(0.6); answer_prompts(g)
+            g.lua('pt_clear()')
+
+        def visit(m, depth=0):
+            here_links = links_here(g)
+            for key, pos in here_links.items():
+                if key[0] == 'D' and not sealed:
+                    g.lua('pt_moveto(%d, %d)' % pos)
+                    mk = g.mark()
+                    g.keys('>'); g.settle(0.6)
+                    _, _, now = world_graph(g)
+                    sealed.append(now == m and g.seen(r'sealed', mk))
+            for key, pos in sorted(here_links.items()):
+                if key[0] != 'L':
+                    continue
+                a, b, k = links[int(key[1:])]
+                other = b if a == m else a
+                if other in visited:
+                    continue
+                visited.add(other)
+                take(key, pos)
+                _, _, now = world_graph(g)
+                arrive = links_here(g).get(key)
+                if now != other or player_pos(g) != arrive:
+                    errors.append('%s: map %s not %d, pos %s vs %s' % (key, now, other, player_pos(g), arrive))
+                    return
+                visit(other, depth + 1)
+                take(key, links_here(g)[key])
+                _, _, back = world_graph(g)
+                if back != m or player_pos(g) != pos:
+                    bad_return.append('%s back to %s at %s, wanted %d at %s' % (key, back, player_pos(g), m, pos))
+        visit(0)
+        hist = g.history()
+        errors += re.findall(r'(Fatal lua error[^\n]*|Builder VETO[^\n]*|ERROR in[^\n]*)', hist)
+        check('seed %d: every Floor 1 map reached through passages (%d/%d)' % (seed, len(visited), len(f1)),
+              visited == f1 and not errors, ' | '.join(errors)[:600])
+        check('seed %d: every passage returns to its own entrance' % seed, not bad_return, ' | '.join(bad_return)[:600])
+        check('seed %d: a stairwell down is sealed and the crawler stays' % seed, sealed == [True], str(sealed))
+        dump(g, 'world%d' % seed)
+        g.p.close()
+
+
 def scen_gensweep():
     """Generate every map D:1-15 for several seeds by taking the stairs;
     no Lua or builder errors, and the districts vary between games."""
@@ -684,7 +804,7 @@ SCENARIOS = {'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fu
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'explorestop': scen_explorestop}
+             'gensweep': scen_gensweep, 'world': scen_world, 'explorestop': scen_explorestop}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

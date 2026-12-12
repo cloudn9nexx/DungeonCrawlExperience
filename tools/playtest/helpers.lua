@@ -370,3 +370,6 @@ function pt_max_hd()
   crawl.mpr("PT: maxhd " .. hd .. " " .. who)
   crawl.mpr("PT: bosshd " .. (bhd or 0))
 end
+function pt_world() for l in string.gmatch(dgn.dce_world(), "[^\n]+") do crawl.mpr("PT: W " .. l) end crawl.mpr("PT: W end") end
+function pt_links() for l in string.gmatch(dgn.dce_links_here(), "[^\n]+") do crawl.mpr("PT: K " .. l) end crawl.mpr("PT: K end") end
+function pt_moveto(x, y) you.moveto(x, y) debug.los_changed() crawl.mpr("PT: at " .. x .. " " .. y) end

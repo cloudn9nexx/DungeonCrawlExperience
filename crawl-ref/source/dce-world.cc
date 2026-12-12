@@ -44,6 +44,10 @@
 #define WORLD_KEY       "dce_world"
 #define CLOSED_KEY      "dce_closed_floor"   // highest collapsed floor
 #define ARRIVE_KEY      "dce_arrive"         // entrance key to arrive at
+#define START_LINK      "S"                  // the crawler's arrival shaft
+// Major floors open to play in this build. Stairwells to later floors are
+// generated and found, but sealed.
+#define OPEN_FLOORS     1
 #define KNOWN_KEY       "dce_known_links"    // link keys seen or used
 #define LVL_LINKS       "dce_links"          // env: entrance key -> position
 
@@ -255,6 +259,14 @@ void dce_world_create()
         // are enough others; Floor 3 always has the settlement.
         vector<string> pool = dce_districts_for_floor(f);
         shuffle_array(pool);
+        // Floor 1 is the whole season: four of its own wild districts, plus
+        // a crawler settlement and a scrapyard of salvage and old labs.
+        if (f == 1)
+        {
+            pool.resize(min<size_t>(pool.size(), 4));
+            pool.insert(pool.begin() + random2(pool.size() + 1), "scrapyard");
+            pool.insert(pool.begin() + 1 + random2(pool.size()), "settlement");
+        }
         stable_partition(pool.begin(), pool.end(), [&](const string &d)
             { return find(previous.begin(), previous.end(), d) == previous.end(); });
         if (f == 3)
@@ -263,7 +275,7 @@ void dce_world_create()
             if (it != pool.end())
                 rotate(pool.begin(), it, it + 1);
         }
-        const int want = f == 1 ? 4 : f >= WORLD_FLOORS ? 3 : f == 4 ? 4 : 5;
+        const int want = f == 1 ? 6 : f >= WORLD_FLOORS ? 3 : f == 4 ? 4 : 5;
         const int n = min((int)pool.size(), want);
         pool.resize(n);
         previous = pool;
@@ -297,8 +309,10 @@ void dce_world_create()
         for (int k = 0; k < n; ++k)
         {
             int nm = 1 + (x_chance_in_y(2, 3) ? 1 : 0);
-            if (pool[k] == "settlement" || f == 1 && k < 2)
+            if (pool[k] == "settlement")
                 nm = 2;
+            else if (f == 1)
+                nm = 2 + (one_chance_in(3) ? 1 : 0);
             if (f >= 2 && nm == 2 && one_chance_in(4))
                 nm = 3;
             for (int i = 0; i < nm; ++i)
@@ -339,20 +353,44 @@ void dce_world_create()
             else
                 spare.push_back(e);
         }
-        bool looped = false;
+        // Loops: every floor has at least two independent ones (Floor 1)
+        // or one (later floors). Spare neighbour edges come first; when the
+        // regional arrangement has too few, long crawlways join districts
+        // two regions apart, under whatever lies between.
+        const int want_loops = f == 1 ? 2 : 1;
+        int loops = 0;
         for (const auto &e : spare)
-            if (x_chance_in_y(2, 3))
-                chosen.push_back(e), looped = true;
-        if (!looped && !spare.empty())
-            chosen.push_back(spare[0]);
+            if (loops < want_loops || x_chance_in_y(2, 3))
+                chosen.push_back(e), ++loops;
+        vector<pair<int, int>> longs;
+        for (int i = 0; i < n; ++i)
+            for (int j = i + 1; j < n; ++j)
+                if ((cell[i] - cell[j]).abs() >= 2)
+                    longs.emplace_back(i, j);
+        shuffle_array(longs);
+        vector<pair<int, int>> long_chosen;
+        for (const auto &e : longs)
+        {
+            if (loops >= want_loops)
+                break;
+            long_chosen.push_back(e), ++loops;
+        }
         for (const auto &e : chosen)
         {
             const vector<int> &ma = dmaps[e.first], &mb = dmaps[e.second];
             links.push_back({ ma[random2(ma.size())], mb[random2(mb.size())],
                               _terrain_link(pool[e.first], pool[e.second]) });
         }
+        for (const auto &e : long_chosen)
+        {
+            const vector<int> &ma = dmaps[e.first], &mb = dmaps[e.second];
+            links.push_back({ ma[random2(ma.size())], mb[random2(mb.size())],
+                              LINK_CRAWLWAY });
+        }
 
-        // An optional dead end: a side location off one district.
+        // Optional dead ends: side locations off a district. Floor 1 has
+        // two; the second is dangerous ground well above its surroundings.
+        for (int o = 0; o < (f == 1 ? 2 : 1); ++o)
         {
             const int k = random2(n);
             const int host = dmaps[k][random2(dmaps[k].size())];
@@ -408,9 +446,19 @@ void dce_world_create()
             maxd = max(maxd, dist[m]);
         for (int m = first_map; m < last_map; ++m)
         {
-            maps[m].tier = min(2, max(0, dist[m]) * 3 / (maxd + 1));
+            // Floor 1 spans four tiers; later floors three.
+            const int tiers = f == 1 ? 4 : 3;
+            maps[m].tier = min(tiers - 1, max(0, dist[m]) * tiers / (maxd + 1));
             if (maps[m].flags & WMAP_OPTIONAL)
-                maps[m].tier = min(2, maps[m].tier + 1);
+                maps[m].tier = min(tiers - 1, maps[m].tier + 1);
+        }
+        if (f == 1)
+        {
+            // The second side location is the dangerous one.
+            int seen_opt = 0;
+            for (int m = first_map; m < last_map; ++m)
+                if ((maps[m].flags & WMAP_OPTIONAL) && ++seen_opt == 2)
+                    maps[m].tier = 3;
         }
 
         // Stairwells down: the farthest reachable map, then the farthest in
@@ -468,6 +516,7 @@ void dce_world_create()
     // Record it.
     CrawlHashTable &w = you.props[WORLD_KEY].get_table();
     w["nfloors"] = WORLD_FLOORS;
+    you.props[ARRIVE_KEY] = START_LINK;
     CrawlVector &mf = w["m_floor"].new_vector(SV_INT);
     CrawlVector &md = w["m_dist"].new_vector(SV_STR);
     CrawlVector &mg = w["m_flags"].new_vector(SV_INT);
@@ -586,6 +635,10 @@ void dce_world_place_links()
             need.emplace_back(_link_key('L', l), DNGN_STONE_STAIRS_DOWN_I);
     }
 
+    // The crawler's first map: the shaft they were dropped through.
+    if (m == 0)
+        need.emplace(need.begin(), string(START_LINK), DNGN_STONE_ARCH);
+
     // The builder's stairs and hatches are connected to the whole level:
     // reuse their spots, spread apart.
     vector<coord_def> spots;
@@ -685,6 +738,20 @@ static string _link_at(const coord_def &p)
     return "";
 }
 
+/// This map's entrances as "key x y" lines (tests and tools).
+string dce_world_links_here()
+{
+    string out;
+    if (!env.properties.exists(LVL_LINKS))
+        return out;
+    for (const auto &e : env.properties[LVL_LINKS].get_table())
+    {
+        const coord_def c = _pos_decode(e.second.get_int());
+        out += make_stringf("%s %d %d\n", e.first.c_str(), c.x, c.y);
+    }
+    return out;
+}
+
 bool dce_passage_at(const coord_def &p)
 {
     const string k = _link_at(p);
@@ -696,6 +763,22 @@ bool dce_descent_at(const coord_def &p)
 {
     const string k = _link_at(p);
     return !k.empty() && k[0] == 'D';
+}
+
+/// A stairwell down to a floor this build doesn't open. Says so.
+bool dce_descent_sealed(const coord_def &p)
+{
+    const string k = _link_at(p);
+    if (k.empty() || k[0] != 'D')
+        return false;
+    int a, b, kind;
+    dce_link_ends(atoi(k.c_str() + 1), a, b, kind);
+    if (dce_map_floor(b) <= OPEN_FLOORS)
+        return false;
+    mprf(MSGCH_GOD, "<lightcyan>[SYSTEM]</lightcyan> Stairwell to Floor %d "
+         "registered. Access is sealed for this season. Floor 1 is all "
+         "there is, crawler; make it count.", dce_map_floor(b));
+    return true;
 }
 
 level_id dce_passage_destination(const coord_def &p, bool for_real)
@@ -750,9 +833,11 @@ int dce_passage_kind(const coord_def &p)
     const string k = _link_at(p);
     if (k.empty())
         return -1;
+    if (k[0] == 'A' || k == START_LINK)
+        return LINK_LANDING;
     int a, b, kind;
     dce_link_ends(atoi(k.c_str() + 1), a, b, kind);
-    return k[0] == 'A' ? LINK_LANDING : kind;
+    return kind;
 }
 
 string dce_passage_description(const coord_def &p)
@@ -760,6 +845,8 @@ string dce_passage_description(const coord_def &p)
     const string k = _link_at(p);
     if (k.empty())
         return "";
+    if (k == START_LINK)
+        return "collapsed shaft you were dropped through";
     const int l = atoi(k.c_str() + 1);
     int a, b, kind;
     dce_link_ends(l, a, b, kind);

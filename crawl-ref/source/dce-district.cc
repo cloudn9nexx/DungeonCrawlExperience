@@ -806,7 +806,9 @@ void dce_district_place_vaults()
     if (!(flags & WMAP_OPTIONAL))
     {
         // The first room always has a guide on duty (the cell has none).
-        if (floor >= 2)
+        // Merchants work out of the settlement's rooms, and anywhere from
+        // Floor 2.
+        if (floor >= 2 || string(d->id) == "settlement")
             _place_safe_room(RANDOM_ELEMENT(market_rooms));
         else
             _place_safe_room(basic_rooms[random2(2)]);
@@ -819,13 +821,16 @@ void dce_district_place_vaults()
     // Constituent locations: the settlement's own, and the side locations
     // off each floor. Their residents (mutants, hulks, raiders) are beyond
     // an introductory floor, so they start on Floor 2.
+    // On Floor 1 the settlement is always there; labs, flooded concourses,
+    // fungal caverns and ruins hold the side locations and, now and then,
+    // the deeper maps of their districts.
     for (const char *loc : d->locations)
     {
-        if (floor >= 2 && (string(d->id) == "settlement"
-                           || (flags & WMAP_OPTIONAL) || one_chance_in(4)))
-        {
+        const bool settled = string(d->id) == "settlement";
+        const bool chance = floor >= 2 ? one_chance_in(4)
+                                       : _tier(here) >= 2 && one_chance_in(3);
+        if (settled || (flags & WMAP_OPTIONAL) || chance)
             _place_named(loc);
-        }
     }
 
     // The System's challenge pylon: one map per floor offers it.

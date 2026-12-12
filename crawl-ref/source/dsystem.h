@@ -125,7 +125,9 @@ struct dce_raw_place_guard
 };
 void dce_world_place_links();
 bool dce_passage_at(const coord_def &p);
+string dce_world_links_here();
 bool dce_descent_at(const coord_def &p);
+bool dce_descent_sealed(const coord_def &p);
 int dce_passage_kind(const coord_def &p);
 level_id dce_passage_destination(const coord_def &p, bool for_real);
 bool dce_arrival_pos(coord_def &pos);

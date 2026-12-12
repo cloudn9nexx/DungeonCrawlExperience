@@ -106,6 +106,7 @@ async function until(page, fn, timeout, label) {
       for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
     }
   };
+  const statDone = new Set();
   const t0 = Date.now();
   while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && depth < 6 && !dead) {
     s = await dbg(page);
@@ -115,8 +116,10 @@ async function until(page, fn, timeout, label) {
       console.log('   last messages before death:\n     ' + text.trim().split('\n').slice(-14).join('\n     '));
       break;
     }
-    if (/Increase \(S\)trength, \(I\)ntelligence, or \(D\)exterity\?\s*$/.test(s.text)
-        || (s.context !== 'map' && /Increase \(S\)trength/.test(s.text.slice(-120)))) { await keys('s', 600); continue; }
+    // Level-up stat prompt: answer once per level (old prompts stay in the text).
+    const lv = [...s.text.matchAll(/You have reached level (\d+)!/g)].pop()?.[1];
+    if (lv && !statDone.has(lv) && /Increase \(S\)trength/.test(s.text.slice(s.text.lastIndexOf('reached level ' + lv)))) {
+      statDone.add(lv); await keys('s', 600); continue; }
     if (s.context !== 'map') { await keys('Escape'); continue; }
     if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.8 && !(s.map?.hostiles)) { await keys('5', 2500); steps++; continue; }
     if (s.map?.hostiles && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300))) {

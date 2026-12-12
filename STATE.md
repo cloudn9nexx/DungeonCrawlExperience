@@ -58,7 +58,22 @@ Verified (2026-12-11):
 - Console play (`tools/playtest/run_crawler.py`, 5 species/backgrounds): 31/31 checks: each gun fires as
   designed; achievements award once; box cancel/save/reload keeps identical contents; settlement betrayal
   persists after reload; rescue; System interventions during a 6-floor stair descent.
-- Browser: see the preview section below.
+- Browser (`tools/playtest/browser.cjs`, local build and the branch preview, Playwright Chromium, phone =
+  Pixel 7 emulation with touch, desktop = 1366×850; builds Gargoyle Fighter, Troll Brigand, Octopode/Human
+  Hunter, Minotaur Fighter, Merfolk Gladiator): no page errors; character creation; System greeting at start;
+  First Blood awards a box into the pack; hero panel lists achievements; box opened from its bag card → choice
+  menu → item taken into the pack (phone and desktop); D:1→D:2 by ordinary play; scrap drone met in play.
+  Title "Working Title" on launcher, header and tab.
+Not verified / limitations (this branch):
+- Real phones. Bots are weak fighters and usually die on D:1–3 to ordinary DCSS monsters, so regions, guns and
+  later System interventions were verified in the console suite, not in browser play.
+- No new species or body types in this pass; no new starting class (by design).
+- Regions place on about 60% of D:2–13 levels in the generation test; may want tuning after playtest.
+- A missed shot at a settler is not treated as betrayal; only hits are.
+- Engine win condition is still DCSS's Orb; branch names and most item/monster text are still DCSS's.
+- Look: new tiles are recoloured/redrawn DCSS-style 32×32 art; no wider visual overhaul yet.
+- Save version bumped (enums appended, `TAG_MINOR_CRAWLER_EXPANSION`): production cannot load branch saves; loading a
+  production save in this branch is not tested. Each address keeps its own saves.
 
 ## Verified on the live preview (Playwright Chromium; "phone" = Pixel 7 emulation with touch, "desktop" = 1366×850)
 | Check | Phone | Desktop |

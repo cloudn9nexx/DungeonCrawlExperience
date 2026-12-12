@@ -81,6 +81,7 @@ bool dsys_item_from_box(const item_def &item);
 /// Major floor number for a level (1-based), or 0 if not a district level.
 int dce_floor_of(const level_id &lid);
 int dce_floor_here();
+int dce_band_cap();
 bool dce_district_level(const level_id &lid);
 bool dce_in_district();
 /// District id/name of a level ("" if none).

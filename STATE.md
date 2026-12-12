@@ -1,7 +1,7 @@
 # STATE
 
-_Last updated: 2026-12-11 (gameplay expansion branch `ccr-39aaadc0-8y0edn`: regions, firearms, enemies, System
-achievements and reward boxes, inhabitants; not merged)_
+_Last updated: 2026-12-12 (branch `ccr-0600f8b0-anwqul`: districts, graded reward boxes, safe rooms, advancement
+items, companions, event-driven System; built on `ccr-39aaadc0-8y0edn` 2eba93a; not merged)_
 
 ## Implementation
 - Unmodified Dungeon Crawl Stone Soup 0.34.1 compiled to WebAssembly; runs only in the player's browser
@@ -32,7 +32,59 @@ achievements and reward boxes, inhabitants; not merged)_
 - Sessions reach the site through personal cloud environment `dungeoncrawlexperience` (exact-host allowlist;
   add each new preview host before testing it).
 
-## Gameplay expansion branch `ccr-39aaadc0-8y0edn` (not merged; isolated preview address)
+## Dungeon structure branch `ccr-0600f8b0-anwqul` (not merged; preview `site-ccr-0600f8b0-anwqul`)
+Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,
+`dat/mons/safe-room-guide.yaml`. Save minor `TAG_MINOR_DCE_DISTRICTS` (enums appended).
+Implemented:
+- Major floors: 3 tactical maps each (D:1–3 = Floor 1 … D:13–15 = Floor 5). Each map is a district drawn from
+  17 (Goblin Warrens, Vermin Burrows, Mushroom Grotto, Bone Yard, Flooded Drains, Orc Stronghold, Gnoll Hunting
+  Grounds, Insect Hive, Catacombs, Scrapyard, Raider Territory, Crawler Settlement, Sunken Ruins, Orc Warcamp,
+  Collapsed Galleries, Drowned Halls, Ember Forges); plan fixed per game in the save. A district sets layout
+  (its own layout maps), floor/wall tiles, dressing (water, mould, graves, scrap), resources, ordinary monster
+  placement (11/12 of picks; 1/12 from the wider dungeon), escorts, calm strays (companion candidates), its
+  locations (the 7 old region vaults, from Floor 2) and its safe rooms. Floor 1 is introductory: residents
+  HD ≤2 on map 1, ≤3 on map 2; packs capped at 1/2/3 followers per map; boss escort 0/1/2.
+- Bosses: a named neighborhood boss per district; borough boss (Floor 2+, roaming), city boss (Floor 3+),
+  province boss (Floor 5). Populations replenish until the district's boss dies, then stop; survivors stay.
+  Boss/cleared state per level and in `you.props`; hero panel "Where you are" shows it.
+- Stairs: only the last map's down stairs is described as "stairwell down to Floor N"; the others are
+  "passage on to <district>". Floor transitions announced by the System; district intro on arrival.
+- Scavengers (rats, jackals, hounds, necrophages, hogs, gnoll boudas, etc.) walk to abandoned corpses and devour them; corpses are harvested
+  for crafting materials at workbenches.
+- Reward boxes (`dce-reward.cc`): 6 grades × categories (Adventurer, Weapon, Ranged Weapon, Apparel, Magic,
+  Skill, Crafting, Engineering, Companion, Quest, Boss, deed-specific). Contents rolled when awarded and stored
+  in the box; opening delivers everything (items, gold, skill potions, spells, recipes, upgrades); no choice
+  menu. Open only in a safe room (one or all); cannot be dropped or sold; destroyed on death; box gear
+  uncursed; what does not fit stays in the opened box ("N waiting") across saves. Assignments per task:
+  first kill and first descent route Bronze Adventurer; stronger foe Gold box by kill method; deliberate trap
+  kill Engineering; boss ranks Bronze→Legendary Boss. Rewards for unknown potions/scrolls, low HP and full
+  clears removed; several achievements pay knowledge or nothing.
+- Safe rooms (`dce-saferoom.cc`): marked protected area (sanctuary flag) incl. its door; hostiles do not
+  enter or follow; no attacks or offensive effects across the boundary; no auto-heal. Facilities: bed (rest),
+  healer, workbench (craft/upgrade), merchant, guide (explains box opening, crafting, companions, guild when
+  relevant; topics on request), Floor 3 guild (earned race/class choice, adds to existing skills).
+- Advancement (`dce-advance.cc`): skill potion (+1 named skill, permanent); tome (spell learned on pickup,
+  tome crumbles); spell scroll (one cast, teaches nothing); equipment skill bonus (ring of the Brawler +3
+  Unarmed Combat, counted only while worn, applies to unarmed attacks); equipment-granted spell (gone on
+  removal unless learned); recipes; upgrade components.
+- Companions (`dce-companion.cc`): bonding treat calms then bonds a non-hostile eligible creature; companion
+  level 1, advances from its kills (player gets XP), abilities by level; companion carrier carries it between
+  major floors; strays in ordinary populations.
+- System (`dsystem.cc`): arrival lottery removed; reacts to first discoveries, exceptional victories, trap and
+  companion kills (kill attribution for deliberate traps/indirect kills), boss encounters, crafting, quests,
+  floor transitions. Player trap kits (spike trap). Optional challenge pits: survive a wave, then accept a
+  bigger wave for a better reward or leave with what was earned.
+Verified (2026-12-12, native debug build, `tools/playtest/run_crawler.py`): RESULTS_CONSOLE
+Browser (local build, `tools/playtest/browser.cjs`, Playwright Chromium; phone = Pixel 7 emulation): RESULTS_BROWSER
+Not verified / open:
+- Real phones. Research documents (K125–133, DCC-22..28, Floor sections) are not in this repository; this
+  work follows the task text only.
+- Escalate: Floor 3 guild race/class choice coexists with the start-screen species/background choice; country
+  boss never placed (only 5 floors); district links are linear (one passage each way); Floor 3 quests are the
+  existing settlement/rescue/raider ones; spells granted by equipment use spell levels.
+- Saves from `ccr-39aaadc0-8y0edn` load (minor bump) but levels generated there have no districts or safe rooms.
+
+## Gameplay expansion branch `ccr-39aaadc0-8y0edn` (base of the branch above; its arrival interventions and choose-one boxes are replaced there)
 Implemented (engine code in `crawl-ref/source/dsystem.cc` unless named):
 - Regions: 7 vaults in `dat/des/crawler/regions.des` (Flooded Concourse, Overgrown Ruins, Crawler Settlement,
   Raider Camp, Fungal Cavern, Abandoned Laboratory, Scrapyard), tag `crawler_region`, ordinary D:2–14 generation,

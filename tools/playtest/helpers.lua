@@ -356,3 +356,14 @@ function pt_corpse_near(n)
   end
   crawl.mpr("PT: corpse none")
 end
+
+function pt_max_hd()
+  local hd, who = 0, "none"
+  for m in iter.mons_rect_iterator(dgn.point(1, 1),
+                                   dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
+    if not m.wont_attack and not m.has_prop("dce_boss_rank") and m.hd > hd then
+      hd, who = m.hd, m.name
+    end
+  end
+  crawl.mpr("PT: maxhd " .. hd .. " " .. who)
+end

@@ -61,7 +61,7 @@ async function until(page, fn, timeout, label) {
   const seen = { sys: new Set(), ach: new Set(), regions: new Set(), mons: new Set(), boxes: 0 };
   const NEW = ['scrap drone', 'sentry turret', 'desperate crawler', 'raider chief', 'mutant hulk',
                'glowing mutant', 'shredder bot', 'settler', 'captive crawler'];
-  let text = '', depth = 1, dead = false, steps = 0;
+  let text = '', depth = 1, dead = false, steps = 0, stall = 0;
   const scan = (t) => {
     for (const m of t.matchAll(/ACHIEVEMENT: ([^*\n]+?) \*\*\*/g)) seen.ach.add(m[1]);
     for (const m of t.matchAll(/(?:Location discovered|Floor \d+, district \d+ of \d+): ([^\n]+)/g)) seen.regions.add(m[1].trim());
@@ -121,7 +121,6 @@ async function until(page, fn, timeout, label) {
     }
     for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
   };
-  const statDone = new Set();
   const t0 = Date.now();
   while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && depth < 6 && !dead) {
     s = await dbg(page);
@@ -131,18 +130,22 @@ async function until(page, fn, timeout, label) {
       console.log('   last messages before death:\n     ' + text.trim().split('\n').slice(-14).join('\n     '));
       break;
     }
-    // Level-up stat prompt: answer once per level (old prompts stay in the text).
-    const lv = [...s.text.matchAll(/You have reached level (\d+)!/g)].pop()?.[1];
-    if (lv && !statDone.has(lv) && /Increase \(S\)trength/.test(s.text.slice(s.text.lastIndexOf('reached level ' + lv)))) {
-      statDone.add(lv); await keys('s', 600); continue; }
+    // Level-up stat prompt wants an uppercase letter. Only while the prompt
+    // is up (on the map, Shift+S would save and quit).
+    const ip = s.text.lastIndexOf('Increase (S)trength');
+    if (s.context !== 'map' && ip >= 0 && !/You feel (stronger|clever|agile)/.test(s.text.slice(ip))) {
+      await keys('S', 600); continue; }
     if (s.context !== 'map') { await keys('Escape'); continue; }
     if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.8 && !(s.map?.hostiles)) { await keys('5', 2500); steps++; continue; }
-    if (s.map?.hostiles && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300))) {
-      // Auto-fight refuses below half health or with no path: fight or move by hand.
+    if (stall >= 2 || (s.map?.hostiles && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300)))) {
+      // Auto-fight/explore refuse (low health, no path, a stationary hostile
+      // in view): move by hand, as a player would.
       await keys('hjklyubn'[Math.floor(Math.random() * 8)], 250);
     } else if (s.map?.hostiles) await keys('Tab', 250);
     else await keys('o', 500);
     steps++;
+    const after = (await dbg(page))?.player?.time;
+    stall = after === s.player.time ? stall + 1 : 0;
     const t = (await dbg(page))?.text ?? '';
     if (t !== text) { scan(t.replace(text, '')); text = t; }
     while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));

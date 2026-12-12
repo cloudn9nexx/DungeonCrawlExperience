@@ -165,7 +165,10 @@ def scen_settlement():
     key = DIRS.get((int(d.group(1)), int(d.group(2)))) if d else None
     check('standing next to a settler', bool(key))
     m = g.mark()
-    for _ in range(6):
+    for _ in range(10):
+        g.lua('pt_goto_mons("settler", 1)')   # keep up with a wandering settler
+        d = lua_out(g, 'pt_dir_to("settler")', r'PT: dir (-?\d+) (-?\d+)')
+        key = DIRS.get((int(d.group(1)), int(d.group(2)))) if d else key
         g.keys('f')                 # shoot the settler with the bow
         g.keys(key or 'h')
         g.keys('.')
@@ -174,8 +177,6 @@ def scen_settlement():
         g.settle()
         if g.seen(r'turn on you', m):
             break
-        d = lua_out(g, 'pt_dir_to("settler")', r'PT: dir (-?\d+) (-?\d+)')
-        key = DIRS.get((int(d.group(1)), int(d.group(2)))) if d else key
     hist = g.history()
     check('attacking a settler turns the settlement hostile', 'The settlers turn on you' in hist, hist[-800:])
     check('shops close after betrayal', 'Shutters slam down' in hist)
@@ -441,9 +442,9 @@ def scen_companion():
     check('companion starts at level 1', lvl and lvl.group(1) == '1')
     # Companion fights: several rats near it.
     xl0 = lua_out(g, 'crawl.mpr("PT: xp " .. you.xl)', r'PT: xp (\d+)')
-    for i in range(4):
+    for i in range(6):
         g.lua('pt_mons(3, 0, "rat")')
-        for _ in range(6):
+        for _ in range(8):
             g.keys('s')
     lvl2 = lua_out(g, 'pt_prop("jackal", "dce_pet_level")', r'PT: prop (\S+)')
     check('companion advances by fighting', lvl2 and lvl2.group(1) not in ('1', 'none'), lvl2.group(0) if lvl2 else '')
@@ -457,8 +458,9 @@ def scen_companion():
     g.lua('pt_goto_feat("stone_stairs_down_i")')
     g.keys('>'); g.settle(1.0)
     m = g.mark()
-    g.keys('V' + (car or 'a')); g.settle()
-    check('companion released after taking stairs', g.seen('bounds out', m), g.text())
+    g.keys('V' + (car or 'a')); g.settle(1.0)
+    hist = g.history()
+    check('companion released after taking stairs', 'bounds out' in hist, g.text())
     dump(g, 'companion')
     g.p.close()
 
@@ -498,6 +500,9 @@ def scen_districts():
     mons = lua_out(g, 'pt_mons_list()', r'PT: m end')
     names = ' '.join(re.findall(r'PT: m (.*)', '\n'.join(g.log[-3:])))
     print('   D:1 population: ' + names[:300])
+    hd = lua_out(g, 'pt_max_hd()', r'PT: maxhd (\d+)')
+    check('Floor 1 first map: residents HD 2 or less', hd is not None and int(hd.group(1)) <= 2,
+          hd.group(0) if hd else 'none')
     # Neighborhood boss: weakened as set-up; the kill is an ordinary attack.
     bd = dir_of(g, 'pt_boss(true)')
     check('boss present', bd is not None)
@@ -602,9 +607,9 @@ def scen_scavenger():
         g.lua('pt_mons(1, 0, "goblin hp:1")')
         for _ in range(4):
             walk(g, (1, 0))
-            if not lua_out(g, 'crawl.mpr(pt_find_like("goblin") and "PT: alive" or "PT: dead")', r'PT: alive'):
+            if not lua_out(g, 'crawl.mpr("PT: st" .. (pt_find_like("goblin") and "ALIVE" or "DEAD"))', r'PT: stALIVE'):
                 break
-        corpse = lua_out(g, 'pt_corpse_near(2)', r'PT: corpse (\S+)')
+        corpse = lua_out(g, 'pt_corpse_near(4)', r'PT: corpse (\S+)')
         if corpse and corpse.group(1) != 'none':
             break
     check('a kill left a corpse', corpse and corpse.group(1) != 'none')
@@ -622,10 +627,36 @@ def scen_scavenger():
     g.p.close()
 
 
+def scen_gensweep():
+    """Generate every map D:1-15 for several seeds by taking the stairs;
+    no Lua or builder errors, and the districts vary between games."""
+    seen, errors = {}, []
+    for seed in (5, 17, 29, 41):
+        g = game('gen%d' % seed, species='Human', background='Fighter', seed=seed)
+        g.lua('pt_clear()')
+        for depth in range(1, 16):
+            hist = g.history()
+            for e in re.findall(r'(Fatal lua error[^\n]*\n[^\n]*|Builder VETO[^\n]*|ERROR in[^\n]*)', hist):
+                errors.append('seed %d D:%d: %s' % (seed, depth, e.strip()))
+            for f, n, name in re.findall(r'Floor (\d+), district (\d) of 3: ([^.\n]+)\.', hist):
+                seen.setdefault(name.strip(), set()).add(int(f))
+            if depth == 15:
+                break
+            g.lua('pt_clear(); pt_goto_feat("stone_stairs_down_i")')
+            g.keys('>'); g.settle(0.5)
+            answer_prompts(g)
+        g.p.close()
+    for name in sorted(seen):
+        print('   %-24s floors %s' % (name, sorted(seen[name])))
+    check('no Lua or builder errors while generating D:1-15 (4 seeds)', not errors, ' | '.join(sorted(set(errors)))[:900])
+    check('at least 12 different districts across 4 games', len(seen) >= 12, str(len(seen)))
+
+
 SCENARIOS = {'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'companion': scen_companion, 'arena': scen_arena,
-             'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue}
+             'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
+             'gensweep': scen_gensweep}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

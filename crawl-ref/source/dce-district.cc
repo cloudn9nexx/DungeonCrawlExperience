@@ -125,7 +125,7 @@ static const vector<district_def> districts =
         { MONS_IGUANA, 6 }, { MONS_HOUND, 4 } },
       { MONS_HOUND, MONS_IGUANA, MONS_RIVER_RAT },
       "Alpha of the Burrows",
-      { "layout_caves", "layout_cave_pods", "layout_twisted_cavern" },
+      { "layout_caves", "layout_cave_pods", "layout_cellular_growth" },
       DRESS_BURROW, TILE_FLOOR_DIRT, TILE_WALL_LAIR,
       { MONS_JACKAL, MONS_QUOKKA, MONS_HOUND, MONS_RAT },
       { "crawler_region_overgrown_ruins" },
@@ -155,7 +155,7 @@ static const vector<district_def> districts =
         { MONS_BURIAL_ACOLYTE, 5 }, { MONS_LAUGHING_SKULL, 3 } },
       { MONS_BURIAL_ACOLYTE, MONS_NECROPHAGE },
       "Keeper of the Bone Yard",
-      { "layout_catacombs", "layout_gridlike", "layout_layered_grid" },
+      { "layout_catacombs", "layout_gridlike", "layout_small_grid" },
       DRESS_GRAVES, TILE_FLOOR_CRYPT, TILE_WALL_CATACOMBS,
       { },
       { },
@@ -240,7 +240,7 @@ static const vector<district_def> districts =
         { MONS_SENTRY_TURRET, 6 }, { MONS_RAT, 12 }, { MONS_RIVER_RAT, 8 } },
       { MONS_SHREDDER_BOT },
       "Scrap King",
-      { "layout_gridlike", "layout_layered_grid", "layout_loops_corners" },
+      { "layout_gridlike", "layout_long_grid", "layout_loops_corners" },
       DRESS_SCRAP, TILE_FLOOR_IRON, TILE_METAL_WALL_WORKSHOP,
       { },
       { "crawler_region_scrapyard", "crawler_region_abandoned_lab" },
@@ -307,11 +307,11 @@ static const vector<district_def> districts =
     // ---- Floors 4-5: deeper districts on the engine's own populations ---
     { "depths", "Collapsed Galleries", "Old mine galleries, shored up badly.",
       4, 5, { }, { }, "Overseer of the Galleries",
-      { "layout_layer_cave", "layout_twisted_cavern", "layout_roguey" },
+      { "layout_layer_cave", "layout_cave_shapes", "layout_roguey" },
       DRESS_NONE, TILE_FLOOR_GREY_DIRT_B, TILE_WALL_STONE_DARK, { }, { }, { } },
     { "halls", "Drowned Halls", "Pillared halls with standing water.",
       4, 5, { }, { }, "Master of the Halls",
-      { "layout_big_octagon", "layout_cross", "layout_bigger_room" },
+      { "layout_big_octagon", "layout_cross", "layout_overlapping_boxes" },
       DRESS_FLOODED, TILE_FLOOR_MARBLE, TILE_WALL_MARBLE, { }, { }, { } },
     { "forges", "Ember Forges", "Cold forges and slag heaps.",
       4, 5, { }, { }, "Forgemaster",
@@ -399,6 +399,16 @@ int dce_floor_here()
 static int _map_index(const level_id &lid)
 {
     return (lid.depth - 1) % FLOOR_MAPS;
+}
+
+// Floor 1 is introductory: packs there are small (at most one follower on
+// its first map, two on the second, three on the third).
+int dce_band_cap()
+{
+    const level_id here = level_id::current();
+    if (dce_floor_of(here) != 1)
+        return 99;
+    return 1 + _map_index(here);
 }
 
 bool dce_district_level(const level_id &lid)
@@ -491,11 +501,18 @@ static monster_type _pick_from(const district_def &d, const level_id &lid,
 {
     // The first map of a floor is the gentlest: weaker half weighted up.
     const bool first = _map_index(lid) == 0;
+    // Floor 1 is introductory: its first map holds only small creatures
+    // (HD 2 or less), its second HD 3 or less; the stronger members of a
+    // district live in its later maps and on deeper floors.
+    const int max_hd = dce_floor_of(lid) == 1 ? 2 + _map_index(lid) : 99;
     int total = 0;
     vector<pair<monster_type, int>> w;
+    for (int pass = 0; pass < 2 && !total; ++pass)
     for (size_t i = 0; i < d.pop.size(); ++i)
     {
         if (!_pickable(d.pop[i].first, kind))
+            continue;
+        if (!pass && mons_class_hit_dice(d.pop[i].first) > max_hd)
             continue;
         int weight = d.pop[i].second;
         if (first && i >= d.pop.size() / 2)
@@ -786,9 +803,10 @@ void dce_district_place_vaults()
     if (string(d->id) == "settlement")
         _place_safe_room("dce_safe_room_guild");
 
-    // Constituent locations.
+    // Constituent locations. Their residents (mutants, hulks, raiders) are
+    // beyond an introductory floor, so they start on Floor 2.
     for (const char *loc : d->locations)
-        if (string(d->id) == "settlement" || x_chance_in_y(2, 3))
+        if (floor >= 2 && (string(d->id) == "settlement" || x_chance_in_y(2, 3)))
             _place_named(loc);
 
     // The System's challenge pylon: one district per floor offers it.
@@ -872,7 +890,10 @@ static monster *_place_boss(monster_type mt, int rank, bool roaming,
         if (*mi != boss && mi->type != MONS_NO_MONSTER)
             ++escort;
     const district_def *d = _district_for(level_id::current());
-    for (int i = escort; d && i < 2 + rank && !d->pop.empty(); ++i)
+    // Floor 1 is introductory: its first boss stands alone, the next ones
+    // bring one or two followers.
+    const int want = floor == 1 ? _map_index(level_id::current()) : 2 + rank;
+    for (int i = escort; d && i < want && !d->pop.empty(); ++i)
     {
         mgen_data emg(_pick_from(*d, level_id::current(), RANDOM_MOBILE_MONSTER));
         emg.pos = boss->pos();

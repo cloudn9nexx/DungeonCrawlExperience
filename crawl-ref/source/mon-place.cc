@@ -708,6 +708,7 @@ monster* place_monster(mgen_data mg, bool force_pos, bool dont_place)
         mprf(MSGCH_DIAGNOSTICS, "Choose band members...");
 #endif
         band = _choose_band(mg.cls, &band_size, &leader);
+        band_size = min(band_size, dce_band_cap());
         band_size++;
         for (int i = 1; i < band_size; ++i)
         {

@@ -1176,6 +1176,27 @@ static void _ra_write_ui()
     }
     tiles.json_close_array();
 
+    // The district here (floor, boss, cleared state) and crafting knowledge.
+    tiles.json_open_array("district");
+    for (const auto &line : dce_district_summary())
+    {
+        tiles.json_open_object();
+        tiles.json_write_string("title", line.first);
+        tiles.json_write_string("text", line.second);
+        tiles.json_close_object();
+    }
+    tiles.json_close_array();
+    tiles.json_open_array("crafting");
+    for (const auto &line : dce_crafting_summary())
+    {
+        tiles.json_open_object();
+        tiles.json_write_string("title", line.first);
+        tiles.json_write_string("text", line.second);
+        tiles.json_close_object();
+    }
+    tiles.json_close_array();
+    tiles.json_write_int("unopened_boxes", dsys_unopened_box_count());
+
     // Skills in the skill menu's order, with training state.
     tiles.json_write_bool("auto_training", you.auto_training);
     // Gnolls train every skill at once: nothing can be changed (skill-menu.cc).
@@ -1567,8 +1588,14 @@ void TilesFramework::_send_player(bool force_full)
             short_name = article_a(short_name);
         }
     }
+    // Crawler districts: "Floor 1 · Goblin Warrens", no depth number.
+    const string district_label = dce_place_label(false);
+    if (!district_label.empty())
+        short_name = district_label;
     _update_string(force_full, c.place, short_name, "place");
-    _update_int(force_full, c.depth, brdepth[place.branch] > 1 ? you.depth : 0, "depth");
+    _update_int(force_full, c.depth,
+                district_label.empty() && brdepth[place.branch] > 1
+                ? you.depth : 0, "depth");
 
     if (m_origin.equals(-1, -1))
         m_origin = you.position;

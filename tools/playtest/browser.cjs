@@ -64,7 +64,7 @@ async function until(page, fn, timeout, label) {
   let text = '', depth = 1, dead = false, steps = 0;
   const scan = (t) => {
     for (const m of t.matchAll(/ACHIEVEMENT: ([^*\n]+?) \*\*\*/g)) seen.ach.add(m[1]);
-    for (const m of t.matchAll(/Region discovered: ([^\n]+)/g)) seen.regions.add(m[1].trim());
+    for (const m of t.matchAll(/(?:Location discovered|Floor \d+, district \d+ of \d+): ([^\n]+)/g)) seen.regions.add(m[1].trim());
     for (const m of t.matchAll(/System: ([^\n]+)/g)) seen.sys.add(m[1].trim());
     for (const n of NEW) if (t.includes(n) && !seen.mons.has(n)) { seen.mons.add(n); fresh.push(n); }
   };
@@ -83,28 +83,43 @@ async function until(page, fn, timeout, label) {
       await shot('hero');
       check('hero panel lists achievements', n >= 1 && n === (s.ui?.achievements?.length ?? -1), `rows ${n}, ui ${s.ui?.achievements?.length}`);
       await keys('Escape', 500);
-      // Bag: open a reward box from its item card if we have one.
-      await tap(page.locator('.rpg-nav [data-sheet="bag"]'));
-      await page.waitForTimeout(600);
-      const boxRow = page.locator('.rpg-row[data-item]', { hasText: /box/ }).first();
-      if (await boxRow.count()) {
-        await tap(boxRow);
-        await page.locator('[data-testid="item-card"]').waitFor({ timeout: 4000 });
-        await shot('box-card');
-        const ev = page.locator('[data-testid="item-card"] [data-action]', { hasText: /Evoke|Open|Use/i }).first();
-        check('box card offers an action', (await ev.count()) > 0);
-        if (await ev.count()) {
-          await tap(ev);
-          await page.waitForTimeout(1500);
-          const t = await dbg(page);
-          await shot('box-menu');
-          check('box menu opens from the card', /box: take one/.test(t.text) || t.context === 'menu', t.context);
-          await keys('a', 600); await keys('y', 1200);
-          check('box choice taken into the pack', /You take .* from the box/.test((await dbg(page)).text));
-        }
-      } else console.log('   (no box in the bag this run)');
+      // Outside a safe room the box stays shut.
+      await openBox(false);
       for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
     }
+  };
+  // Open a reward box from its bag card. Outside a safe room it must refuse;
+  // inside, everything in it is delivered (no choice menu).
+  let boxOpened = false;
+  const openBox = async (inside) => {
+    for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
+    await tap(page.locator('.rpg-nav [data-sheet="bag"]'));
+    await page.waitForTimeout(600);
+    const boxRow = page.locator('.rpg-row[data-item]', { hasText: /Box/ }).first();
+    if (!(await boxRow.count())) { console.log('   (no box in the bag)'); await keys('Escape', 400); return; }
+    await tap(boxRow);
+    await page.locator('[data-testid="item-card"]').waitFor({ timeout: 4000 });
+    await shot(inside ? 'box-card-safe' : 'box-card');
+    const ev = page.locator('[data-testid="item-card"] [data-action]', { hasText: /Evoke|Open|Use/i }).first();
+    check('box card offers an action', (await ev.count()) > 0);
+    if (await ev.count()) {
+      const before = (await dbg(page)).text;
+      await tap(ev);
+      await page.waitForTimeout(1500);
+      let t = await dbg(page);
+      if (/Open all/.test(t.text.slice(-200))) { await keys('y', 1500); t = await dbg(page); }
+      const added = t.text.replace(before, '');
+      await shot(inside ? 'box-opened' : 'box-refused');
+      if (inside) {
+        boxOpened = true;
+        check('box opens inside a safe room', /You open the \w+ [\w ]*Box/.test(added), added.slice(-300));
+        check('whole contents delivered, no choice menu',
+              (added.match(/You (take|find|receive|learn)/g) || []).length >= 2 && !/take one/.test(added), added.slice(-300));
+      } else {
+        check('box refuses to open outside a safe room', /only open inside a safe room/.test(added), added.slice(-300));
+      }
+    }
+    for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
   };
   const statDone = new Set();
   const t0 = Date.now();
@@ -132,6 +147,8 @@ async function until(page, fn, timeout, label) {
     if (t !== text) { scan(t.replace(text, '')); text = t; }
     while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));
     if (!uiChecked && seen.ach.size && !s.map?.hostiles) { await uiCheck(); text = (await dbg(page))?.text ?? text; continue; }
+    if (uiChecked && !boxOpened && /You can open your reward boxes here/.test(t.slice(-600))) {
+      await openBox(true); text = (await dbg(page))?.text ?? text; continue; }
     if (/Done exploring|explored|Nothing left to explore|Could not explore/.test(t.slice(-400))) {
       await keys('G', 500); await keys('>', 500); await keys('Enter', 2500);
       if ((await dbg(page)).context !== 'map') await keys('Escape');
@@ -147,6 +164,8 @@ async function until(page, fn, timeout, label) {
   console.log(`   regions: ${[...seen.regions].join(' | ') || '-'}; new monsters seen: ${[...seen.mons].join(', ') || '-'}; distinct System lines: ${seen.sys.size}`);
   await shot('played');
   check('descended by ordinary play', depth >= 2, 'depth ' + depth);
+  check('district named on arrival', [...seen.regions].length >= 1, [...seen.regions].join(' | '));
+  check('a box was opened in a safe room during play', boxOpened);
 
   if (!uiChecked && !dead) await uiCheck();
   check('no page errors', errors.length === 0, errors.join(' / ').slice(0, 300));

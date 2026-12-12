@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "mon-act.h"
 
 #include "act-iter.h"
@@ -2262,6 +2264,10 @@ void handle_monster_move(monster* mons)
         mons->speed_increment -= non_move_energy;
         return;
     }
+
+    // Scavengers eat abandoned corpses, or head for one they can see.
+    if (dce_scavenger_act(*mons))
+        return;
 
     if (_handle_pickup(mons))
     {

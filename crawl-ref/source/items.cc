@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "items.h"
 
 #include <algorithm>
@@ -1464,6 +1466,16 @@ void pickup(bool partial_quantity)
 
     if (o == NON_ITEM)
         mpr("There are no items here.");
+    // Picking up with only a corpse underfoot harvests it for materials.
+    else if (num_items == 0
+             && [] {
+                    for (stack_iterator si(you.pos()); si; ++si)
+                        if (si->base_type == OBJ_CORPSES)
+                            return dce_harvest_corpse(*si);
+                    return false;
+                }())
+    {
+    }
     else if (num_items == 1) // just one movable item?
     {
         // Get the link to the movable item in the pile.
@@ -1603,6 +1615,16 @@ bool items_similar(const item_def &item1, const item_def &item2)
     // Missiles with different egos shouldn't merge.
     if (item1.base_type == OBJ_MISSILES && item1.brand != item2.brand)
         return false;
+
+    // Skill potions of different skills, scrolls of different spells...
+    if ((item1.props.exists("dce_stack_key") || item2.props.exists("dce_stack_key"))
+        && (!item1.props.exists("dce_stack_key")
+            || !item2.props.exists("dce_stack_key")
+            || item1.props["dce_stack_key"].get_string()
+               != item2.props["dce_stack_key"].get_string()))
+    {
+        return false;
+    }
 
 #define NO_MERGE_FLAGS (ISFLAG_MIMIC | ISFLAG_SUMMONED)
     if ((item1.flags & NO_MERGE_FLAGS) != (item2.flags & NO_MERGE_FLAGS))
@@ -1854,8 +1876,11 @@ static void _get_book(item_def& it)
         }
         mprf("You pick up %s and begin reading...", it.name(DESC_A).c_str());
 
-        if (!library_add_spells(spells_in_book(it)))
+        const bool tome = it.props.exists("dce_tome");
+        if (!library_add_spells(spells_in_book(it)) && !tome)
             mpr("Unfortunately, you learned nothing new or useful.");
+        if (tome)
+            dce_tome_read(it);
 
         taken_new_item(it.base_type);
 
@@ -2482,6 +2507,9 @@ static bool _merge_items_into_inv(item_def &it, int quant_got,
         _get_voucher(it);
         return true;
     }
+    // Trap kits and treats join the ones already carried.
+    if (dce_merge_into_pack(it, quiet))
+        return true;
     // Runes and gems are also massless.
     if (it.base_type == OBJ_RUNES)
     {
@@ -2833,6 +2861,13 @@ static bool _check_dangerous_drop(const item_def & item)
 bool drop_item(int item_dropped, int quant_drop)
 {
     item_def &item = you.inv[item_dropped];
+
+    const string bound = dsys_cannot_drop_reason(item);
+    if (!bound.empty())
+    {
+        mpr(bound);
+        return false;
+    }
 
     if (quant_drop < 0 || quant_drop > item.quantity)
         quant_drop = item.quantity;
@@ -4310,9 +4345,16 @@ colour_t item_def::miscellany_colour() const
             return ETC_DARK;
         case MISC_ZIGGURAT:
             return _zigfig_colour();
-        case MISC_REWARD_BOX: // by tier: cardboard, steel, gilded, prismatic
+        case MISC_REWARD_BOX: // by grade: bronze .. celestial
             return plus == 1 ? LIGHTGREY : plus == 2 ? YELLOW
-                   : plus >= 3 ? ETC_RANDOM : BROWN;
+                   : plus == 3 ? WHITE : plus == 4 ? LIGHTMAGENTA
+                   : plus >= 5 ? ETC_RANDOM : BROWN;
+        case MISC_BONDING_TREAT:
+            return LIGHTRED;
+        case MISC_COMPANION_CARRIER:
+            return BROWN;
+        case MISC_TRAP_KIT:
+            return LIGHTCYAN;
         default:
             return LIGHTGREEN;
     }

@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "mon-place.h"
 #include "mgen-data.h"
 
@@ -364,6 +366,19 @@ monster_type pick_random_monster(level_id place,
         monster_type type = arena_pick_random_monster(place);
         if (!_is_random_monster(type))
             return type;
+    }
+
+    // Crawler districts decide who lives in them; now and then a creature
+    // from the wider dungeon wanders in.
+    if (!crawl_state.game_is_arena() && !one_chance_in(12))
+    {
+        const monster_type dmt = dce_district_pick(place, kind);
+        if (dmt != MONS_NO_MONSTER)
+        {
+            if (final_place)
+                *final_place = place;
+            return dmt;
+        }
     }
 
     if (allow_ood)

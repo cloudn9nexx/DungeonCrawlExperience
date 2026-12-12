@@ -3461,11 +3461,19 @@ static tileidx_t _tileidx_misc(const item_def &item)
     case MISC_REWARD_BOX:
         switch (item.plus)
         {
-        case 1:  return TILE_MISC_REWARD_BOX_STEEL;
-        case 2:  return TILE_MISC_REWARD_BOX_GILDED;
-        case 3:  return TILE_MISC_REWARD_BOX_PRISMATIC;
+        case 1:  return TILE_MISC_REWARD_BOX_SILVER;
+        case 2:  return TILE_MISC_REWARD_BOX_GOLD;
+        case 3:  return TILE_MISC_REWARD_BOX_PLATINUM;
+        case 4:  return TILE_MISC_REWARD_BOX_LEGENDARY;
+        case 5:  return TILE_MISC_REWARD_BOX_CELESTIAL;
         default: return TILE_MISC_REWARD_BOX;
         }
+    case MISC_BONDING_TREAT:
+        return TILE_MISC_BONDING_TREAT;
+    case MISC_COMPANION_CARRIER:
+        return TILE_MISC_COMPANION_CARRIER;
+    case MISC_TRAP_KIT:
+        return TILE_MISC_TRAP_KIT;
     }
 
     return TILE_ERROR;

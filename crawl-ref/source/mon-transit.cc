@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "mon-transit.h"
 
 #include <algorithm>
@@ -481,6 +483,10 @@ static bool _tag_follower_at(const coord_def &pos, const coord_def &from)
         return false;
 
     if (!_mons_can_follow_player_from(*fol, from))
+        return false;
+
+    // Companions cross between major floors only in a carrier.
+    if (!dce_companion_may_follow(*fol))
         return false;
 
     fol->flags |= MF_TAKING_STAIRS;

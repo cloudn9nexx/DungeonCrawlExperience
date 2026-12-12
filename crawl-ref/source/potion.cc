@@ -7,6 +7,8 @@
 
 #include "potion.h"
 
+#include "dsystem.h"
+
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>
@@ -894,7 +896,28 @@ public:
     }
 };
 
+// A skill potion's effect depends on the item (its named skill): quaffing
+// goes through dce_quaff_skill_potion. This entry keeps generic code happy.
+class PotionSkill : public PotionEffect
+{
+private:
+    PotionSkill() : PotionEffect(POT_SKILL) { }
+    DISALLOW_COPY_AND_ASSIGN(PotionSkill);
+public:
+    static const PotionSkill &instance()
+    {
+        static PotionSkill inst; return inst;
+    }
+
+    bool effect(bool=true, int=40, bool=true) const override
+    {
+        mpr("You feel briefly knowledgeable.");
+        return true;
+    }
+};
+
 static const unordered_map<potion_type, const PotionEffect*, std::hash<int>> potion_effects = {
+    { POT_SKILL, &PotionSkill::instance(), },
     { POT_CURING, &PotionCuring::instance(), },
     { POT_HEAL_WOUNDS, &PotionHealWounds::instance(), },
     { POT_HASTE, &PotionHaste::instance(), },
@@ -989,6 +1012,11 @@ bool quaff_potion(item_def &potion, bool force)
     }
 
     const potion_type ptyp = static_cast<potion_type>(potion.sub_type);
+    if (ptyp == POT_SKILL)
+    {
+        dce_quaff_skill_potion(potion);
+        return true;
+    }
     if (get_potion_effect(ptyp)->quaff(was_known && !force))
     {
         if (you.wearing(OBJ_JEWELLERY, AMU_CHEMISTRY, false, true)

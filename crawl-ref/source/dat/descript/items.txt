@@ -1566,9 +1566,27 @@ of this piece of art.
 reward box
 
 A box delivered by the System, the intelligence that runs this dungeon, for
-something you did that it found entertaining. Opening it offers a choice;
-whatever you leave behind is destroyed. Boxes come in cardboard, steel, gilded
-and prismatic grades, and nobody has ever seen a prismatic one twice.
+something you did. Its grade (Bronze, Silver, Gold, Platinum, Legendary,
+Celestial) says how much the deed impressed the System; its category says what
+kind of deed it was. Everything inside was sealed in when it was awarded, and
+opening it, inside a safe room, gives you all of it.
+%%%%
+bonding treat
+
+Pungent morsels that dungeon animals find irresistible. Offered to a creature
+that isn't fighting you, they win its trust; one that has been beaten into
+submission can be calmed first. A companion that eats one heals.
+%%%%
+companion carrier
+
+A padded crate with air holes and a stout latch. A companion travels between
+major floors only inside one: the System does not allow pets on the stairs.
+%%%%
+spike trap kit
+
+Sharpened stakes, a pressure plate and a spring, ready to set on bare floor.
+Hostile creatures that step on a set trap are impaled; crawlers who plan their
+fights tend to live longer.
 %%%%
 shop voucher
 

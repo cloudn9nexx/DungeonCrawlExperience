@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "mon-util.h"
 
 #include <algorithm>
@@ -5812,7 +5814,12 @@ bool could_harm(const actor* agent, const actor* target, bool announce_important
     // Players in Sanctuaries cannot harm anything.
     if (agent && agent->is_player() && (is_sanctuary(you.pos())))
     {
-        if (announce_important)
+        if (announce_important && dce_safe_room_at(you.pos()))
+        {
+            mprf(MSGCH_WARN, "The safe room won't let you harm %s from in "
+                 "here.", target->name(DESC_THE).c_str());
+        }
+        else if (announce_important)
         {
             string msg = make_stringf("The Sanctuary denies your attempt to harm %s.",
                                         target->name(DESC_THE).c_str());
@@ -5824,7 +5831,13 @@ bool could_harm(const actor* agent, const actor* target, bool announce_important
     // Actors in Sanctuaries cannot be harmed by anything.
     if (is_sanctuary(target->pos()))
     {
-        if (announce_important && you.see_cell(target->pos()))
+        if (announce_important && you.see_cell(target->pos())
+            && dce_safe_room_at(target->pos()))
+        {
+            mprf(MSGCH_WARN, "The safe room protects %s from harm.",
+                 target->name(DESC_THE).c_str());
+        }
+        else if (announce_important && you.see_cell(target->pos()))
         {
             string msg = make_stringf("The Sanctuary protects %s from harm.",
                                         target->name(DESC_THE).c_str());

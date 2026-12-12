@@ -344,6 +344,7 @@ enum tag_minor_version
     TAG_MINOR_PIETY_LOGGING,       // Log piety events
     TAG_MINOR_MONINFO_CLEANUP,     // Stop marshalling some unused info and start marshalling some overlooked info
     TAG_MINOR_CRAWLER_EXPANSION,   // Firearms, reward boxes, crawler monsters (appended enums)
+    TAG_MINOR_DCE_DISTRICTS,       // Districts, safe rooms, graded boxes, skill potions, spell scrolls, companion items
 #endif
     NUM_TAG_MINORS,
     TAG_MINOR_VERSION = NUM_TAG_MINORS - 1

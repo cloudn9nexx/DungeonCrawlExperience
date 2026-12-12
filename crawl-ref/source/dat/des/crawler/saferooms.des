@@ -1,0 +1,168 @@
+###############################################################################
+# saferooms.des: protected rooms placed in every district (dce-district.cc).
+# The room's interior and door become protected when the room is placed
+# (dce-saferoom.cc): hostile creatures stay outside and nothing offensive
+# crosses the boundary. Facilities are statues carrying a dce_facility
+# marker; walking into one uses it. These maps have no DEPTH: they are placed
+# only by name.
+###############################################################################
+
+: crawl_require('dlua/vault.lua')
+
+
+# Bed and workbench, with the System's guide.
+NAME:    dce_safe_room_den
+TAGS:    dce_safe_room no_monster_gen no_item_gen no_trap_gen no_pool_fixup
+ORIENT:  float
+KFEAT:   B = granite_statue
+KFEAT:   W = granite_statue
+MARKER:  B = lua:props_marker { dce_facility = "bed", feature_description = "a bed" }
+MARKER:  W = lua:props_marker { dce_facility = "workbench", feature_description = "a crafting workbench" }
+TILE:    B = dce_bed
+TILE:    W = dce_workbench
+KMONS:   G = guide att:good_neutral
+FTILE:   .BWG+ = floor_w_marble
+MAP
+ccccccc
+cB.G.Wc
+c.....c
+c.....c
+ccc+ccc
+...@...
+ENDMAP
+
+# Two bunks and a first-aid station.
+NAME:    dce_safe_room_bunk
+TAGS:    dce_safe_room no_monster_gen no_item_gen no_trap_gen no_pool_fixup
+ORIENT:  float
+KFEAT:   B = granite_statue
+KFEAT:   H = granite_statue
+MARKER:  B = lua:props_marker { dce_facility = "bed", feature_description = "a bunk" }
+MARKER:  H = lua:props_marker { dce_facility = "healer", feature_description = "a first-aid station" }
+TILE:    B = dce_bed
+TILE:    H = dce_healer
+KMONS:   G = guide att:good_neutral
+FTILE:   .BHG+ = floor_w_marble
+MAP
+ccccccccc
+cB.....Hc
+c...G...c
+cB......c
+cccc+cccc
+....@....
+ENDMAP
+
+# A cramped cell: one bed and a workbench, no guide on duty.
+NAME:    dce_safe_room_cell
+TAGS:    dce_safe_room no_monster_gen no_item_gen no_trap_gen no_pool_fixup
+ORIENT:  float
+KFEAT:   B = granite_statue
+KFEAT:   W = granite_statue
+MARKER:  B = lua:props_marker { dce_facility = "bed", feature_description = "a cot" }
+MARKER:  W = lua:props_marker { dce_facility = "workbench", feature_description = "a crafting workbench" }
+TILE:    B = dce_bed
+TILE:    W = dce_workbench
+FTILE:   .BW+ = floor_w_marble
+MAP
+cccccc
+cB..Wc
+c....c
+cc+ccc
+..@...
+ENDMAP
+
+# Market room: a trader, a bed and a workbench.
+NAME:    dce_safe_room_market
+TAGS:    dce_safe_room no_monster_gen no_item_gen no_trap_gen no_pool_fixup
+ORIENT:  float
+KFEAT:   B = granite_statue
+KFEAT:   W = granite_statue
+KFEAT:   S = general shop / distillery shop / armour shop / weapon shop / scroll shop / jewellery shop w:4 / book shop w:4
+MARKER:  B = lua:props_marker { dce_facility = "bed", feature_description = "a bed" }
+MARKER:  W = lua:props_marker { dce_facility = "workbench", feature_description = "a crafting workbench" }
+TILE:    B = dce_bed
+TILE:    W = dce_workbench
+KMONS:   G = guide att:good_neutral
+FTILE:   .BWGS+ = floor_w_marble
+MAP
+ccccccccc
+cB..S..Wc
+c...G...c
+c.......c
+cccc+cccc
+....@....
+ENDMAP
+
+# Clinic: paid healing, a bed and a trader in remedies.
+NAME:    dce_safe_room_clinic
+TAGS:    dce_safe_room no_monster_gen no_item_gen no_trap_gen no_pool_fixup
+ORIENT:  float
+KFEAT:   B = granite_statue
+KFEAT:   H = granite_statue
+KFEAT:   W = granite_statue
+KFEAT:   S = distillery shop
+MARKER:  B = lua:props_marker { dce_facility = "bed", feature_description = "a bed" }
+MARKER:  H = lua:props_marker { dce_facility = "healer", feature_description = "a healing station" }
+MARKER:  W = lua:props_marker { dce_facility = "workbench", feature_description = "a crafting workbench" }
+TILE:    B = dce_bed
+TILE:    H = dce_healer
+TILE:    W = dce_workbench
+KMONS:   G = guide att:good_neutral
+FTILE:   .BHWGS+ = floor_w_marble
+MAP
+ccccccccc
+cH..S..Bc
+c...G...c
+cW......c
+cccc+cccc
+....@....
+ENDMAP
+
+# The crawler guild: race and class are chosen here (Floor 3 settlement).
+NAME:    dce_safe_room_guild
+TAGS:    dce_safe_room no_monster_gen no_item_gen no_trap_gen no_pool_fixup
+ORIENT:  float
+KFEAT:   R = granite_statue
+KFEAT:   B = granite_statue
+KFEAT:   W = granite_statue
+KFEAT:   S = general shop
+MARKER:  R = lua:props_marker { dce_facility = "guild", feature_description = "the guild registrar's desk" }
+MARKER:  B = lua:props_marker { dce_facility = "bed", feature_description = "a bed" }
+MARKER:  W = lua:props_marker { dce_facility = "workbench", feature_description = "a crafting workbench" }
+TILE:    R = dce_guild
+TILE:    B = dce_bed
+TILE:    W = dce_workbench
+KMONS:   G = guide att:good_neutral
+FTILE:   .RBWGS+ = floor_w_marble
+MAP
+ccccccccccc
+cB...R...Wc
+c....G....c
+c.........c
+cS........c
+ccccc+ccccc
+.....@.....
+ENDMAP
+
+###############################################################################
+# The System's challenge pit: walk into the pylon to accept a challenge.
+# Each wave survived pays a box; each next wave is harder and pays better
+# (dsystem.cc).
+NAME:    dce_challenge_pit
+TAGS:    dce_challenge no_monster_gen no_item_gen no_trap_gen no_pool_fixup transparent
+ORIENT:  float
+KFEAT:   P = granite_statue
+MARKER:  P = lua:props_marker { dce_facility = "pylon", feature_description = "the System's challenge pylon" }
+TILE:    P = dce_pylon
+FTILE:   .P = floor_etched
+MAP
+...........
+.ccc...ccc.
+.c.......c.
+...........
+@....P....@
+...........
+.c.......c.
+.ccc...ccc.
+...........
+ENDMAP

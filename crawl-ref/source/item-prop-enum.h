@@ -326,6 +326,9 @@ enum misc_item_type
     MISC_GRAVITAMBOURINE,
     MISC_SHOP_VOUCHER,
     MISC_REWARD_BOX,    // System reward box (appended: save format)
+    MISC_BONDING_TREAT, // calms, then bonds, an eligible creature
+    MISC_COMPANION_CARRIER, // carries a companion between major floors
+    MISC_TRAP_KIT,      // a crawler-made spike trap, set on the floor
 
     NUM_MISCELLANY,
     MISC_DECK_UNKNOWN = NUM_MISCELLANY,
@@ -360,6 +363,9 @@ const vector<misc_item_type> misc_types =
     MISC_GRAVITAMBOURINE,
     MISC_SHOP_VOUCHER,
     MISC_REWARD_BOX,
+    MISC_BONDING_TREAT,
+    MISC_COMPANION_CARRIER,
+    MISC_TRAP_KIT,
 };
 
 enum missile_type
@@ -479,6 +485,7 @@ enum scroll_type
 #endif
     SCR_POISON,
     SCR_BUTTERFLIES,
+    SCR_SPELL,          // one casting of a stored spell (appended: save format)
     NUM_SCROLLS
 };
 

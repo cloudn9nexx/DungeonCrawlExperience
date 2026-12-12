@@ -4079,3 +4079,9 @@ captive crawler
 
 A crawler held prisoner, bound and caged. With their captors dealt with, a
 word through the bars may be all it takes to earn a companion.
+%%%%
+guide
+
+A patient figure stationed in a safe room by the System. Guides explain how
+the dungeon works when it starts to matter, open reward boxes for crawlers who
+ask, and never, ever leave the room.

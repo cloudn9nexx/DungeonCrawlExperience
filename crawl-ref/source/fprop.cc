@@ -15,6 +15,9 @@
 
 bool is_sanctuary(const coord_def& p)
 {
+    // Safe rooms are permanent sanctuaries.
+    if (map_bounds(p) && testbits(env.pgrid(p), FPROP_SAFE_ROOM))
+        return true;
     if (!sanctuary_exists() || !map_bounds(p))
         return false;
     const bool sanct = (testbits(env.pgrid(p), FPROP_SANCTUARY_1)

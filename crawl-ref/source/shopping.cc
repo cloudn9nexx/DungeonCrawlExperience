@@ -694,6 +694,15 @@ unsigned int item_value(item_def item, bool ident)
             valued += 150 * (1 + item.plus * item.plus);
             break;
 
+        case MISC_BONDING_TREAT:
+        case MISC_TRAP_KIT:
+            valued += 20 * dce_item_uses(item);
+            break;
+
+        case MISC_COMPANION_CARRIER:
+            valued += 150;
+            break;
+
         case MISC_PHIAL_OF_FLOODS:
         case MISC_TIN_OF_TREMORSTONES:
         case MISC_BOX_OF_BEASTS:

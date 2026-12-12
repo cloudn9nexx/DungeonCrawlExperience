@@ -226,6 +226,126 @@ def box(tier):
             rect(im, x, y, x, y, (255, 255, 200, 255))
     return im
 
+# Reward box grades: (front, top) colours and trim.
+GRADES = [('bronze', (150, 92, 48), (196, 132, 76)),
+          ('silver', (150, 156, 166), (204, 210, 220)),
+          ('gold', (196, 150, 40), (244, 206, 90)),
+          ('platinum', (176, 196, 208), (232, 244, 252)),
+          ('legendary', (120, 40, 150), (220, 120, 40)),
+          ('celestial', None, None)]
+
+def graded_box(i):
+    """Reward boxes by quality grade: the same box, different metal."""
+    name, base, top = GRADES[i]
+    im = new()
+    if base is None:
+        base, top = (60, 70, 160), (150, 170, 250)
+    base = base + (255,); top = top + (255,)
+    rect(im, 5, 14, 21, 28, base)
+    for y in range(9, 14):
+        d = 14 - y
+        rect(im, 5 + d, y, 21 + d, y, top)
+    for x in range(22, 27):
+        d = x - 21
+        rect(im, x, 14 - d, x, 28 - d, shade(base, .68))
+    trim = shade(top, 1.15)
+    rect(im, 5, 18, 21, 18, trim); rect(im, 5, 24, 21, 24, trim)
+    rect(im, 11, 17, 15, 22, shade(base, .55)); rect(im, 12, 18, 14, 20, trim)
+    if name == 'celestial':
+        for x in range(5, 22):
+            r, g, b = colorsys.hsv_to_rgb((x - 5) / 17.0, .5, 1)
+            for y in (14, 15, 27, 28):
+                rect(im, x, y, x, y, (int(r * 255), int(g * 255), int(b * 255), 255))
+    px = im.load()
+    for x in range(32):
+        for y in range(32):
+            if px[x, y][3]:
+                f = .93 + .12 * _noise(x, y, i + 21)
+                px[x, y] = tuple(min(255, int(c * f)) for c in px[x, y][:3]) + (255,)
+    im = dcss_finish(im)
+    if name in ('legendary', 'celestial'):
+        for x, y in ((2, 7), (29, 4), (2, 22), (29, 27), (15, 3)):
+            rect(im, x, y, x, y, (255, 255, 210, 255))
+    return im
+
+def _finish_noise(im, seed):
+    px = im.load()
+    for x in range(32):
+        for y in range(32):
+            if px[x, y][3]:
+                f = .92 + .14 * _noise(x, y, seed)
+                px[x, y] = tuple(min(255, int(c * f)) for c in px[x, y][:3]) + (255,)
+    return dcss_finish(im)
+
+def feature_tiles():
+    """Safe-room facilities and the challenge pylon (our own art)."""
+    out = os.path.join(ROOT, 'dngn', 'dce'); os.makedirs(out, exist_ok=True)
+    WOODL = (150, 100, 56, 255); WOODD = (96, 60, 32, 255)
+    # Bed: wooden frame, pillow, red blanket.
+    im = new()
+    rect(im, 5, 6, 26, 28, WOODD); rect(im, 7, 8, 24, 26, (226, 226, 220, 255))
+    rect(im, 9, 9, 22, 13, (250, 250, 246, 255)); rect(im, 7, 15, 24, 26, (170, 44, 40, 255))
+    rect(im, 7, 15, 24, 16, (210, 80, 70, 255)); rect(im, 5, 4, 26, 6, WOODL)
+    _finish_noise(im, 31).save(os.path.join(out, 'dce_bed.png'))
+    # Workbench: table, vice, hammer and saw.
+    im = new()
+    rect(im, 3, 12, 28, 18, WOODL); rect(im, 3, 19, 28, 20, WOODD)
+    rect(im, 5, 21, 7, 29, WOODD); rect(im, 24, 21, 26, 29, WOODD)
+    rect(im, 5, 8, 9, 12, (90, 94, 104, 255)); rect(im, 6, 6, 8, 8, (120, 124, 134, 255))
+    rect(im, 13, 9, 22, 10, (150, 156, 166, 255)); rect(im, 20, 7, 22, 11, (110, 70, 40, 255))
+    rect(im, 13, 14, 24, 15, (190, 196, 206, 255)); rect(im, 24, 13, 26, 16, WOODD)
+    _finish_noise(im, 32).save(os.path.join(out, 'dce_workbench.png'))
+    # Healer: white cabinet with a red cross.
+    im = new()
+    rect(im, 7, 4, 24, 29, (226, 230, 234, 255)); rect(im, 7, 4, 24, 5, (250, 250, 250, 255))
+    rect(im, 14, 9, 17, 20, (210, 30, 40, 255)); rect(im, 10, 13, 21, 16, (210, 30, 40, 255))
+    rect(im, 9, 23, 22, 27, (180, 186, 192, 255)); rect(im, 15, 24, 16, 26, (90, 90, 100, 255))
+    _finish_noise(im, 33).save(os.path.join(out, 'dce_healer.png'))
+    # Pylon: dark obelisk with the System's magenta light.
+    im = new()
+    for y in range(3, 29):
+        w = 3 + (y - 3) // 5
+        rect(im, 16 - w, y, 15 + w, y, (54, 50, 64, 255))
+    rect(im, 14, 8, 17, 22, (220, 60, 220, 255)); rect(im, 15, 10, 16, 20, (255, 170, 255, 255))
+    im = glow(_finish_noise(im, 34), (230, 90, 230, 120))
+    im.save(os.path.join(out, 'dce_pylon.png'))
+    # Guild desk: counter, ledger, banner.
+    im = new()
+    rect(im, 4, 16, 27, 28, WOODL); rect(im, 4, 16, 27, 17, (186, 132, 80, 255))
+    rect(im, 10, 12, 21, 16, (236, 228, 200, 255)); rect(im, 15, 12, 16, 16, (150, 120, 80, 255))
+    rect(im, 22, 2, 24, 16, WOODD); rect(im, 24, 3, 30, 10, (40, 110, 170, 255))
+    rect(im, 26, 5, 28, 8, (240, 200, 60, 255))
+    _finish_noise(im, 35).save(os.path.join(out, 'dce_guild.png'))
+
+def item_tiles():
+    os.makedirs(OUT_MISC, exist_ok=True)
+    for i, g in enumerate(GRADES):
+        graded_box(i).save(os.path.join(OUT_MISC, 'reward_box_' + g[0] + '.png'))
+    # Bonding treat: a bone-shaped biscuit.
+    im = new(); bis = (206, 150, 84, 255)
+    rect(im, 9, 14, 22, 18, bis)
+    for cx, cy in ((8, 13), (8, 19), (23, 13), (23, 19)):
+        rect(im, cx - 2, cy - 2, cx + 2, cy + 2, bis)
+    rect(im, 12, 15, 19, 15, (236, 190, 120, 255))
+    _finish_noise(im, 41).save(os.path.join(OUT_MISC, 'bonding_treat.png'))
+    # Companion carrier: crate with a wire door.
+    im = new(); body = (70, 120, 160, 255)
+    rect(im, 4, 9, 27, 27, body); rect(im, 4, 9, 27, 10, shade(body, 1.3))
+    rect(im, 8, 13, 19, 24, (30, 34, 40, 255))
+    for x in range(9, 19, 2):
+        rect(im, x, 13, x, 24, (190, 196, 206, 255))
+    rect(im, 12, 5, 19, 6, (60, 60, 66, 255)); rect(im, 12, 6, 12, 9, (60, 60, 66, 255)); rect(im, 19, 6, 19, 9, (60, 60, 66, 255))
+    rect(im, 22, 15, 25, 19, shade(body, .7))
+    _finish_noise(im, 42).save(os.path.join(OUT_MISC, 'companion_carrier.png'))
+    # Spike trap kit: plate with spikes.
+    im = new()
+    rect(im, 4, 21, 27, 26, (96, 100, 108, 255)); rect(im, 4, 21, 27, 21, (150, 156, 166, 255))
+    for x in range(6, 27, 4):
+        for y in range(9, 21):
+            w = (y - 9) // 5
+            rect(im, x - w, y, x + w, y, (190, 196, 206, 255) if y < 14 else (130, 136, 146, 255))
+    _finish_noise(im, 43).save(os.path.join(OUT_MISC, 'trap_kit.png'))
+
 def recolour(path, fn):
     im = Image.open(os.path.join(ROOT, path)).convert('RGBA')
     px = im.load()
@@ -334,8 +454,6 @@ def main():
                        ('auto', 'auto_rifle'), ('plasma', 'plasma_rifle')):
         gun(kind).save(os.path.join(OUT_ITEM, name + '.png'))
         hand(kind).save(os.path.join(OUT_HAND, name + '.png'))
-    for t, name in enumerate(('cardboard', 'steel', 'gilded', 'prismatic')):
-        box(t).save(os.path.join(OUT_MISC, 'reward_box_' + name + '.png'))
 
     H = 'mon/humanoids/humans/'
     recolour('mon/nonliving/clockwork_bee.png', hue(0.55, .6, .9)).save(os.path.join(OUT_MON, 'scrap_drone.png'))
@@ -360,6 +478,9 @@ def main():
     recolour('mon/nonliving/peacekeeper.png', rust).save(os.path.join(OUT_MON, 'shredder_bot.png'))
     recolour(H + 'human3.png', tint_shirt((70, 120, 70))).save(os.path.join(OUT_MON, 'settler.png'))
     recolour(H + 'human2.png', tint_shirt((220, 120, 30))).save(os.path.join(OUT_MON, 'captive_crawler.png'))
+    glow(recolour(H + 'human.png', tint_shirt((60, 200, 220))), (120, 230, 255, 90)).save(os.path.join(OUT_MON, 'safe_room_guide.png'))
+    feature_tiles()
+    item_tiles()
 
 if __name__ == '__main__':
     main()

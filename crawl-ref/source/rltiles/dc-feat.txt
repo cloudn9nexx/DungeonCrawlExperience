@@ -1069,6 +1069,12 @@ vine_corner_NW VINE_OVERLAY_NW
 vine_corner_NE VINE_OVERLAY_NE
 vine_corner_SE VINE_OVERLAY_SE
 vine_corner_SW VINE_OVERLAY_SW
+%sdir dngn/dce
+dce_bed DCE_BED
+dce_workbench DCE_WORKBENCH
+dce_healer DCE_HEALER
+dce_pylon DCE_PYLON
+dce_guild DCE_GUILD
 
 %texture none
 %start

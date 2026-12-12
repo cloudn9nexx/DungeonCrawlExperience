@@ -447,6 +447,9 @@ void check_item_knowledge(bool unknown_items)
                 || i == MISC_ZIGGURAT
                 || i == MISC_SHOP_VOUCHER
                 || i == MISC_REWARD_BOX
+                || i == MISC_BONDING_TREAT
+                || i == MISC_COMPANION_CARRIER
+                || i == MISC_TRAP_KIT
 #if TAG_MAJOR_VERSION == 34
                 || is_deck_type(i)
                 || i == MISC_BUGGY_EBONY_CASKET

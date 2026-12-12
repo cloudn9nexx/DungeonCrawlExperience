@@ -7,6 +7,8 @@
 
 #include "directn.h"
 
+#include "dsystem.h"
+
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -3191,6 +3193,11 @@ string feature_description_at(const coord_def& where, bool covering,
 
         return thing_do_grammar(dtype, marker_desc);
     }
+
+    // Crawler districts: passages between districts, stairwells between floors.
+    const string district_stair = dce_stair_description(grid);
+    if (!district_stair.empty())
+        return thing_do_grammar(dtype, district_stair + covering_description);
 
     if (feat_is_door(grid))
     {

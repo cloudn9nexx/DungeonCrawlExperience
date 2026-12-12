@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "fight.h"
 
 #include <algorithm>
@@ -426,6 +428,9 @@ bool fight_melee(actor *attacker, actor *defender, bool is_rampage,
 {
     ASSERT(attacker); // XXX: change to actor &attacker
     ASSERT(defender); // XXX: change to actor &defender
+
+    if (attacker->is_player() && !simu)
+        dsys_note_action("melee");
 
     // A dead defender would result in us returning true without actually
     // taking an action. But allow just passing our turn if we try to attack a

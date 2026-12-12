@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "output.h"
 
 #include <cmath>
@@ -67,6 +69,9 @@ static bool _is_using_small_layout()
 
 static string _level_description_string_hud()
 {
+    const string district_label = dce_place_label(true);
+    if (!district_label.empty())
+        return district_label;
     const PlaceInfo& place = you.get_place_info();
     string short_name = branches[place.branch].shortname;
 

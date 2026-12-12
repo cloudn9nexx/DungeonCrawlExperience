@@ -2598,7 +2598,8 @@ static bool _is_cancellable_scroll(scroll_type scroll)
            || scroll == SCR_BRAND_WEAPON
            || scroll == SCR_ENCHANT_WEAPON
            || scroll == SCR_ACQUIREMENT
-           || scroll == SCR_POISON;
+           || scroll == SCR_POISON
+           || scroll == SCR_SPELL;
 }
 
 /**
@@ -2980,6 +2981,13 @@ bool read(item_def* scroll, dist *target)
 
     switch (which_scroll)
     {
+    case SCR_SPELL:
+        // One cast of the written spell; reading it teaches nothing.
+        cancel_scroll = !dce_read_spell_scroll(*scroll);
+        if (!cancel_scroll)
+            mpr(pre_succ_msg);
+        break;
+
     case SCR_BLINKING:
     {
         const string reason = you.no_tele_reason(true);

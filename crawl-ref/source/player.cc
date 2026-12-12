@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "player.h"
 
 #include <algorithm>
@@ -6250,6 +6252,9 @@ int player::skill(skill_type sk, int scale, bool real, bool temp) const
 
     if (you.unrand_equipped(UNRAND_CHARLATANS_ORB) && sk != SK_EVOCATIONS)
         level += skill(SK_EVOCATIONS, 10, true, false) * scale / 50;
+
+    // Crawler equipment that grants skill (ring of the Brawler: +3 Unarmed).
+    level += dce_equipment_skill_bonus(sk, scale);
 
     if (temp && duration[DUR_HEROISM] && sk <= SK_LAST_MUNDANE)
         level += 5 * scale;

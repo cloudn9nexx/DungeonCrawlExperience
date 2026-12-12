@@ -1255,6 +1255,28 @@ export class DcssRpg {
         );
       }
     }
+    const lines = (title: string, rows: { title: string; text: string }[]): void => {
+      if (!rows.length) return;
+      body.append(h('div', { class: 'rpg-section', text: title }));
+      for (const row of rows) {
+        body.append(
+          h('div', { class: 'rpg-status' }, [
+            h('b', { text: row.title }),
+            h('span', { class: 'rpg-row__meta', text: row.text }),
+          ]),
+        );
+      }
+    };
+    lines('Where you are', view.ui.district);
+    if (view.ui.unopened_boxes > 0) {
+      body.append(
+        h('p', {
+          class: 'rpg-note',
+          text: `${view.ui.unopened_boxes} reward box${view.ui.unopened_boxes === 1 ? '' : 'es'} to open in a safe room.`,
+        }),
+      );
+    }
+    lines('Crafting', view.ui.crafting);
     const achievements = view.ui.achievements;
     body.append(
       h('div', {

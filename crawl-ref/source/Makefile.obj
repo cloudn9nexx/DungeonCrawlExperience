@@ -245,6 +245,11 @@ target-compass.o \
 teleport.o \
 terrain.o \
 throw.o \
+dce-advance.o \
+dce-companion.o \
+dce-district.o \
+dce-reward.o \
+dce-saferoom.o \
 dsystem.o \
 timed-effects.o \
 transform.o \

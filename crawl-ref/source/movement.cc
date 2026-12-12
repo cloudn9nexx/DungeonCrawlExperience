@@ -10,6 +10,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "movement.h"
 
 #include "abyss.h"
@@ -971,6 +973,13 @@ void move_player_action(coord_def move)
     // When confused, adjust movement randomly (and maybe abort early)
     if (you.confused() && !_adjust_confused_movement(move))
         return;
+
+    // Walking into a safe-room facility or its guide uses it.
+    if (!you.running && dce_bump_interact(you.pos() + move))
+    {
+        you.running.stop();
+        return;
+    }
 
     int num_steps = 1;
     // If this movement can rampage, check how many steps in total we want to move.

@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "dungeon.h"
 
 #include <algorithm>
@@ -2752,8 +2754,14 @@ static void _build_dungeon_level()
             _place_chance_vaults();
         }
 
+        // Safe rooms, district locations and challenge pits.
+        dce_district_place_vaults();
+
         // Ruination and plant clumps.
         _post_vault_build();
+
+        // District dressing: water, mould, graves, scrap, resources.
+        dce_district_dress();
 
         if (player_in_branch(BRANCH_SLIME))
             _adjust_slime_stairs();
@@ -2774,6 +2782,9 @@ static void _build_dungeon_level()
         _dgn_verify_connectivity(nvaults);
 
         _builder_monsters();
+
+        // Neighborhood boss, roaming bosses, calm strays.
+        dce_district_populate();
 
         // Place items.
         _builder_items();
@@ -2934,6 +2945,16 @@ static const map_def *_pick_layout(const map_def *vault)
 
     // This is intended for use with primary vaults, so...
     ASSERT(vault);
+
+    // A district's own kind of terrain around the primary vault.
+    if (const map_def *district = dce_district_layout())
+    {
+        if (!district->has_tag("no_primary_vault")
+            && _vault_can_use_layout(vault, district))
+        {
+            return district;
+        }
+    }
 
     // For centred maps, try to pick a central-type layout first.
     if (vault->orient == MAP_CENTRE)
@@ -3535,6 +3556,11 @@ static bool _builder_normal()
     if (use_random_maps)
         vault = random_map_in_depth(level_id::current(), false, false);
 
+    // Districts keep their own geography: no whole-level vaults, fewer
+    // primary vaults.
+    if (vault && dce_district_rejects_primary(vault))
+        vault = nullptr;
+
     if (vault)
     {
         env.level_build_method += " random_map_in_depth";
@@ -3544,7 +3570,11 @@ static bool _builder_normal()
         return vault->orient != MAP_ENCOMPASS;
     }
 
-    vault = random_map_for_tag("layout", true, true);
+    vault = dce_district_layout();
+    if (vault)
+        env.level_build_method += " district";
+    else
+        vault = random_map_for_tag("layout", true, true);
 
     if (!vault)
         die("Couldn't pick a layout.");

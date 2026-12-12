@@ -1012,6 +1012,12 @@ string cannot_evoke_item_reason(const item_def *item, bool temp, bool ident)
     // Anyone can open a System reward box, whatever their condition.
     if (item->is_type(OBJ_MISCELLANY, MISC_REWARD_BOX))
         return "";
+    if (item->is_type(OBJ_MISCELLANY, MISC_BONDING_TREAT)
+        || item->is_type(OBJ_MISCELLANY, MISC_COMPANION_CARRIER)
+        || item->is_type(OBJ_MISCELLANY, MISC_TRAP_KIT))
+    {
+        return "";
+    }
 
     if (item->is_type(OBJ_MISCELLANY, MISC_ZIGGURAT))
     {
@@ -1092,6 +1098,8 @@ bool evoke_item(item_def& item, dist *preselect)
 {
     if (!item_currently_evokable(&item))
         return false;
+
+    dsys_note_action("device");
 
     bool did_work   = false;  // "Nothing happens" message
     bool unevokable = false;
@@ -1220,13 +1228,38 @@ bool evoke_item(item_def& item, dist *preselect)
             break;
 
         case MISC_REWARD_BOX:
+            // Opening consumes the box itself (or keeps it, opened, while
+            // contents wait for room in the pack).
             if (!dsys_open_box(item))
             {
                 crawl_state.zero_turns_taken();
                 return false;
             }
-            ASSERT(in_inventory(item));
-            dec_inv_item_quantity(item.link, 1);
+            you.turn_is_over = true;
+            return true;
+
+        case MISC_BONDING_TREAT:
+            if (!dce_use_treat(item))
+            {
+                crawl_state.zero_turns_taken();
+                return false;
+            }
+            return true;
+
+        case MISC_COMPANION_CARRIER:
+            if (!dce_use_carrier(item))
+            {
+                crawl_state.zero_turns_taken();
+                return false;
+            }
+            return true;
+
+        case MISC_TRAP_KIT:
+            if (!dce_set_trap(item))
+            {
+                crawl_state.zero_turns_taken();
+                return false;
+            }
             return true;
 
         case MISC_TIN_OF_TREMORSTONES:

@@ -28,7 +28,7 @@ class Game:
                     'show_travel_trail = false\nclear_messages = false\n'
                     'autofight_stop = 0\nautopickup = \n'
                     'default_manual_training = true\n'
-                    'dump_message_count = 400\n' + extra_rc)
+                    'dump_message_count = 1000\n' + extra_rc)
         self.log = []
         self.start()
 
@@ -56,9 +56,18 @@ class Game:
             self.line('wiz')
         self.esc(2)
         if self.helpers:
-            src = open(self.helpers).read()
-            code = ' '.join(l.split('--')[0].strip() for l in src.splitlines())
-            self.lua(re.sub(r'\s+', ' ', code))
+            # One top-level function per prompt line: long lines are slow to
+            # echo and the prompt drops input typed while it redraws.
+            chunks, cur = [], []
+            for l in open(self.helpers).read().splitlines():
+                if l.startswith('function ') and cur:
+                    chunks.append(cur); cur = []
+                cur.append(l.split('--')[0].strip())
+            chunks.append(cur)
+            for c in chunks:
+                code = re.sub(r'\s+', ' ', ' '.join(c)).strip()
+                if code:
+                    self.lua(code)
 
     def settle(self, quiet=0.4, limit=20.0):
         end = time.time() + limit

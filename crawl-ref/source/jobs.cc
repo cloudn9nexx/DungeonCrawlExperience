@@ -22,6 +22,11 @@ static const job_def& _job_def(job_type job)
     return job_data.at(job);
 }
 
+const job_def &get_job_def(job_type job)
+{
+    return _job_def(job);
+}
+
 const char *get_job_abbrev(job_type which_job)
 {
     if (which_job == JOB_UNKNOWN)

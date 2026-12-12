@@ -2588,6 +2588,10 @@ item_def* monster_die(monster& mons, killer_type killer,
                             && !mons_is_tentacle_segment(mons.type);
     const bool real_death    = !(timeout && mons.is_abjurable())
                                && !mons_reset && !was_banished;
+    // A death the crawler deliberately caused (their trap, a shove into
+    // danger) is theirs.
+    dsys_attribute_killer(mons, killer);
+
     // Award experience for suicide if the suicide was caused by the
     // player.
     if (MON_KILL(killer) && monster_killed == killer_index)

@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include <cmath>
 #include <algorithm>
 #include <functional>
@@ -3209,6 +3211,9 @@ int monster::armour_class() const
 
     // check for protection-brand weapons
     ac += 5 * wearing_ego(OBJ_WEAPONS, SPWPN_PROTECTION);
+
+    // Companion levels and harnesses.
+    ac += dce_companion_ac_bonus(*this);
 
     // armour from ac
     const item_def *armour = mslot_item(MSLOT_ARMOUR);

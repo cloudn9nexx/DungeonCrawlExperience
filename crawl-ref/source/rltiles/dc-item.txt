@@ -958,7 +958,9 @@ i-curse-jewellery SCR_CURSE_JEWELLERY
 %back scroll-brown
 i-poison SCR_POISON
 %back scroll-grey
-i-butterflies SCR_BUTTERFLIES SCR_ID_LAST
+i-butterflies SCR_BUTTERFLIES
+%back scroll-purple
+i-brand-weapon SCR_SPELL SCR_ID_LAST
 %back none
 
 ##################OBJ_JEWELLERY
@@ -1200,8 +1202,9 @@ i-coagulated-blood POT_BLOOD_COAGULATED
 i-lignify POT_LIGNIFY
 i-good-mutation POT_REMOVEME9
 # (corresponds to POT_DUMMY_AGILITY)
-i-attraction POT_REMOVEME10 POT_ID_LAST
+i-attraction POT_REMOVEME10
 # end TAG_MAJOR_VERSION
+i-experience POT_SKILL POT_ID_LAST
 # start TAG_MAJOR_VERSION == 35
 # i-lignify POT_LIGNIFY POT_ID_LAST
 # end TAG_MAJOR_VERSION
@@ -1473,10 +1476,15 @@ misc_quad MISC_QUAD_DAMAGE
 misc_tambourine MISC_TAMBOURINE
 misc_tambourine_inert MISC_TAMBOURINE_INERT
 misc_voucher MISC_SHOP_VOUCHER
-reward_box_cardboard MISC_REWARD_BOX
-reward_box_steel MISC_REWARD_BOX_STEEL
-reward_box_gilded MISC_REWARD_BOX_GILDED
-reward_box_prismatic MISC_REWARD_BOX_PRISMATIC
+reward_box_bronze MISC_REWARD_BOX
+reward_box_silver MISC_REWARD_BOX_SILVER
+reward_box_gold MISC_REWARD_BOX_GOLD
+reward_box_platinum MISC_REWARD_BOX_PLATINUM
+reward_box_legendary MISC_REWARD_BOX_LEGENDARY
+reward_box_celestial MISC_REWARD_BOX_CELESTIAL
+bonding_treat MISC_BONDING_TREAT
+companion_carrier MISC_COMPANION_CARRIER
+trap_kit MISC_TRAP_KIT
 %sdir item/misc/runes
 generic MISC_RUNE_OF_ZOT
 rune_tartarus RUNE_TARTARUS

@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "ouch.h"
 
 #include <cctype>
@@ -1607,6 +1609,9 @@ void ouch(int dam, kill_method_type death_type, mid_t source, const char *aux,
             _place_player_corpse(death_type == KILLED_BY_DISINT);
         return;
     }
+
+    // Unopened reward boxes die with the crawler.
+    dsys_terminal_death();
 
     // Prevent bogus notes.
     activate_notes(false);

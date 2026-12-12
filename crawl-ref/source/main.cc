@@ -462,6 +462,7 @@ NORETURN static void _launch_game()
     if (game_start)
        _announce_goal_message();
     dsys_greet();
+    dsys_check_arrival();
 
     _god_greeting_message(game_start);
 

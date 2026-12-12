@@ -1,5 +1,7 @@
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "tileview.h"
 
 #include "areas.h"
@@ -98,6 +100,9 @@ void tile_default_flv(branch_type br, tile_flavour &flv)
     case BRANCH_DUNGEON:
         flv.wall  = TILE_WALL_NORMAL;
         flv.floor = TILE_FLOOR_NORMAL;
+        // Each district has its own look.
+        if (br == you.where_are_you)
+            dce_district_flavour(flv);
         return;
 
     case BRANCH_DEPTHS:

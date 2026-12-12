@@ -1554,6 +1554,7 @@ glowing_mutant MONS_GLOWING_MUTANT
 shredder_bot MONS_SHREDDER_BOT
 settler MONS_SETTLER
 captive_crawler MONS_CAPTIVE_CRAWLER
+safe_room_guide MONS_SAFE_ROOM_GUIDE
 
 %rim 1
 

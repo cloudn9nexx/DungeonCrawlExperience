@@ -3047,6 +3047,13 @@ string get_item_description(const item_def &item,
         }
     }
 
+    // Crawler items: skills, spells, granted abilities, kits.
+    {
+        const string extra = dce_item_description(item);
+        if (!extra.empty())
+            description << "\n\n" << extra;
+    }
+
     if (god_hates_item(item))
     {
         description << "\n\n" << uppercase_first(god_name(you.religion))
@@ -6855,6 +6862,20 @@ void get_monster_db_desc(const monster_info& mi, describe_info &inf,
     result = _monster_current_target_description(mi);
     if (!result.empty())
         inf.body << "\n" << result;
+
+    // Companions and creatures that could become companions; bosses.
+    if (!mi.pos.origin() && monster_at(mi.pos))
+    {
+        const monster &dm = *monster_at(mi.pos);
+        inf.body << dce_companion_description(dm);
+        if (const int rank = dce_boss_rank(dm))
+        {
+            inf.body << "\nThis is a " << dce_boss_rank_name(rank)
+                     << ". Defeating it earns a reward box"
+                     << (rank == 1 ? " and stops new residents arriving in "
+                                     "its district." : ".");
+        }
+    }
 
     if (mi.is(MB_SUMMONED))
     {

@@ -134,6 +134,12 @@ export interface UiData {
   equipped: number[];
   floor: FloorItem[];
   achievements: AchievementInfo[];
+  /** This district: floor, neighbouring districts, boss and cleared state. */
+  district: AchievementInfo[];
+  /** Known recipes and gathered materials. */
+  crafting: AchievementInfo[];
+  /** Reward boxes waiting to be opened in a safe room. */
+  unopened_boxes: number;
 }
 
 export const EMPTY_UI: UiData = {
@@ -146,6 +152,9 @@ export const EMPTY_UI: UiData = {
   equipped: [],
   floor: [],
   achievements: [],
+  district: [],
+  crafting: [],
+  unopened_boxes: 0,
 };
 
 /** Inventory categories for the Bag, in the inventory menu's order. */
@@ -249,6 +258,9 @@ export function parseUi(value: unknown): UiData | null {
     equipped: Array.isArray(ui.equipped) ? ui.equipped : [],
     floor: Array.isArray(ui.floor) ? ui.floor : [],
     achievements: Array.isArray(ui.achievements) ? ui.achievements : [],
+    district: Array.isArray(ui.district) ? ui.district : [],
+    crafting: Array.isArray(ui.crafting) ? ui.crafting : [],
+    unopened_boxes: typeof ui.unopened_boxes === 'number' ? ui.unopened_boxes : 0,
   };
 }
 

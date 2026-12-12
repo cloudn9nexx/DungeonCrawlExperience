@@ -1,24 +1,20 @@
 /**
  * @file
- * @brief The System: the dungeon's controlling intelligence.
+ * @brief The System: the dungeon's controlling intelligence, responding to
+ *        what crawlers actually do.
  *
- * Achievements are earned through play (not counters), each claimed once per
- * game and recorded in the save (you.props), so reloading an older save rolls
- * the claim back together with everything else and nothing can be claimed
- * twice. Rewards are physical reward boxes whose contents are rolled when the
- * box is created and stored on the box itself: cancelling the opening or
- * reloading shows the same contents.
- *
- * The System also comments, occasionally helps, occasionally doesn't, and on
- * arrival at a new level sometimes intervenes with real consequences.
+ * Achievements are earned through play, each claimed once (per instance) and
+ * recorded in the save. Some pay a reward box, whose grade and category say
+ * what kind of deed it was; others acknowledge, inform or open opportunities.
+ * Kills are attributed to their real cause: the crawler's weapon, fists,
+ * gun, spell or device, a trap the crawler set, scenery the crawler used, or
+ * a companion. The System's challenge pits offer escalating optional fights.
 **/
 
 #include "AppHdr.h"
 
 #include "dsystem.h"
 
-#include "acquire.h"
-#include "artefact.h"
 #include "act-iter.h"
 #include "attitude-change.h"
 #include "branch.h"
@@ -26,27 +22,22 @@
 #include "dungeon.h"
 #include "english.h"
 #include "env.h"
-#include "item-name.h"
 #include "item-prop.h"
-#include "item-status-flag-type.h"
 #include "items.h"
-#include "makeitem.h"
-#include "map-knowledge.h"
 #include "mapdef.h"
+#include "mapmark.h"
 #include "message.h"
 #include "mgen-data.h"
+#include "mon-behv.h"
 #include "mon-death.h"
 #include "mon-place.h"
 #include "mon-util.h"
 #include "monster.h"
-#include "mutation.h"
 #include "nearby-danger.h"
 #include "notes.h"
 #include "player.h"
-#include "potion.h"
+#include "prompt.h"
 #include "random.h"
-#include "religion.h"
-#include "shout.h"
 #include "state.h"
 #include "stringutil.h"
 #include "terrain.h"
@@ -54,26 +45,29 @@
 
 #define ACH_KEY        "dsys_achievements"   // hash: id -> turn earned
 #define ACH_ORDER_KEY  "dsys_ach_order"      // vector of ids, in order
-#define LOWHP_KEY      "dsys_low_hp"
-#define EXPLORED_KEY   "dsys_levels_explored"
 #define REGIONS_KEY    "dsys_regions_found"
 #define RESCUES_KEY    "dsys_rescues"
 #define ARRIVAL_KEY    "dsys_pending_arrival"
-#define LAST_INTERVENE "dsys_last_intervention"
+#define FLOORS_KEY     "dsys_floors_seen"
 #define KILLTURN_KEY   "dsys_kill_turn"
 #define KILLCOUNT_KEY  "dsys_kill_count"
-#define KNOCKED_KEY    "dsys_knocked_turn"
-#define BOX_ITEMS_KEY  "box_items"
-#define BOX_REASON_KEY "box_reason"
+#define ACTION_KEY     "dsys_action"
+#define ACTION_TURN    "dsys_action_turn"
+#define CAUSE_KEY      "dsys_cause"
+#define CAUSE_TURN     "dsys_cause_turn"
 #define BETRAYED_KEY   "dsys_settlement_betrayed"
-#define EXPLORED_LEVEL_KEY "dsys_explored"
 #define GREETED_KEY    "dsys_greeted"
+#define ARENA_WAVE     "dsys_arena_wave"      // level prop: waves survived
+#define ARENA_ACTIVE   "dsys_arena_active"    // level prop: wave in progress
+#define ARENA_MON      "dsys_arena_mon"       // monster prop
+
+static const int ARENA_MAX_WAVES = 4;
 
 // ---------------------------------------------------------------------------
 // The System's voice
 // ---------------------------------------------------------------------------
 
-static void _say(const string &line)
+void dsys_say(const string &line)
 {
     mprf(MSGCH_GOD, "<magenta>System:</magenta> <lightmagenta>%s</lightmagenta>",
          line.c_str());
@@ -81,7 +75,7 @@ static void _say(const string &line)
 
 static void _say_one(const vector<const char *> &lines)
 {
-    _say(lines[random2(lines.size())]);
+    dsys_say(lines[random2(lines.size())]);
 }
 
 // ---------------------------------------------------------------------------
@@ -92,81 +86,115 @@ struct achievement_def
 {
     const char *id;
     const char *title;
-    const char *text;   // what you did, in the System's words
-    int tier;           // reward box tier, or -1 for no box
+    const char *text;     // what you did, in the System's words
+    int grade;            // box grade, or -1: acknowledgement only
+    const char *category; // box category ("" = decided by how it was done)
 };
 
 static const vector<achievement_def> achievements =
 {
-    { "first_blood", "First Blood, Last Dignity",
-      "You killed something. The bar was on the floor and you cleared it.",
-      BOX_CARDBOARD },
-    { "firearm_kill", "Trigger Discipline",
-      "A kill with a firearm. The dungeon has heard you. All of it.",
-      BOX_CARDBOARD },
+    // Introductory deeds
+    { "first_blood", "First Blood",
+      "Your first kill. You're a crawler now, not a tourist. Have some "
+      "basics on the house.", BOX_BRONZE, "Adventurer" },
+    { "descent", "Way Down",
+      "You found a stairwell to the next floor. Pack properly before you "
+      "use it.", BOX_BRONZE, "Adventurer:explore" },
+    { "district", "New Territory",
+      "A district with its own residents, its own boss and its own rules. "
+      "Learn them.", -1, "" },
+    { "safe_room", "Sanctuary",
+      "A safe room. Nothing hurts you in here and you hurt nothing. Open "
+      "your boxes, mind your kit, then go back out.", -1, "" },
+    { "boss_seen", "Local Management",
+      "You've met a boss. Bosses run districts. Districts with dead bosses "
+      "stop receiving new residents.", -1, "" },
+    { "floor", "Floor Transition",
+      "A new floor. Everything here was built to be worse than the last "
+      "one.", -1, "" },
+
+    // Combat
     { "punching_up", "Punching Up",
-      "You killed something that should have killed you, and did most of the work yourself.",
-      BOX_GILDED },
+      "You beat something far stronger than you, and did it yourself.",
+      BOX_GOLD, "" },
     { "unique_kill", "Named and Shamed",
       "That one had a name. Now it has a headstone. Possibly.",
-      BOX_STEEL },
-    { "by_a_thread", "By a Thread",
-      "Killing blow on a real threat while barely alive. The audience screamed.",
-      BOX_STEEL },
-    { "physics", "Physics Is a Weapon",
-      "Something died because you shoved it into the scenery. Ingenuity noted.",
-      BOX_STEEL },
+      BOX_SILVER, "" },
     { "collateral", "Collateral",
       "Three or more kills in a single moment. Efficient. Alarming.",
-      BOX_STEEL },
-    { "close_call", "Still Breathing",
-      "Nearly dead, then fully recovered. We had the obituary half written.",
-      BOX_STEEL },
-    { "explored_1", "Cartographer's Itch",
-      "You explored an entire floor. Every corner. Even the boring ones.",
-      BOX_CARDBOARD },
-    { "explored_5", "Completionist Tendencies",
-      "Five floors explored end to end. Seek help. Or don't; we enjoy it.",
-      BOX_STEEL },
-    { "region_1", "Off the Beaten Path",
-      "You found a place in the dungeon with its own story.",
-      BOX_CARDBOARD },
-    { "region_5", "Tourist",
-      "Five distinct regions discovered. Postcards are not available.",
-      BOX_STEEL },
+      BOX_SILVER, "" },
+    { "trap_kill", "Engineered Casualty",
+      "Something walked into a trap you set and died of it. Planning "
+      "beats panic.", BOX_BRONZE, "Engineering" },
+    { "physics", "Physics Is a Weapon",
+      "Something died because you used the scenery or your own momentum "
+      "against it.", BOX_BRONZE, "Ingenuity" },
+    { "pack_leader", "Pack Leader",
+      "Your companion made its first kill. It's learning from you. "
+      "Worrying.", -1, "" },
+
+    // Bosses (grade from rank)
+    { "boss_neighborhood", "Neighborhood Boss Defeated",
+      "A neighborhood is under new management: none. Its residents will "
+      "dwindle now.", BOX_BRONZE, "Boss" },
+    { "boss_borough", "Borough Boss Defeated",
+      "A borough boss is down. Every district on this floor heard that.",
+      BOX_SILVER, "Boss" },
+    { "boss_city", "City Boss Defeated",
+      "A city boss. The crowd is on its feet.", BOX_GOLD, "Boss" },
+    { "boss_province", "Province Boss Defeated",
+      "A province boss. We'll be replaying this one.", BOX_PLATINUM, "Boss" },
+    { "boss_country", "Country Boss Defeated",
+      "A country boss. Nobody had money on this.", BOX_LEGENDARY, "Boss" },
+
+    // Crafting, companions, development
+    { "first_craft", "Made It Yourself",
+      "Your first crafted item. The dungeon is full of parts if you look.",
+      -1, "" },
+    { "artisan", "Artisan",
+      "Five things made with your own hands.", BOX_SILVER, "Crafting" },
+    { "master_upgrade", "Master Upgrade",
+      "Equipment pushed to +5 at a workbench. That's craft, not luck.",
+      BOX_SILVER, "Crafting" },
+    { "bonded", "Not Alone",
+      "A creature of this dungeon chose to follow you.", BOX_BRONZE,
+      "Companion" },
+    { "companion_veteran", "Veteran Companion",
+      "Your companion reached level 5. It's earned a name in the "
+      "broadcast.", BOX_SILVER, "Companion" },
+    { "guild", "Registered",
+      "You're on the guild's books. Choose carefully; they don't do "
+      "refunds.", -1, "" },
+
+    // Challenges
+    { "challenge", "Contender",
+      "You survived a System challenge.", -1, "" },
+    { "challenge_champion", "Pit Champion",
+      "You took every wave a challenge pit had to offer.", -1, "" },
+
+    // Places and people
+    { "region", "Off the Beaten Path",
+      "A place in the dungeon with its own story.", -1, "" },
     { "rune", "Key Holder",
-      "You hold a rune. Something deep below has noticed.",
-      BOX_GILDED },
-    { "potion_gamble", "Bold Beverage Choices",
-      "You drank an unidentified liquid found on a dungeon floor.",
-      BOX_CARDBOARD },
-    { "scroll_gamble", "Reading Is Fundamental",
-      "You read unknown words aloud in a hostile magical labyrinth.",
-      BOX_CARDBOARD },
-    { "mutated", "Exposure Therapy",
-      "Your body changed. Your terms and conditions did not.",
-      BOX_CARDBOARD },
-    { "shopper", "Consumer Confidence",
-      "You bought something. The economy of the damned thanks you.",
-      BOX_CARDBOARD },
+      "You hold a rune. Something deep below has noticed.", BOX_GOLD,
+      "Quest" },
     { "rescue", "Not Today",
-      "You freed a captive crawler. They'll remember that.",
-      BOX_STEEL },
+      "You freed a captive crawler. They'll remember that.", BOX_BRONZE,
+      "Quest" },
     { "rescue_3", "Collector of Strays",
       "Three captives freed. You're building something down here.",
-      BOX_GILDED },
+      BOX_SILVER, "Companion" },
     { "neighbour", "Neighbourhood Watch",
       "The raiders' leader is dead and the settlement still stands.",
-      BOX_GILDED },
+      BOX_SILVER, "Quest" },
     { "betrayal", "Burned Bridges",
-      "You attacked people who trusted you. Ratings are up. Morals are down.",
-      BOX_CARDBOARD },
+      "You attacked people who trusted you. They won't forget.", -1, "" },
+    { "shopper", "Consumer Confidence",
+      "You bought something. The economy of the damned thanks you.", -1, "" },
     { "new_branch", "New Neighbourhood",
-      "Somewhere new. It's worse. It's always worse.",
-      BOX_CARDBOARD },
+      "Somewhere new. It's worse. It's always worse.", -1, "" },
     { "worship", "Spiritual Shopping",
-      "You signed up with a god. We're not jealous. We're the System.",
-      -1 },
+      "You signed up with a god. We're not jealous. We're the System.", -1, "" },
 };
 
 static const achievement_def *_find_ach(const string &id)
@@ -183,18 +211,28 @@ static bool _has_ach(const string &key)
            && you.props[ACH_KEY].get_table().exists(key);
 }
 
-/**
- * Award an achievement once. @p instance distinguishes repeatable families
- * (e.g. one per branch); the claim key is id or id:instance.
- */
-static bool _award(const string &id, const string &instance = "")
+static bool _system_active()
 {
-    if (crawl_state.game_is_arena() || crawl_state.game_is_sprint()
-        || crawl_state.game_is_tutorial() || !crawl_state.need_save
-        || crawl_state.generating_level || !in_bounds(you.pos()))
-    {
+    return !(crawl_state.game_is_arena() || crawl_state.game_is_sprint()
+             || crawl_state.game_is_tutorial() || !crawl_state.need_save
+             || crawl_state.generating_level || !in_bounds(you.pos()));
+}
+
+static string _title(const achievement_def &a, const string &instance)
+{
+    return instance.empty() ? string(a.title)
+                            : make_stringf("%s: %s", a.title, instance.c_str());
+}
+
+/**
+ * Award an achievement once per instance. @p category overrides the box
+ * category for deeds whose reward depends on how they were done.
+ */
+static bool _award(const string &id, const string &instance = "",
+                   const string &category = "")
+{
+    if (!_system_active())
         return false;
-    }
     const achievement_def *a = _find_ach(id);
     if (!a)
         return false;
@@ -207,17 +245,26 @@ static bool _award(const string &id, const string &instance = "")
         you.props[ACH_ORDER_KEY].new_vector(SV_STR);
     you.props[ACH_ORDER_KEY].get_vector().push_back(key);
 
-    const string title = instance.empty()
-        ? string(a->title) : make_stringf("%s: %s", a->title, instance.c_str());
+    const string title = _title(*a, instance);
     mprf(MSGCH_GOD, "<yellow>*** ACHIEVEMENT: %s ***</yellow>", title.c_str());
-    _say(a->text);
+    dsys_say(a->text);
     take_note(Note(NOTE_MESSAGE, 0, 0, "Achievement: " + title));
 
-    if (a->tier >= 0)
-        dsys_give_box(a->tier, title);
+    if (a->grade >= 0)
+    {
+        const string cat = !category.empty() ? category
+                           : *a->category ? string(a->category)
+                                          : string("Adventurer");
+        dsys_give_box(a->grade, cat, title);
+    }
     // Make sure the player sees it, without a --more-- (phones).
     flush_prev_message();
     return true;
+}
+
+bool dsys_award(const string &id, const string &instance)
+{
+    return _award(id, instance);
 }
 
 int dsys_achievement_count()
@@ -238,9 +285,8 @@ vector<pair<string, string>> dsys_achievement_list()
         const achievement_def *a = _find_ach(key.substr(0, colon));
         if (!a)
             continue;
-        out.emplace_back(colon == string::npos ? string(a->title)
-                             : make_stringf("%s: %s", a->title,
-                                            key.substr(colon + 1).c_str()),
+        out.emplace_back(_title(*a, colon == string::npos
+                                    ? "" : key.substr(colon + 1)),
                          a->text);
     }
     return out;
@@ -251,262 +297,108 @@ string dsys_achievement_summary()
     if (!dsys_achievement_count())
         return "No achievements yet. The System is waiting.";
     string out;
-    for (const auto &v : you.props[ACH_ORDER_KEY].get_vector())
-    {
-        const string key = v.get_string();
-        const string id = key.substr(0, key.find(':'));
-        const achievement_def *a = _find_ach(id);
-        if (!a)
-            continue;
-        const auto colon = key.find(':');
-        out += make_stringf("  %s%s\n", a->title,
-                            colon == string::npos ? ""
-                                : (": " + key.substr(colon + 1)).c_str());
-    }
+    for (const auto &p : dsys_achievement_list())
+        out += "  " + p.first + "\n";
     return out;
 }
 
 // ---------------------------------------------------------------------------
-// Reward boxes
+// Attribution
 // ---------------------------------------------------------------------------
 
-const char *dsys_box_tier_name(int tier)
+void dsys_note_action(const string &how)
 {
-    switch (tier)
+    you.props[ACTION_KEY] = how;
+    you.props[ACTION_TURN] = you.num_turns;
+}
+
+void dsys_note_cause(monster &mons, const string &cause)
+{
+    mons.props[CAUSE_KEY] = cause;
+    mons.props[CAUSE_TURN] = you.num_turns;
+}
+
+void dsys_knocked_back(const actor &victim)
+{
+    if (victim.is_monster())
+        dsys_note_cause(*const_cast<actor &>(victim).as_monster(), "knockback");
+}
+
+/// The crawler-made cause of a monster's recent harm, if any.
+static string _recent_cause(const monster &mons)
+{
+    if (!mons.props.exists(CAUSE_KEY)
+        || mons.props[CAUSE_TURN].get_int() < you.num_turns - 3)
     {
-    case BOX_CARDBOARD: return "cardboard";
-    case BOX_STEEL:     return "steel";
-    case BOX_GILDED:    return "gilded";
-    case BOX_PRISMATIC: return "prismatic";
-    default:            return "dented";
+        return "";
     }
+    return mons.props[CAUSE_KEY].get_string();
 }
 
-/// Generate an ordinary item and keep a copy of its definition only.
-static item_def _rolled_item(object_class_type cls, int sub, int level,
-                             int quantity = 0)
+static string _recent_action()
 {
-    item_def copy;
-    const int idx = items(false, cls, sub, level);
-    if (idx == NON_ITEM)
-        return copy;
-    copy = env.item[idx];
-    // A named artefact stays marked as existing while it sits in the box;
-    // the choice menu puts unchosen ones back into circulation.
-    destroy_item(idx, !is_unrandom_artefact(copy));
-    copy.flags |= ISFLAG_IDENTIFIED;
-    if (quantity > 0)
-        copy.quantity = quantity;
-    copy.pos.reset();
-    copy.link = NON_ITEM;
-    return copy;
-}
-
-static item_def _rolled_acquirement(object_class_type cls)
-{
-    item_def it = acquirement_item_def(cls);
-    it.pos.reset();
-    it.link = NON_ITEM;
-    return it;
-}
-
-static item_def _box_consumable()
-{
-    if (coinflip())
+    if (!you.props.exists(ACTION_KEY)
+        || you.props[ACTION_TURN].get_int() < you.num_turns - 1)
     {
-        const potion_type p = random_choose_weighted(
-            8, POT_HEAL_WOUNDS, 6, POT_CURING, 4, POT_HASTE, 4, POT_MIGHT,
-            3, POT_MAGIC, 3, POT_RESISTANCE, 2, POT_BRILLIANCE,
-            1, POT_EXPERIENCE);
-        return _rolled_item(OBJ_POTIONS, p, ISPEC_GOOD_ITEM,
-                            p == POT_EXPERIENCE ? 1 : 1 + random2(3));
+        return "";
     }
-    const scroll_type s = random_choose_weighted(
-        7, SCR_TELEPORTATION, 6, SCR_BLINKING, 5, SCR_ENCHANT_ARMOUR,
-        4, SCR_ENCHANT_WEAPON, 3, SCR_REVELATION, 3, SCR_FOG, 2, SCR_FEAR,
-        1, SCR_ACQUIREMENT);
-    return _rolled_item(OBJ_SCROLLS, s, ISPEC_GOOD_ITEM,
-                        s == SCR_ACQUIREMENT ? 1 : 1 + random2(2));
+    return you.props[ACTION_KEY].get_string();
 }
 
-static item_def _box_firearm(int level)
+/**
+ * Called early in monster_die: a death the crawler deliberately caused
+ * through a trap, knockback or the environment counts as the crawler's.
+ */
+void dsys_attribute_killer(monster &mons, killer_type &killer)
 {
-    const weapon_type w = random_choose_weighted(6, WPN_PISTOL, 4, WPN_SHOTGUN,
-                                                 3, WPN_AUTO_RIFLE,
-                                                 1, WPN_PLASMA_RIFLE);
-    return _rolled_item(OBJ_WEAPONS, w, level);
-}
-
-static bool _same_kind(const item_def &a, const item_def &b)
-{
-    return a.base_type == b.base_type && a.sub_type == b.sub_type;
-}
-
-static void _push_unique(CrawlVector &v, const item_def &it)
-{
-    if (!it.defined())
+    if (YOU_KILL(killer) || killer == KILL_RESET || killer == KILL_BANISHED
+        || killer == KILL_TIMEOUT || killer == KILL_UNSUMMONED
+        || killer == KILL_RESET_KEEP_ITEMS || crawl_state.game_is_arena())
+    {
         return;
-    for (const auto &e : v)
-        if (_same_kind(e.get_item(), it) && !is_artefact(it))
-            return;
-    v.push_back(it);
+    }
+    const string cause = _recent_cause(mons);
+    if (cause == "trap" || cause == "knockback" || cause == "environment"
+        || cause == "cloud")
+    {
+        killer = KILL_YOU_MISSILE;
+    }
 }
 
-static void _roll_box_contents(CrawlVector &v, int tier)
+/// How the crawler (or their side) killed something.
+static string _kill_method(const monster &mons, killer_type killer,
+                           bool pet_kill)
 {
-    const int depth = max(1, env.absdepth0 + 1);
-    switch (tier)
-    {
-    case BOX_CARDBOARD:
-        // Small but useful: a consumable stack, and either another one,
-        // some gold, or (sometimes) a gun.
-        _push_unique(v, _box_consumable());
-        for (int tries = 0; tries < 6 && v.size() < 2; ++tries)
-        {
-            if (one_chance_in(4))
-                _push_unique(v, _box_firearm(depth));
-            else if (one_chance_in(3))
-                _push_unique(v, _rolled_item(OBJ_GOLD, 0, depth,
-                                             20 + random2(15 + depth * 6)));
-            else
-                _push_unique(v, _box_consumable());
-        }
-        break;
-
-    case BOX_STEEL:
-        // One piece of good gear, one wand or evoker, one firearm or
-        // knowledge (a manual or spellbook).
-        _push_unique(v, _rolled_acquirement(coinflip() ? OBJ_ARMOUR
-                                                       : OBJ_WEAPONS));
-        _push_unique(v, _rolled_item(OBJ_WANDS, OBJ_RANDOM, ISPEC_GOOD_ITEM));
-        if (coinflip())
-            _push_unique(v, _box_firearm(ISPEC_GOOD_ITEM));
-        else
-            _push_unique(v, _rolled_acquirement(OBJ_BOOKS));
-        break;
-
-    case BOX_GILDED:
-    case BOX_PRISMATIC:
-    {
-        // Acquirement-quality choices across classes the character can use.
-        for (auto cls : shuffled_acquirement_classes(true))
-        {
-            if (v.size() >= 3)
-                break;
-            _push_unique(v, _rolled_acquirement(cls));
-        }
-        if (tier == BOX_PRISMATIC)
-        {
-            // Something extraordinary: an artefact, possibly a named one.
-            item_def art;
-            for (int tries = 0; tries < 12 && !is_artefact(art); ++tries)
-            {
-                art = _rolled_item(random_choose(OBJ_WEAPONS, OBJ_ARMOUR,
-                                                 OBJ_JEWELLERY),
-                                   OBJ_RANDOM, ISPEC_RANDART);
-            }
-            _push_unique(v, art);
-        }
-        break;
-    }
-    }
-
-    // Never leave a box empty.
-    if (v.empty())
-        _push_unique(v, _rolled_item(OBJ_POTIONS, POT_HEAL_WOUNDS,
-                                     ISPEC_GOOD_ITEM, 2));
+    const string cause = _recent_cause(mons);
+    if (cause == "trap")
+        return "trap";
+    if (cause == "knockback" || cause == "environment" || cause == "cloud")
+        return "ingenuity";
+    if (pet_kill)
+        return "companion";
+    string act = _recent_action();
+    if (act.empty())
+        act = killer == KILL_YOU ? "melee" : "ranged";
+    if (act == "melee" && (!you.weapon() || !is_melee_weapon(*you.weapon())))
+        act = "unarmed";
+    return act;
 }
 
-item_def dsys_make_box_item(int tier, const string &reason)
+static string _combat_category(const string &method)
 {
-    item_def box;
-    box.base_type = OBJ_MISCELLANY;
-    box.sub_type  = MISC_REWARD_BOX;
-    box.quantity  = 1;
-    box.plus      = max(0, min((int)BOX_PRISMATIC, tier));
-    box.flags    |= ISFLAG_IDENTIFIED;
-    box.rnd       = 1 + random2(255); // appearance seed; saves require one
-    box.props[BOX_REASON_KEY] = reason;
-    box.props[BOX_ITEMS_KEY].new_vector(SV_ITEM);
-    _roll_box_contents(box.props[BOX_ITEMS_KEY].get_vector(), box.plus);
-    return box;
-}
-
-void dsys_give_box(int tier, const string &reason)
-{
-    if (!in_bounds(you.pos()))
-        return;
-    item_def box = dsys_make_box_item(tier, reason);
-    // Straight into the pack, so it can be opened from the bag at once; the
-    // floor is the fallback when the pack is full.
-    mprf(MSGCH_GOD, "A %s box drops out of thin air.",
-         dsys_box_tier_name(box.plus));
-    if (inv_count() < ENDOFPACK && move_item_to_inv(box))
-        return;
-    if (copy_item_to_grid(box, you.pos()) != NON_ITEM)
-        mpr("Your pack is full, so it lands at your feet.");
-}
-
-bool dsys_open_box(item_def &box)
-{
-    if (!box.props.exists(BOX_ITEMS_KEY))
-    {
-        // Shouldn't happen; make one rather than leave a dud.
-        box.props[BOX_ITEMS_KEY].new_vector(SV_ITEM);
-        _roll_box_contents(box.props[BOX_ITEMS_KEY].get_vector(), box.plus);
-    }
-    const CrawlVector &contents = box.props[BOX_ITEMS_KEY].get_vector();
-    // Short enough for a phone-width popup.
-    const string title = uppercase_first(make_stringf("%s box: take one",
-                                         dsys_box_tier_name(box.plus)));
-    if (!choose_from_item_list(contents, title))
-    {
-        mpr("You close the lid again. The contents will wait.");
-        return false;
-    }
-    if (one_chance_in(3))
-    {
-        _say_one({
-            "Enjoy. Or don't. We already got the footage.",
-            "A fine choice. The other options are being incinerated.",
-            "Congratulations! Terms and conditions apply.",
-            "That one was sponsored by nobody. Nobody wanted to.",
-            "Somewhere, a bookmaker just lost money on you.",
-        });
-    }
-    return true;
-}
-
-string dsys_box_description(const item_def &box)
-{
-    string out = make_stringf("A %s reward box, delivered by the System. ",
-                              dsys_box_tier_name(box.plus));
-    if (box.props.exists(BOX_REASON_KEY))
-    {
-        out += make_stringf("It was awarded for: %s. ",
-                            box.props[BOX_REASON_KEY].get_string().c_str());
-    }
-    if (box.props.exists(BOX_ITEMS_KEY))
-    {
-        out += make_stringf("Something inside rattles; it holds %d choice%s. ",
-                            box.props[BOX_ITEMS_KEY].get_vector().size(),
-                            box.props[BOX_ITEMS_KEY].get_vector().size() == 1
-                                ? "" : "s");
-    }
-    out += "Evoke it to open it and pick one thing. What it contains was "
-           "decided when it was made: closing the lid changes nothing.";
-    return out;
+    if (method == "unarmed")   return "Unarmed";
+    if (method == "ranged")    return "Ranged Weapon";
+    if (method == "magic")     return "Magic";
+    if (method == "device")    return "Engineering";
+    if (method == "trap")      return "Engineering";
+    if (method == "ingenuity") return "Ingenuity";
+    if (method == "companion") return "Companion";
+    return "Weapon";
 }
 
 // ---------------------------------------------------------------------------
 // Kills
 // ---------------------------------------------------------------------------
-
-void dsys_knocked_back(const actor &victim)
-{
-    if (victim.is_monster())
-        const_cast<actor &>(victim).as_monster()->props[KNOCKED_KEY] = you.num_turns;
-}
 
 static bool _settlement_alive_here()
 {
@@ -518,7 +410,24 @@ static bool _settlement_alive_here()
     return false;
 }
 
-void dsys_monster_died(monster &mons, killer_type killer, int /*killer_index*/,
+static void _boss_killed(monster &mons, bool by_you)
+{
+    const int rank = dce_boss_rank(mons);
+    if (!rank)
+        return;
+    dce_boss_died(mons);
+    if (!by_you)
+        return;
+    static const char *ids[] =
+    {
+        "", "boss_neighborhood", "boss_borough", "boss_city",
+        "boss_province", "boss_country",
+    };
+    if (rank < (int)ARRAYSZ(ids))
+        _award(ids[rank], mons.full_name(DESC_PLAIN));
+}
+
+void dsys_monster_died(monster &mons, killer_type killer, int killer_index,
                        bool pet_kill, bool gives_xp)
 {
     if (crawl_state.game_is_arena())
@@ -529,16 +438,29 @@ void dsys_monster_died(monster &mons, killer_type killer, int /*killer_index*/,
     if (mons.type == MONS_SETTLER && YOU_KILL(killer))
         dsys_player_attacked(mons);
 
-    if (!by_you || !gives_xp)
+    _boss_killed(mons, by_you);
+
+    if (pet_kill && !invalid_monster_index(killer_index))
+    {
+        monster &pet = env.mons[killer_index];
+        if (pet.alive() && dce_is_companion(pet))
+        {
+            dce_companion_kill(pet, mons);
+            _award("pack_leader");
+        }
+    }
+
+    if (!by_you || !gives_xp || mons.wont_attack())
         return;
+
+    const string method = _kill_method(mons, killer, pet_kill);
 
     _award("first_blood");
 
-    const item_def *wpn = you.weapon();
-    // Ranged weapon kills arrive as KILL_YOU from the ranged attack.
-    if ((killer == KILL_YOU_MISSILE || killer == KILL_YOU) && wpn
-        && is_firearm(*wpn))
-        _award("firearm_kill");
+    if (method == "trap")
+        _award("trap_kill", make_stringf("Floor %d", max(1, dce_floor_here())));
+    else if (method == "ingenuity")
+        _award("physics");
 
     // Several kills in one moment (piercing shots, explosions, bursts).
     if (you.props.exists(KILLTURN_KEY)
@@ -546,7 +468,7 @@ void dsys_monster_died(monster &mons, killer_type killer, int /*killer_index*/,
     {
         you.props[KILLCOUNT_KEY] = you.props[KILLCOUNT_KEY].get_int() + 1;
         if (you.props[KILLCOUNT_KEY].get_int() >= 3)
-            _award("collateral");
+            _award("collateral", "", _combat_category(method));
     }
     else
     {
@@ -555,39 +477,24 @@ void dsys_monster_died(monster &mons, killer_type killer, int /*killer_index*/,
     }
 
     const mon_threat_level_type threat = mons_threat_level(mons, true);
-    const bool own_work = !pet_kill
-        && mons.damage_total > 0 && mons.damage_friendly * 2 > mons.damage_total;
+    const bool own_work = pet_kill ? false
+        : mons.damage_total <= 0 || mons.damage_friendly * 2 > mons.damage_total;
 
     if (mons_is_unique(mons.type))
-        _award("unique_kill");
+        _award("unique_kill", "", _combat_category(method));
 
-    if (threat == MTHRT_NASTY && own_work)
-        _award("punching_up");
-
-    if (threat >= MTHRT_TOUGH && threat != MTHRT_UNDEF && !pet_kill
-        && you.hp * 5 <= you.hp_max)
+    if (threat == MTHRT_NASTY && (own_work || method == "trap"
+                                  || method == "ingenuity"))
     {
-        _award("by_a_thread");
-    }
-
-    if (mons.props.exists(KNOCKED_KEY)
-        && mons.props[KNOCKED_KEY].get_int() >= you.num_turns - 1)
-    {
-        _award("physics");
+        _award("punching_up",
+               make_stringf("Floor %d", max(1, dce_floor_here())),
+               _combat_category(method));
     }
 
     if (mons.type == MONS_RAIDER_CHIEF && _settlement_alive_here())
     {
         mpr("Cheering echoes from the settlement.");
         _award("neighbour");
-    }
-
-    if (mons.type == MONS_RAIDER_CHIEF && one_chance_in(2))
-    {
-        _say_one({
-            "And the crowd goes mild.",
-            "Management would like to remind raiders that they are replaceable.",
-        });
     }
 }
 
@@ -661,7 +568,6 @@ static void _check_rescue()
             continue;
         }
 
-        // Break the bars around them.
         for (adjacent_iterator bi(m->pos()); bi; ++bi)
             if (env.grid(*bi) == DNGN_GRATE)
                 dungeon_terrain_changed(*bi, DNGN_FLOOR);
@@ -670,9 +576,7 @@ static void _check_rescue()
         if (you.allies_forbidden())
         {
             mprf(MSGCH_TALK, "%s says: \"Thank you. I'll make my own way.\" "
-                 "They press something into your hand and slip away.",
-                 m->name(DESC_THE).c_str());
-            dsys_give_box(BOX_CARDBOARD, "a grateful captive");
+                 "They slip away.", m->name(DESC_THE).c_str());
             monster_die(*m, KILL_RESET, NON_ITEM, true);
         }
         else
@@ -687,7 +591,7 @@ static void _check_rescue()
         }
         const int rescues = you.props[RESCUES_KEY].get_int() + 1;
         you.props[RESCUES_KEY] = rescues;
-        _award("rescue");
+        _award("rescue", make_stringf("%d", rescues));
         if (rescues >= 3)
             _award("rescue_3");
         return;
@@ -695,7 +599,7 @@ static void _check_rescue()
 }
 
 // ---------------------------------------------------------------------------
-// Regions: distinct environments discovered during ordinary exploration
+// District locations discovered during ordinary exploration
 // ---------------------------------------------------------------------------
 
 static void _check_region()
@@ -716,155 +620,185 @@ static void _check_region()
 
     const string name = map.description.empty() ? "an unnamed place"
                                                 : map.description;
-    mprf(MSGCH_GOD, "<cyan>Region discovered: %s</cyan>", name.c_str());
-    const int found = you.props[REGIONS_KEY].get_int() + 1;
-    you.props[REGIONS_KEY] = found;
-    _award("region_1");
-    if (found >= 5)
-        _award("region_5");
+    mprf(MSGCH_GOD, "<cyan>Location discovered: %s</cyan>", name.c_str());
+    you.props[REGIONS_KEY] = you.props[REGIONS_KEY].get_int() + 1;
+    _award("region", name);
 }
 
 // ---------------------------------------------------------------------------
-// Interventions: what the System does to you on arrival
+// Major floors
 // ---------------------------------------------------------------------------
 
-enum intervention_type
+static const char *floor_briefings[] =
 {
-    INT_HEAL,
-    INT_SUPPLY,
-    INT_MAP,
-    INT_GUESTS,
-    INT_FEE,
-    INT_SPOTLIGHT,
-    INT_GIFT,
-    INT_VOTE,
+    "",
+    "Floor 1. Underground, every district run by its own boss. Kill "
+    "things, find safe rooms, open your boxes. The stairwell down is in "
+    "the last district.",
+    "Floor 2. The territories are meaner and the bosses don't sit still. "
+    "Gold matters down here, and so does what you can do that others "
+    "can't.",
+    "Floor 3. Ruins and settlements, with people in them: factions, "
+    "traders, work for hire, and a guild that will finally put your "
+    "name on a race and a class, if you earn it.",
+    "Floor 4. Deeper than most crawlers live to see.",
+    "Floor 5. The last floor we've built so far. Make it count.",
 };
 
-static void _intervene()
+static void _floor_transition()
 {
-    if (crawl_state.game_is_arena() || crawl_state.game_is_sprint()
-        || crawl_state.game_is_tutorial() || crawl_state.game_is_hints()
-        || player_in_branch(BRANCH_TEMPLE) || player_in_branch(BRANCH_ABYSS)
-        || player_in_branch(BRANCH_ZIGGURAT)
-        || env.absdepth0 < 1)
-    {
+    const int floor = dce_floor_here();
+    if (floor <= 0)
         return;
-    }
-    // Not every floor, and not two floors running.
-    if (you.props.exists(LAST_INTERVENE)
-        && you.props[LAST_INTERVENE].get_int() >= you.num_turns - 1
-        || !x_chance_in_y(2, 5))
-    {
+    CrawlHashTable &seen = you.props[FLOORS_KEY].get_table();
+    const string key = make_stringf("%d", floor);
+    if (seen.exists(key))
         return;
-    }
-    if (you.props.exists(LAST_INTERVENE + string("_lvl"))
-        && you.props[LAST_INTERVENE + string("_lvl")].get_int()
-           == env.absdepth0 - 1)
-    {
-        return;
-    }
-    you.props[LAST_INTERVENE + string("_lvl")] = env.absdepth0;
-    you.props[LAST_INTERVENE] = you.num_turns;
-
-    const intervention_type what = random_choose_weighted(
-        you.hp < you.hp_max ? 3 : 0, INT_HEAL,
-        3, INT_SUPPLY,
-        2, INT_MAP,
-        3, INT_GUESTS,
-        you.gold >= 40 ? 2 : 0, INT_FEE,
-        1, INT_SPOTLIGHT,
-        1, INT_GIFT,
-        2, INT_VOTE);
-
-    switch (what)
-    {
-    case INT_HEAL:
-        _say_one({
-            "Hydration break! Don't get used to it.",
-            "Our insurers insist you be alive for at least one more floor.",
-        });
-        inc_hp(you.hp_max);
-        inc_mp(you.max_magic_points);
-        mpr("You feel completely restored.");
-        break;
-    case INT_SUPPLY:
-        _say_one({
-            "Supply drop! It's mostly packing material.",
-            "A care package. Somebody out there cares. Briefly.",
-        });
-        dsys_give_box(one_chance_in(5) ? BOX_STEEL : BOX_CARDBOARD,
-                      "a System supply drop");
-        break;
-    case INT_MAP:
-        _say_one({
-            "Someone leaked the floor plans. Totally not us.",
-            "Here's the map. Spoilers, there are monsters on it.",
-        });
-        magic_mapping(GDM, 75, false);
-        break;
-    case INT_GUESTS:
-    {
-        _say_one({
-            "This floor was dull, so we invited some guests.",
-            "Viewers were bored. We fixed that. For them.",
-            "Delivery for you! It has teeth.",
-        });
-        const int n = 1 + random2(2) + (env.absdepth0 > 6 ? 1 : 0);
-        for (int i = 0; i < n; ++i)
-        {
-            mgen_data mg(WANDERING_MONSTER);
-            mg.proximity = PROX_AWAY_FROM_PLAYER;
-            mg.foe = MHITYOU;
-            mg.behaviour = BEH_SEEK;
-            mons_place(mg);
-        }
-        break;
-    }
-    case INT_FEE:
-    {
-        const int fee = max(10, you.gold / 4);
-        _say_one({
-            "Processing fee. Don't ask what it processes.",
-            "Your continued existence has incurred a surcharge.",
-        });
-        you.del_gold(fee);
-        mprf("%d gold vanishes from your pack.", fee);
-        break;
-    }
-    case INT_SPOTLIGHT:
-        _say_one({
-            "Spotlight on you! Everyone wave!",
-            "We've told the whole floor you're here. You're welcome.",
-        });
-        noisy(25, you.pos(), "A fanfare blares from nowhere!");
-        break;
-    case INT_GIFT:
-        _say_one({
-            "A free upgrade. Side effects are a feature.",
-            "We've made some adjustments. Hold still.",
-        });
-        if (!mutate(RANDOM_GOOD_MUTATION, "the System", true, false, false, true))
-            dsys_give_box(BOX_STEEL, "a declined System upgrade");
-        break;
-    case INT_VOTE:
-        if (x_chance_in_y(3, 5))
-        {
-            _say("The audience voted, and they like you. Today.");
-            potionlike_effect(random_choose(POT_HASTE, POT_MIGHT,
-                                            POT_RESISTANCE), 40);
-        }
-        else
-        {
-            _say("The audience voted. Sorry. Democracy.");
-            you.slow_down(nullptr, 10 + random2(10));
-        }
-        break;
-    }
+    seen[key] = you.num_turns;
+    if (floor > 1)
+        _award("floor", make_stringf("Floor %d", floor));
+    if (floor < (int)ARRAYSZ(floor_briefings))
+        dsys_say(floor_briefings[floor]);
 }
 
 void dsys_new_level_arrived()
 {
     you.props[ARRIVAL_KEY] = true;
+}
+
+// ---------------------------------------------------------------------------
+// Challenge pits (escalating optional encounters)
+// ---------------------------------------------------------------------------
+
+static coord_def _pylon_pos()
+{
+    for (rectangle_iterator ri(1); ri; ++ri)
+    {
+        if (env.markers.property_at(*ri, MAT_ANY, "dce_facility") == "pylon")
+            return *ri;
+    }
+    return coord_def();
+}
+
+static int _arena_monsters_alive()
+{
+    int n = 0;
+    for (monster_iterator mi; mi; ++mi)
+        if (mi->props.exists(ARENA_MON) && !mi->wont_attack())
+            ++n;
+    return n;
+}
+
+static void _arena_spawn(int wave)
+{
+    const coord_def pylon = _pylon_pos();
+    const level_id here = level_id::current();
+    // Harder waves draw from deeper in the dungeon.
+    level_id deeper = here;
+    deeper.depth = min(brdepth[here.branch], here.depth + wave);
+    const int count = 2 + wave;
+    int placed = 0;
+    for (int i = 0; i < count * 4 && placed < count; ++i)
+    {
+        monster_type mt = dce_district_pick(deeper, RANDOM_MOBILE_MONSTER);
+        if (mt == MONS_NO_MONSTER || mt == RANDOM_MOBILE_MONSTER)
+            mt = pick_random_monster(deeper, RANDOM_MOBILE_MONSTER, nullptr);
+        if (mt == MONS_NO_MONSTER || mons_class_is_stationary(mt))
+            continue;
+        mgen_data mg(mt);
+        mg.behaviour = BEH_SEEK;
+        mg.foe = MHITYOU;
+        mg.flags |= MG_FORCE_BEH;
+        coord_def spot;
+        int seen = 0;
+        for (radius_iterator ri(pylon, 6, C_SQUARE, LOS_NO_TRANS, true); ri; ++ri)
+        {
+            if (grid_distance(*ri, you.pos()) < 3 || actor_at(*ri)
+                || !monster_habitable_grid(mt, *ri)
+                || dce_safe_room_at(*ri))
+            {
+                continue;
+            }
+            if (one_chance_in(++seen))
+                spot = *ri;
+        }
+        if (!in_bounds(spot))
+            continue;
+        mg.pos = spot;
+        if (monster *m = place_monster(mg, true))
+        {
+            m->props[ARENA_MON] = true;
+            ++placed;
+        }
+    }
+    mprf(MSGCH_WARN, "%d challenger%s burst%s from the floor grates!", placed,
+         placed == 1 ? "" : "s", placed == 1 ? "s" : "");
+}
+
+bool dsys_arena_interact()
+{
+    if (env.properties.exists(ARENA_ACTIVE))
+    {
+        mpr("The pylon hums: the current challenge isn't over.");
+        return true;
+    }
+    const int done = env.properties.exists(ARENA_WAVE)
+                     ? env.properties[ARENA_WAVE].get_int() : 0;
+    if (done >= ARENA_MAX_WAVES)
+    {
+        mpr("The pylon is dark. This pit has nothing left to offer you.");
+        return true;
+    }
+    dce_guide_topic("challenge");
+    const int grade = min((int)BOX_PLATINUM, done);
+    const string prompt = done
+        ? make_stringf("You survived wave %d. Accept wave %d (%d challengers, "
+                       "pays a %s Challenge box)? Or walk away with what you've "
+                       "earned.", done, done + 1, 3 + done,
+                       dsys_box_tier_name(grade))
+        : make_stringf("The System offers a challenge: %d challengers, pays a "
+                       "%s Challenge box. Survive and you'll be offered harder "
+                       "ones for better boxes. Accept?", 3,
+                       dsys_box_tier_name(grade));
+    if (!yesno(prompt.c_str(), true, 'n'))
+    {
+        mpr(done ? "You walk away from the pylon with your winnings."
+                 : "You decline. The pylon dims, patiently.");
+        return true;
+    }
+    env.properties[ARENA_ACTIVE] = done + 1;
+    _say_one({
+        "Ladies and gentlemen, a volunteer!",
+        "Contestant has accepted. Places, everyone.",
+        "Fresh meat in the pit. Let's see what it can do.",
+    });
+    _arena_spawn(done + 1);
+    you.turn_is_over = true;
+    return true;
+}
+
+static void _arena_turn()
+{
+    if (!env.properties.exists(ARENA_ACTIVE) || _arena_monsters_alive())
+        return;
+    const int wave = env.properties[ARENA_ACTIVE].get_int();
+    env.properties.erase(ARENA_ACTIVE);
+    env.properties[ARENA_WAVE] = wave;
+    const int grade = min((int)BOX_PLATINUM, wave - 1);
+    mprf(MSGCH_GOD, "<yellow>Wave %d survived.</yellow>", wave);
+    _award("challenge");
+    dsys_give_box(grade, "Challenge", make_stringf("surviving challenge wave %d",
+                                                   wave));
+    if (wave >= ARENA_MAX_WAVES)
+    {
+        _award("challenge_champion");
+        mpr("The pylon goes dark.");
+    }
+    else
+    {
+        mpr("The pylon glows again: walk into it to accept a harder wave, or "
+            "leave with what you've earned.");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -879,44 +813,21 @@ void dsys_milestone(const string &type, const string &milestone)
         _award("new_branch", name);
     }
     else if (type == "rune")
-    {
-        if (!_award("rune"))
-            dsys_give_box(BOX_STEEL, "another rune");
-    }
+        _award("rune", milestone);
     else if (type == "god.worship")
         _award("worship");
-    UNUSED(milestone);
 }
 
-void dsys_done_exploring()
-{
-    const string key = EXPLORED_LEVEL_KEY;
-    if (env.properties.exists(key))
-        return;
-    env.properties[key] = true;
-    const int n = you.props[EXPLORED_KEY].get_int() + 1;
-    you.props[EXPLORED_KEY] = n;
-    _award("explored_1");
-    if (n >= 5)
-        _award("explored_5");
-}
-
-void dsys_used_unknown(object_class_type cls)
-{
-    if (cls == OBJ_POTIONS)
-        _award("potion_gamble");
-    else if (cls == OBJ_SCROLLS)
-        _award("scroll_gamble");
-}
+// Exploring a level fully, drinking or reading unknown things and mutating
+// earn nothing by themselves: the System rewards deeds, not chores or
+// gambling.
+void dsys_done_exploring() { }
+void dsys_used_unknown(object_class_type /*cls*/) { }
+void dsys_mutated() { }
 
 void dsys_bought_item()
 {
     _award("shopper");
-}
-
-void dsys_mutated()
-{
-    _award("mutated");
 }
 
 // ---------------------------------------------------------------------------
@@ -925,7 +836,6 @@ void dsys_mutated()
 
 void dsys_greet()
 {
-    // The System is in charge from the first turn.
     if (you.props.exists(GREETED_KEY) || crawl_state.game_is_tutorial()
         || crawl_state.game_is_sprint() || crawl_state.game_is_arena())
     {
@@ -933,12 +843,22 @@ void dsys_greet()
     }
     you.props[GREETED_KEY] = true;
     _say_one({
-        "Welcome, crawler! You have been selected. There is no opt-out.",
-        "Good news: you are famous now. Bad news: everything else.",
-        "Hello, new arrival! Please keep your limbs inside the dungeon.",
+        "Welcome, crawler. You have been selected. There is no opt-out.",
+        "Hello, new arrival. Please keep your limbs inside the dungeon.",
     });
-    _say("Do something worth watching and we'll send you a box. "
-         "Open it to pick a prize.");
+    dsys_say("Do things worth watching and the System sends reward boxes. "
+             "They only open inside safe rooms. Find one.");
+}
+
+/// Floor briefing and district introduction on arriving somewhere new
+/// (also at the start of a game, before the first action).
+void dsys_check_arrival()
+{
+    if (!you.props.exists(ARRIVAL_KEY) || !_system_active())
+        return;
+    you.props.erase(ARRIVAL_KEY);
+    _floor_transition();
+    dce_district_arrived();
 }
 
 void dsys_turn_update()
@@ -947,35 +867,14 @@ void dsys_turn_update()
         return;
 
     dsys_greet();
+    dsys_check_arrival();
 
-    if (you.props.exists(ARRIVAL_KEY))
-    {
-        you.props.erase(ARRIVAL_KEY);
-        _intervene();
-    }
-
-    // Close calls.
-    if (you.hp > 0 && you.hp * 100 <= you.hp_max * 15)
-    {
-        if (!you.props.exists(LOWHP_KEY))
-        {
-            you.props[LOWHP_KEY] = true;
-            if (one_chance_in(3))
-            {
-                _say_one({
-                    "Ooh. The ratings on this.",
-                    "Don't die yet, we have an ad break coming up.",
-                    "We're legally required to say: please stop bleeding.",
-                });
-            }
-        }
-    }
-    else if (you.props.exists(LOWHP_KEY) && you.hp >= you.hp_max)
-    {
-        you.props.erase(LOWHP_KEY);
-        _award("close_call");
-    }
-
+    dce_district_turn();
+    dce_safe_room_turn();
+    dce_companion_turn();
+    dce_equipment_changed();
+    dsys_deliver_held_boxes();
+    _arena_turn();
     _check_rescue();
     _check_region();
 }

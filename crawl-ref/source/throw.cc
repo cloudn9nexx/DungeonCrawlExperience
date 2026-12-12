@@ -695,6 +695,7 @@ static bool _trace_player_ranged_attacks(vector<ranged_attack_beam>& atks, bool 
 
 static void _fire_player_ranged_attacks(vector<ranged_attack_beam>& atks)
 {
+    dsys_note_action("ranged");
     // If attacking with more than one weapon, do so in a random order.
     if (atks.size() > 1)
         shuffle_array(atks);

@@ -16,9 +16,6 @@ NAME:    crawler_region_flooded_concourse
 DESC:    Flooded Concourse
 TAGS:    crawler_region no_pool_fixup transparent no_monster_gen
 ORIENT:  float
-DEPTH:   D:2-9
-CHANCE:  16%
-WEIGHT:  10
 KMONS:   D = scrap drone
 KMONS:   E = electric eel / nothing w:6
 KFEAT:   E = deep_water
@@ -54,9 +51,6 @@ NAME:    crawler_region_overgrown_ruins
 DESC:    Overgrown Ruins
 TAGS:    crawler_region transparent
 ORIENT:  float
-DEPTH:   D:3-10
-CHANCE:  16%
-WEIGHT:  10
 : if you.depth() <= 5 then
 KMONS:   1 = goblin / hobgoblin / gnoll / desperate crawler w:15
 KMONS:   2 = jackal / adder / desperate crawler
@@ -89,9 +83,6 @@ NAME:    crawler_region_settlement
 DESC:    Crawler Settlement
 TAGS:    crawler_region transparent no_monster_gen
 ORIENT:  float
-DEPTH:   D:3-11
-CHANCE:  14%
-WEIGHT:  10
 KMONS:   S = settler att:good_neutral
 KFEAT:   A = general shop name:Odette type:Salvage suffix:Depot use_all \
              ; pistol | pistol | shotgun | potion of curing q:2 \
@@ -132,9 +123,6 @@ NAME:    crawler_region_raider_camp
 DESC:    Raider Camp
 TAGS:    crawler_region transparent no_monster_gen
 ORIENT:  float
-DEPTH:   D:2-12
-CHANCE:  14%
-WEIGHT:  10
 KMONS:   R = desperate crawler
 : if you.depth() >= 6 then
 KMONS:   r = raider chief
@@ -167,9 +155,6 @@ NAME:    crawler_region_fungal_cavern
 DESC:    Fungal Cavern
 TAGS:    crawler_region transparent no_pool_fixup
 ORIENT:  float
-DEPTH:   D:4-12
-CHANCE:  14%
-WEIGHT:  10
 KMONS:   F = toadstool / fungus w:5
 KMONS:   M = wandering mushroom / glowing mutant w:4
 : if you.depth() >= 8 then
@@ -197,9 +182,6 @@ NAME:    crawler_region_abandoned_lab
 DESC:    Abandoned Laboratory
 TAGS:    crawler_region no_monster_gen
 ORIENT:  float
-DEPTH:   D:5-14
-CHANCE:  12%
-WEIGHT:  10
 KMONS:   T = sentry turret
 KMONS:   B = shredder bot / scrap drone w:5
 KMONS:   U = glowing mutant / mutant hulk w:2
@@ -230,9 +212,6 @@ NAME:    crawler_region_scrapyard
 DESC:    Scrapyard
 TAGS:    crawler_region transparent
 ORIENT:  float
-DEPTH:   D:2-8
-CHANCE:  16%
-WEIGHT:  10
 KMONS:   D = scrap drone
 : if you.depth() >= 5 then
 KMONS:   E = shredder bot / scrap drone

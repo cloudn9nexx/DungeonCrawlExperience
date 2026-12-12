@@ -725,6 +725,7 @@ const char* potion_type_name(int potiontype)
     case POT_MUTATION:          return "mutation";
     case POT_RESISTANCE:        return "resistance";
     case POT_LIGNIFY:           return "lignification";
+    case POT_SKILL:             return "skill";
 
     // FIXME: Remove this once known-items no longer uses this as a sentinel.
     default:
@@ -748,6 +749,7 @@ const char* scroll_type_name(int scrolltype)
     case SCR_IMMOLATION:         return "immolation";
     case SCR_POISON:             return "poison";
     case SCR_BUTTERFLIES:        return "butterflies";
+    case SCR_SPELL:              return "spell";
     case SCR_BLINKING:           return "blinking";
     case SCR_REVELATION:         return "revelation";
     case SCR_FOG:                return "fog";
@@ -1050,6 +1052,9 @@ static string misc_type_name(int type)
     case MISC_GRAVITAMBOURINE:           return "Gell's gravitambourine";
     case MISC_SHOP_VOUCHER:              return "shop voucher";
     case MISC_REWARD_BOX:                return "reward box";
+    case MISC_BONDING_TREAT:             return "bonding treat";
+    case MISC_COMPANION_CARRIER:         return "companion carrier";
+    case MISC_TRAP_KIT:                  return "spike trap kit";
 
     default:
         return "buggy miscellaneous item";
@@ -1554,6 +1559,10 @@ string item_def::name_aux(description_level_type desc, bool terse, bool ident,
 
     const bool need_plural = !basename && !dbname;
 
+    // Crawler items with their own names (ring of the Brawler, tomes).
+    if (identified && !dbname && !basename && props.exists("dce_name"))
+        return props["dce_name"].get_string();
+
     ostringstream buff;
 
     switch (base_type)
@@ -1689,7 +1698,9 @@ string item_def::name_aux(description_level_type desc, bool terse, bool ident,
             break;
         }
 
-        if (identified)
+        if (identified && item_typ == POT_SKILL && !dbname)
+            buff << dce_item_name_extra(*this, "potion");
+        else if (identified)
             buff << "potion of " << potion_type_name(item_typ);
         else
         {
@@ -1740,7 +1751,9 @@ string item_def::name_aux(description_level_type desc, bool terse, bool ident,
         else
             buff << " ";
 
-        if (identified)
+        if (identified && item_typ == SCR_SPELL && !dbname)
+            buff << dce_item_name_extra(*this, "scroll");
+        else if (identified)
             buff << "of " << scroll_type_name(item_typ);
         else
             buff << "labelled " << make_name(subtype_rnd, MNAME_SCROLL);
@@ -1803,7 +1816,13 @@ string item_def::name_aux(description_level_type desc, bool terse, bool ident,
             buff << "+" << evoker_plus(item_typ) << " ";
 
         if (item_typ == MISC_REWARD_BOX && !dbname)
-            buff << dsys_box_tier_name(plus) << " box";
+            buff << dsys_box_name(*this);
+        else if ((item_typ == MISC_COMPANION_CARRIER
+                  || item_typ == MISC_BONDING_TREAT
+                  || item_typ == MISC_TRAP_KIT) && !dbname)
+        {
+            buff << dce_item_name_extra(*this, "misc");
+        }
         else
             buff << misc_type_name(item_typ);
 

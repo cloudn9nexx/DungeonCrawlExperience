@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "spl-cast.h"
 
 #include <iomanip>
@@ -867,6 +869,7 @@ static int _spell_addition_hp_cost(spell_type spell)
 spret cast_a_spell(bool check_range, spell_type spell, dist *_target,
                    bool force_failure)
 {
+    dsys_note_action("magic");
     // If you don't have any spells memorized (and aren't using exegesis),
     // you can't cast any spells. Simple as.
     if (!you.spell_no && !you.divine_exegesis)

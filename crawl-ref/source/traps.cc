@@ -21,6 +21,7 @@
 #include "database.h" // harlequin trap lines
 #include "delay.h"
 #include "describe.h"
+#include "dsystem.h"
 #include "dungeon.h"
 #include "english.h"
 #include "god-passive.h" // passive_t::avoid_traps
@@ -351,6 +352,13 @@ static void _zot_trap()
 void trap_def::trigger(actor& triggerer)
 {
     const bool you_trigger = triggerer.is_player();
+
+    // A crawler-made spike trap works whether or not anyone is watching.
+    if (type == TRAP_SPEAR)
+    {
+        dce_trap_triggered(*this, triggerer);
+        return;
+    }
 
     // Traps require line of sight without blocking translocation effects.
     // Requiring LOS prevents monsters from dispersing out of vaults that have

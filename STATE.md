@@ -73,6 +73,26 @@ Verified: see "Floor 1 verification" below. Not done: companion rescale/species 
 specification), Instruction by teaching NPCs/companions, character name/appearance step beyond the launcher
 name, cooking/terminal/supply artwork (workbench and statue tiles stand in), web `e2e/*.spec.ts` (stale).
 
+### Floor 1 verification (4e0f679; native console harness + local wasm build in Playwright Chromium)
+- Console (`tools/playtest/run_crawler.py`, native wizard build): world seeds 5 and 17 10/10 each (16 maps,
+  6 districts, 3-4 loops, every passage reached and returns to its own entrance, stairwell sealed); seed 29
+  8/10 (passage L12 lands the crawler at (26,63) on map 7 instead of its entrance (53,10); open defect);
+  magic 13/13; social 11/11; practical 7/7; companion 9/9 (calm, bond, feed, level 1 start, levels by
+  fighting, carrier in/out).
+- Browser (`tools/playtest/browser.cjs`, desktop 1440x900 and phone 390x844 touch, 8 runs, 7 occupations):
+  creation through occupation menu, attribute screen and review; hero sheet Human/Unassigned with the five
+  attributes and the occupation; skills panel ranks and practice; district map panel; tapping a creature on
+  the map opens the inspection card with attitude in words (hostile/wary/neutral seen); reward box refused
+  outside a safe room, opened inside with everything delivered; no page errors in any run.
+- Fixed from these runs: tome save crash ("Invalid item: tome of Sting"), hostile locals next to the arrival
+  shaft, "the Changeling" title (now "the Crawler"), hostile quokkas, top-bar label overlap at 1440 px,
+  combat skills shown with DCSS decimals and aptitudes, lent-spell miscast not recharging.
+- Not verified: travel to a second district in the browser (bots die or have not yet used passages), any
+  complete Floor 1 playthrough, export/import, death and restart, real phones.
+- Open: unarmed civilians (12-16 HP) die in the first 30-90 turns to their arrival district's signature
+  threat (adder, caustic sporangium explosion, scrap drone lightning) when they engage it; needs a design call
+  (arrival district choice / opening danger), not a global weakening.
+
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,
 `dat/mons/safe-room-guide.yaml`. Save minor `TAG_MINOR_DCE_DISTRICTS` (enums appended).

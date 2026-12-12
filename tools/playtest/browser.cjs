@@ -113,7 +113,7 @@ async function until(page, fn, timeout, label) {
       const added = t.text.replace(before, '');
       await shot(inside ? 'box-opened' : 'box-refused');
       if (inside) {
-        boxOpened = true;
+        boxOpened = /You open the \w+ [\w ]*Box/.test(added);
         check('box opens inside a safe room', /You open the \w+ [\w ]*Box/.test(added), added.slice(-300));
         check('whole contents delivered, no choice menu',
               (added.match(/You (take|find|receive|learn)/g) || []).length >= 2 && !/take one/.test(added), added.slice(-300));
@@ -153,8 +153,12 @@ async function until(page, fn, timeout, label) {
     if (added) { scan(added); text = t; }
     while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));
     if (!uiChecked && seen.ach.size && !s.map?.hostiles) { await uiCheck(); text = (await dbg(page))?.text ?? text; continue; }
-    // Only on arrival: the message stays in the log after you walk out again.
-    if (uiChecked && !boxOpened && /You can open your reward boxes here/.test(added)) {
+    // Only while still inside: the newest safe-room message must be the
+    // arrival one, not a later "step out" (the log window slides, so diffing
+    // text is unreliable).
+    const lastIn = t.lastIndexOf('You can open your reward boxes here');
+    if (uiChecked && !boxOpened && lastIn >= 0 && lastIn > t.lastIndexOf('You step out of the safe room')
+        && lastIn > t.lastIndexOf('only open inside a safe room')) {
       await openBox(true); text = (await dbg(page))?.text ?? text; continue; }
     if (/Done exploring|explored|Nothing left to explore|Could not explore/.test(t.slice(-400))) {
       await keys('G', 500); await keys('>', 500); await keys('Enter', 2500);

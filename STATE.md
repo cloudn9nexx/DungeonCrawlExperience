@@ -43,7 +43,9 @@ Implemented:
   (its own layout maps), floor/wall tiles, dressing (water, mould, graves, scrap), resources, ordinary monster
   placement (11/12 of picks; 1/12 from the wider dungeon), escorts, calm strays (companion candidates), its
   locations (the 7 old region vaults, from Floor 2) and its safe rooms. Floor 1 is introductory: residents
-  HD ≤2 on map 1, ≤3 on map 2; packs capped at 1/2/3 followers per map; boss escort 0/1/2.
+  HD ≤2/3/4 (maps 1/2/3) and either ordinary Dungeon fare by then, a weak hitter (≤4/6/8 damage) or a derived
+  undead; packs capped at 1/2/3 followers; the neighborhood boss is a district creature of HD ≤3/4/5 by the same
+  rule (+50% health, escort 0/1/2).
 - Bosses: a named neighborhood boss per district; borough boss (Floor 2+, roaming), city boss (Floor 3+),
   province boss (Floor 5). Populations replenish until the district's boss dies, then stop; survivors stay.
   Boss/cleared state per level and in `you.props`; hero panel "Where you are" shows it.
@@ -74,7 +76,14 @@ Implemented:
   companion kills (kill attribution for deliberate traps/indirect kills), boss encounters, crafting, quests,
   floor transitions. Player trap kits (spike trap). Optional challenge pits: survive a wave, then accept a
   bigger wave for a better reward or leave with what was earned.
-Verified (2026-12-12, native debug build, `tools/playtest/run_crawler.py`): RESULTS_CONSOLE
+Verified (2026-12-12, native debug build, `tools/playtest/run_crawler.py <crawl> [scenario…]`; set-up by wizard
+Lua, the tested action by ordinary keys): full suite 96/96 (firearms 5, boxes 13, fullpack 5, saferoom 10,
+skills 2, brawler 5, trap 5, companion 9, arena 4, districts 12, magic 9, scavenger 2, settlement 9, rescue 4,
+gensweep 2); after the Floor 1 boss change districts 13/13 (incl. Floor 1 resident/boss strength), explorestop
+2/2 (auto-explore stops inside a safe room when a box waits), gensweep 2/2 (D:1–15 × 4 seeds by stairs: no Lua
+or builder errors, 16 of 17 districts seen). `pnpm typecheck` and `pnpm test` (64/64) pass; wasm + web build
+pass; `python3 tools/check-sources.py --fetch` passes. `test/crawler_gen.lua` predates districts (superseded by
+gensweep).
 Browser (local build, `tools/playtest/browser.cjs`, Playwright Chromium; phone = Pixel 7 emulation): RESULTS_BROWSER
 Not verified / open:
 - Real phones. Research documents (K125–133, DCC-22..28, Floor sections) are not in this repository; this

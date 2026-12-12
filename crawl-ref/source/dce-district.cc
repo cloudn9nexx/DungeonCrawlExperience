@@ -506,18 +506,32 @@ static bool _dungeon_native_by(monster_type mt, int depth)
     return false;
 }
 
+// Whether a creature belongs on an introductory floor's given map (0-2) at
+// hit dice up to hd_cap: ordinary Dungeon fare by then, a plainly weak hitter,
+// or a derived undead (a zombie takes a base suited to the level).
+static bool _intro_ok(monster_type mt, int hd_cap, int map)
+{
+    if (mons_class_hit_dice(mt) > hd_cap)
+        return false;
+    if (mons_class_is_zombified(mt) || _dungeon_native_by(mt, hd_cap))
+        return true;
+    int dmg = 0;
+    if (const monsterentry *me = get_monster_data(mt))
+        for (const mon_attack_def &a : me->attack)
+            dmg = max(dmg, a.damage);
+    return dmg <= 4 + 2 * map;
+}
+
 static monster_type _pick_from(const district_def &d, const level_id &lid,
                                monster_type kind)
 {
     // The first map of a floor is the gentlest: weaker half weighted up.
     const bool first = _map_index(lid) == 0;
-    // Floor 1 is introductory: its first map holds only small creatures
-    // (HD 2 or less) that the ordinary Dungeon has by D:2, its second HD 3
-    // and D:3, its third D:4; the stronger members of a district live on
-    // deeper floors.
+    // Floor 1 is introductory: its maps hold creatures of HD 2/3/4 at most
+    // that are ordinary Dungeon fare by then or plainly weak hitters (see
+    // _intro_ok); the stronger members of a district live on deeper floors.
     const bool intro = dce_floor_of(lid) == 1;
-    const int max_hd = intro ? 2 + _map_index(lid) : 99;
-    const int native_depth = 2 + _map_index(lid);
+    const int max_hd = 2 + _map_index(lid);
     int total = 0;
     vector<pair<monster_type, int>> w;
     for (int pass = 0; pass < 2 && !total; ++pass)
@@ -525,9 +539,8 @@ static monster_type _pick_from(const district_def &d, const level_id &lid,
     {
         if (!_pickable(d.pop[i].first, kind))
             continue;
-        if (!pass && (mons_class_hit_dice(d.pop[i].first) > max_hd
-                      || intro && !_dungeon_native_by(d.pop[i].first,
-                                                      native_depth)))
+        if (!pass && intro
+            && !_intro_ok(d.pop[i].first, max_hd, _map_index(lid)))
         {
             continue;
         }
@@ -953,7 +966,7 @@ void dce_district_populate()
         const int cap = 3 + _map_index(here);
         vector<monster_type> ok;
         for (monster_type b : d->bosses)
-            if (mons_class_hit_dice(b) <= cap && _dungeon_native_by(b, cap))
+            if (_intro_ok(b, cap, _map_index(here) + 1))
                 ok.push_back(b);
         if (ok.empty())
         {
@@ -961,8 +974,9 @@ void dce_district_populate()
             for (const auto &e : d->pop)
             {
                 const int hd = mons_class_hit_dice(e.first);
-                if (hd <= cap && hd >= best && !mons_class_is_stationary(e.first)
-                    && _dungeon_native_by(e.first, cap))
+                if (hd >= best && !mons_class_is_stationary(e.first)
+                    && !mons_class_is_zombified(e.first)
+                    && _intro_ok(e.first, cap, _map_index(here) + 1))
                 {
                     if (hd > best)
                         ok.clear();

@@ -76,15 +76,23 @@ Implemented:
   companion kills (kill attribution for deliberate traps/indirect kills), boss encounters, crafting, quests,
   floor transitions. Player trap kits (spike trap). Optional challenge pits: survive a wave, then accept a
   bigger wave for a better reward or leave with what was earned.
-Verified (2026-12-12, native debug build, `tools/playtest/run_crawler.py <crawl> [scenario…]`; set-up by wizard
-Lua, the tested action by ordinary keys): full suite 96/96 (firearms 5, boxes 13, fullpack 5, saferoom 10,
-skills 2, brawler 5, trap 5, companion 9, arena 4, districts 12, magic 9, scavenger 2, settlement 9, rescue 4,
-gensweep 2); after the Floor 1 boss change districts 13/13 (incl. Floor 1 resident/boss strength), explorestop
-2/2 (auto-explore stops inside a safe room when a box waits), gensweep 2/2 (D:1–15 × 4 seeds by stairs: no Lua
-or builder errors, 16 of 17 districts seen). `pnpm typecheck` and `pnpm test` (64/64) pass; wasm + web build
-pass; `python3 tools/check-sources.py --fetch` passes. `test/crawler_gen.lua` predates districts (superseded by
-gensweep).
-Browser (local build, `tools/playtest/browser.cjs`, Playwright Chromium; phone = Pixel 7 emulation): RESULTS_BROWSER
+Verified (2026-12-12, native debug build of cecd720, `tools/playtest/run_crawler.py <crawl> [scenario…]`; set-up by
+wizard Lua, the tested action by ordinary keys): full suite 99/99 (firearms 5, boxes 13, fullpack 5, saferoom 10,
+skills 2, brawler 5, trap 5, companion 9, arena 4, districts 13, magic 9, scavenger 2, settlement 9, rescue 4,
+gensweep 2 = D:1–15 × 4 seeds by stairs with no Lua/builder errors and 16 of 17 districts seen, explorestop 2 =
+auto-explore stops inside a safe room when a box waits). `pnpm typecheck`, `pnpm test` (64/64), wasm + web build
+and `python3 tools/check-sources.py --fetch` pass; CI "Web build" succeeded for each push. `test/crawler_gen.lua`
+predates districts (superseded by gensweep).
+Browser (local `pnpm preview` of this branch's build, `tools/playtest/browser.cjs`, Playwright Chromium; phone =
+Pixel 7 emulation with touch; scripted explore/auto-fight bot, 12 runs over the last 3 builds): no page errors in
+any run; district named on arrival and in the HUD ("Floor 1 · Goblin Warrens"); First Blood box into the pack; box
+opened from its bag card inside a safe room delivering everything (e.g. heal wounds, curing, teleportation, +2
+buckler) on desktop (Minotaur Fighter, Gnoll, Human) and phone (Troll Brigand, Gnoll); neighborhood bosses killed
+and announced; travel into a second and third district; "Way Down: Floor 1" found (phone).
+Not verified in the browser: descent to Floor 2 (bots die or stall on Floor 1: they charge every boss, rest while
+poisoned, and cannot get past a visible stationary hostile); Floors 2–5, companions, arena, Floor 3 guild and
+settlements are verified in the console suite only. The CI preview `site-ccr-0600f8b0-anwqul` built (Web build
+success) but this session's network does not allow that host, so it was not opened.
 Not verified / open:
 - Real phones. Research documents (K125–133, DCC-22..28, Floor sections) are not in this repository; this
   work follows the task text only.

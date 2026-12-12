@@ -101,6 +101,10 @@ export const SHELL_COMMAND = {
   keyboard: 'shell:keyboard',
   /** Open the message log. */
   log: 'shell:log',
+  /** Toggle full screen (an adapter that draws its own frame has no shell toolbar). */
+  fullscreen: 'shell:fullscreen',
+  /** Leave the game (asks how, as the shell's back link does). */
+  leave: 'shell:leave',
 } as const;
 
 /** One line of a game's message history, with optional colors. */
@@ -196,6 +200,11 @@ export type GameEvent =
   | { type: 'message-log'; reset: boolean; entries: LogEntry[] }
   /** Ask the shell to do something it owns (see SHELL_COMMAND), e.g. from a tap inside the game's own UI. */
   | { type: 'shell-command'; command: string }
+  /**
+   * An adapter that draws its own frame (`ownsChrome`) says where the shell's
+   * movement pad may float: px from the game area's bottom and right edges.
+   */
+  | { type: 'chrome'; padBottom: number; padRight: number }
   /** The game's situation changed; show these touch controls (context is a label for tests and styling). */
   | { type: 'touch-layout'; layout: TouchControlLayout; context: string }
   | { type: 'exit'; reason: 'user' | 'game-over' | 'error' };
@@ -289,6 +298,13 @@ export interface GameAdapter {
   readonly nativeSaveExtensions?: readonly string[];
   /** How saving works and how to continue next time (shown in the game menu). */
   readonly resumeHint?: string;
+  /**
+   * The adapter draws its own interface around the game (status, actions,
+   * menus): the shell shows no title bar, toolbar or action dock of its own,
+   * and keeps only the movement pad, placed where the adapter says (`chrome`
+   * events), and its dialogs (menu, keyboard, log), opened by shell commands.
+   */
+  readonly ownsChrome?: boolean;
   /**
    * Asked when the player leaves: what to tell them and how they can leave
    * (save and quit, leave without saving...). Null, or no method: nothing is

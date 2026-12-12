@@ -231,3 +231,98 @@ html.compact .newgame-choice .descriptions:empty {
 #action-panel-settings {
   display: none !important;
 }
+
+/* ---- The crawler interface ("dce"): the shell frames the dungeon with its
+   own panels (adapter/iface), so upstream's stats column, minimap, monster
+   list and message pane are not shown; the map takes the whole frame. The
+   message pane comes back, over the map's bottom edge, only while the game
+   asks for typed text (it holds the text field). Upstream's popups and menus
+   (descriptions, prompts, the level map's menus) take the System palette. */
+html.dce {
+  --crt-font: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
+  --dce-bg: #101318;
+  --dce-panel: #242b34;
+  --dce-line: #394552;
+  --dce-text: #d9dee5;
+  --dce-sys: #42d9cf;
+}
+html.dce,
+html.dce body {
+  background: #07090b;
+}
+html.dce #right_column,
+html.dce #message_pane,
+html.dce #monster_list {
+  display: none !important;
+}
+html.dce.dce-input #message_pane {
+  display: block !important;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  max-height: 40%;
+  overflow: hidden;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--dce-sys);
+  background: rgba(16, 19, 24, 0.96);
+  color: var(--dce-text);
+}
+html.dce .ui-popup-overlay {
+  background-color: rgba(7, 9, 11, 0.72);
+}
+html.dce .ui-popup-outer {
+  background: var(--dce-bg);
+  border: 1px solid var(--dce-line);
+  outline: 0;
+  box-shadow:
+    0 0 0 1px #000,
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    inset 0 2px 0 var(--dce-sys);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  color: var(--dce-text);
+}
+html.dce .menu_title,
+html.dce .ui-popup-inner .header,
+html.dce .ui-popup-inner .title {
+  color: var(--dce-sys);
+}
+html.dce .menu_contents li.hovered,
+html.dce .menu_contents li.selected {
+  background: rgba(66, 217, 207, 0.14);
+  border-color: rgba(66, 217, 207, 0.5);
+}
+html.dce .newgame-choice .button.selected,
+html.dce .newgame-choice .button:hover {
+  background: rgba(66, 217, 207, 0.16);
+  outline: 1px solid rgba(66, 217, 207, 0.6);
+}
+html.dce .describe-item .header,
+html.dce .describe-monster .header,
+html.dce .describe-feature .header {
+  color: var(--dce-text);
+}
+html.dce .newgame-choice .descriptions {
+  border-top-color: rgba(66, 217, 207, 0.6);
+  background: var(--dce-bg);
+}
+/* Phones: menus wrap their long lines (occupations, the attribute split,
+   merchants) instead of running off the side; each choice is a tall target. */
+html.dce.compact .menu {
+  min-width: 0;
+}
+html.dce.compact .menu_title,
+html.dce.compact .menu_more,
+html.dce.compact .menu_contents li {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+html.dce.compact .menu_contents li.selectable {
+  display: block;
+  min-height: 44px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  box-sizing: border-box;
+}

@@ -36,6 +36,10 @@ export interface GameSession {
   log: LogEntry[];
   /** Increments when the game asks the shell to open the log. */
   logRequests: number;
+  /** The latest other shell command the game asked for (seq increments each time). */
+  shellRequest: { command: string; seq: number } | null;
+  /** Where the movement pad floats when the adapter draws its own frame. */
+  chrome: { padBottom: number; padRight: number } | null;
 }
 
 const MAX_LOG_ENTRIES = 1000;
@@ -68,6 +72,8 @@ const INITIAL: GameSession = {
   touchContext: 'title',
   log: [],
   logRequests: 0,
+  shellRequest: null,
+  chrome: null,
 };
 
 function toGameError(error: unknown): GameError {
@@ -146,9 +152,18 @@ export function useGameSession(
             }
             break;
           case 'shell-command':
-            if (event.command === SHELL_COMMAND.log && !controller.signal.aborted) {
+            if (controller.signal.aborted) break;
+            if (event.command === SHELL_COMMAND.log) {
               setSession((current) => ({ ...current, logRequests: current.logRequests + 1 }));
+            } else {
+              setSession((current) => ({
+                ...current,
+                shellRequest: { command: event.command, seq: (current.shellRequest?.seq ?? 0) + 1 },
+              }));
             }
+            break;
+          case 'chrome':
+            update({ chrome: { padBottom: event.padBottom, padRight: event.padRight } });
             break;
           case 'touch-layout':
             update({ touchLayout: event.layout, touchContext: event.context });

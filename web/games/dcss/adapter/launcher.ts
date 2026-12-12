@@ -127,7 +127,7 @@ export class DcssLauncher {
     this.#error.hidden = true;
     const hint = paragraph(
       'dcss-launcher__hint',
-      'You choose species and background next. Characters are saved in this browser; Menu → Saves backs them up.',
+      'Next: who you were before the dungeon took you. Characters are saved in this browser; Menu → Saves backs them up.',
     );
     // Another name without the keyboard.
     const random = document.createElement('button');

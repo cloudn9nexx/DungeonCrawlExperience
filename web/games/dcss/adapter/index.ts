@@ -6,9 +6,9 @@
  * port/rogue-archive-platform.cc). Upstream's own WebTiles client, shipped
  * with the same DCSS version, renders it in an iframe (client-host/), so the
  * game looks and behaves as it does on the official servers. This adapter
- * connects the two, follows the game's messages for the shell (status band,
- * message log, context-aware touch controls), and turns touch commands into
- * DCSS's own keys.
+ * connects the two, follows the game's messages for the shell (message log,
+ * context-aware controls), draws the crawler interface around the dungeon
+ * (iface/), and turns its commands and touch input into DCSS's own keys.
  */
 import {
   GAME_API_VERSION,
@@ -20,12 +20,14 @@ import {
   type GameSettingDescriptor,
   type InitializeOptions,
   type Presentation,
+  type TouchControlLayout,
   type RuntimeFile,
   type SaveFile,
   waitUntil,
 } from '@rogue-archive/game-api';
-import { DcssHud } from './hud.ts';
-import { DcssRpg, type SheetId } from './rpg.ts';
+import { CrawlerInterface, type Rect } from './iface/interface.ts';
+import type { PanelId } from './iface/panels.ts';
+import type { Motion } from './iface/effects.ts';
 import { DcssLauncher } from './launcher.ts';
 import {
   DCSS_COMMANDS,
@@ -44,6 +46,7 @@ import {
 import { MessageLog, type GameMessage } from './messages.ts';
 import type { FromWorker, SavedCharacter, ToWorker } from './protocol.ts';
 import { GameTracker, NO_MAP_CONTEXT, parseLines, underfootHere, type MapContext } from './state.ts';
+import type { EngineEvent } from './ui-data.ts';
 
 export const GAME_ID = 'dcss';
 const FLUSH_TIMEOUT_MS = 8000;
@@ -66,6 +69,13 @@ interface ClientApi {
   tileImage(tiles: readonly number[], tex: number): string;
   /** What a tap on the map does (client-host/host.js tap_policy). */
   setTapMode(mode: 'aim' | 'look' | 'map' | null): void;
+  /** A map cell's box in the frame (CSS px), null when not shown. */
+  cellRect(x: number, y: number): Rect | null;
+  viewRect(): Rect | null;
+  /** A picture of the creature (or player) in a cell ('' when none). */
+  cellSprite(x: number, y: number, size?: number): string;
+  playerPos(): { x: number; y: number } | null;
+  minimap(): HTMLCanvasElement | null;
 }
 
 interface ClientBridge {
@@ -81,6 +91,8 @@ interface ClientBridge {
   selfTap(): void;
   /** A target was previewed by a tap while aiming or looking. */
   targetPreview(pos: { x: number; y: number }): void;
+  /** A creature, item or feature cell was tapped once on the map (null: a tap elsewhere). */
+  cellTap(pos: { x: number; y: number } | null): void;
 }
 
 export interface DcssDebugState {
@@ -98,15 +110,22 @@ export interface DcssDebugState {
   readonly ui: unknown;
   /** The inventory, for tests. */
   readonly items: unknown;
-  /** The RPG panel open, if any. */
+  /** The interface panel open, if any. */
   readonly sheet: string | null;
   /** The client's document (same origin), for tests. */
   document(): Document | null;
-  /** Visible text of the client (map excluded), for tests. */
+  /** Visible text of the client (map excluded), then the game's message lines, for tests. */
   text(): string;
+  /** A map cell's rectangle in page pixels (map_knowledge coordinates), for tests. */
+  cellRect(x: number, y: number): Rect | null;
+  /**
+   * For interface tests: plays engine events (dce-ui.cc "ra_events") through the
+   * interface's presentation only. Nothing reaches the game.
+   */
+  presentEvents(events: readonly EngineEvent[]): void;
 }
 
-/** Commands for the RPG interface's panels (`rpg:bag`...), from the dock. */
+/** Commands for the interface's panels (`rpg:bag`...), from the dock. */
 const RPG = 'rpg:';
 
 /** "a", "Enter", "Ctrl+o" → a key. */
@@ -149,7 +168,22 @@ class DcssAdapter implements GameAdapter {
       default: 'tiles',
       appliesOn: 'next-launch',
     },
+    {
+      key: 'animations',
+      label: 'Animations',
+      description:
+        'Hit effects, damage numbers and System broadcasts. Reduced keeps them still; the device setting for reduced motion is respected too.',
+      options: [
+        { value: 'full', label: 'Full' },
+        { value: 'reduced', label: 'Reduced' },
+        { value: 'off', label: 'Off' },
+      ],
+      default: 'full',
+      appliesOn: 'immediately',
+    },
   ];
+  /** The adapter draws its own frame around the game (the shell hides its bar and dock). */
+  readonly ownsChrome = true;
   /** DCSS saves (.cs) load in desktop DCSS of the same version, and back. */
   readonly nativeSaveExtensions = ['.cs'] as const;
   readonly resumeHint =
@@ -170,11 +204,12 @@ class DcssAdapter implements GameAdapter {
   #tracker = new GameTracker();
   #log = new MessageLog();
   #layoutSignature = '';
+  /** The current controls (the interface's action bar shows them). */
+  #layout: TouchControlLayout | null = null;
   #busyTimer: ReturnType<typeof setTimeout> | undefined;
   #presentation: Presentation | null = null;
-  #hud: DcssHud | null = null;
-  /** The RPG interface: action bar, panels, aiming banner (rpg.ts). */
-  #rpg: DcssRpg | null = null;
+  /** The crawler interface around the dungeon (iface/). */
+  #iface: CrawlerInterface | null = null;
   #tapMode: 'aim' | 'look' | 'map' | null = null;
   #launcher: DcssLauncher | null = null;
   #characters: SavedCharacter[] = [];
@@ -183,7 +218,6 @@ class DcssAdapter implements GameAdapter {
   /** The character being started (shown while DCSS prepares). */
   #launchName = '';
   #version = '';
-  #drawer = false;
   /** A latched modifier for the next direction. */
   #latch: 'run' | 'attack' | null = null;
   /** Monsters in view and what is underfoot, read by the client host. */
@@ -220,12 +254,24 @@ class DcssAdapter implements GameAdapter {
       },
       sheet: null,
       document: () => this.#frame?.contentDocument ?? null,
-      text: () => this.#frame?.contentDocument?.body.innerText ?? '',
+      text: () => {
+        const doc = this.#frame?.contentDocument;
+        if (!doc) return '';
+        // The message pane is hidden under the interface: its lines come last.
+        const lines = [...doc.querySelectorAll('#messages > div')].map((line) => line.textContent ?? '');
+        return `${doc.body.innerText}\n${lines.join('\n')}`;
+      },
+      presentEvents: (events) => this.#iface?.events([...events]),
+      cellRect: (x, y) => {
+        const rect = this.#client?.cellRect(x, y);
+        const frame = this.#frame?.getBoundingClientRect();
+        return rect && frame ? { ...rect, left: rect.left + frame.left, top: rect.top + frame.top } : null;
+      },
     };
     Object.defineProperties(this.debug, {
       map: { get: () => ({ ...this.#map }), enumerable: true },
       latch: { get: () => this.#latch, enumerable: true },
-      sheet: { get: () => this.#rpg?.openSheet ?? null, enumerable: true },
+      sheet: { get: () => this.#iface?.currentPanel ?? null, enumerable: true },
     });
   }
 
@@ -302,8 +348,9 @@ class DcssAdapter implements GameAdapter {
           this.#settings = { ...this.#settings, mapZoom: zoom };
           this.#host?.emit({ type: 'setting-changed', key: 'mapZoom', value: zoom });
         },
-        selfTap: () => this.#rpg?.selfTap(),
+        selfTap: () => this.#iface?.selfTap(),
         targetPreview: () => undefined,
+        cellTap: (pos) => this.#iface?.cellTap(pos),
       };
       (frame as HTMLIFrameElement & { raBridge?: ClientBridge }).raBridge = bridge;
     });
@@ -313,20 +360,41 @@ class DcssAdapter implements GameAdapter {
 
     await Promise.all([ready, clientReady]);
     if (signal.aborted) return;
-    this.#rpg = new DcssRpg(
+    const motion = String(this.#settings.animations ?? 'full');
+    this.#iface = new CrawlerInterface(
       options.mount,
       {
         send: (msg, data) => this.#client?.send(msg, data),
         keys: (keys) => {
           for (const key of keys) this.#press(keyInput(keySpec(key)));
         },
+        command: (id) => this.sendInput({ type: 'command', commandId: id }),
         menuThen: (first, tag, then, prompt) => this.#menuThen(first, tag, then, prompt),
+        waitFor: async (context, ms) => {
+          try {
+            await waitUntil(() => this.#tracker.context() === context, ms, context);
+            return true;
+          } catch {
+            return false;
+          }
+        },
         tile: (tiles, tex) => this.#client?.tileImage(tiles, tex) ?? '',
-        haptic: () => undefined,
+        sprite: (x, y, size) => this.#client?.cellSprite(x, y, size) ?? '',
+        playerPos: () => this.#client?.playerPos() ?? null,
+        cellRect: (x, y) => this.#frameRect(this.#client?.cellRect(x, y) ?? null),
+        minimap: () => this.#client?.minimap() ?? null,
+        placeFrame: (rect) => this.#placeFrame(rect),
+        shell: (command) => this.#host?.emit({ type: 'shell-command', command }),
+        padPlace: (place) => this.#host?.emit({ type: 'chrome', padBottom: place.bottom, padRight: place.right }),
+        setting: (key, value) => {
+          this.#settings = { ...this.#settings, [key]: value };
+          this.#host?.emit({ type: 'setting-changed', key, value });
+        },
+        focusGame: () => this.#focusClient(),
       },
-      () => this.#applyPresentation(),
+      (['full', 'reduced', 'off'].includes(motion) ? motion : 'full') as Motion,
     );
-    this.#rpg.listenForKeys(frame.contentWindow);
+    this.#iface.listenForKeys(frame.contentWindow);
     this.#attachFrameEvents(frame);
     this.#applyPresentation();
     host.emit({ type: 'status', status: { stage: 'ready' } });
@@ -388,7 +456,7 @@ class DcssAdapter implements GameAdapter {
     }
     if (input.type !== 'command') return;
     if (input.commandId.startsWith(RPG)) {
-      this.#rpg?.toggle(input.commandId.slice(RPG.length) as SheetId);
+      this.#iface?.togglePanel(input.commandId.slice(RPG.length) as PanelId);
       return;
     }
     // Latches for the next direction: Run (Shift) and Attack (Ctrl), one at a time.
@@ -470,61 +538,47 @@ class DcssAdapter implements GameAdapter {
     this.#applyPresentation();
   }
 
-  /** Phone layout: the status band on top, the client in the space the controls leave. */
+  /** The interface lays out the frame (iface/interface.ts layout) for desktop or phone. */
   #applyPresentation(): void {
-    const frame = this.#frame;
-    const mount = this.#mount;
-    if (!frame || !mount) return;
-    const presentation = this.#presentation;
-    const compact = !!presentation?.compact;
-    const bar = Math.round(this.#rpg?.height ?? 0);
-    if (!compact) {
-      this.#hud?.destroy();
-      this.#hud = null;
-      this.#drawer = false;
-      frame.style.inset = '0 auto auto 0';
-      frame.style.width = '100%';
-      frame.style.height = `calc(100% - ${bar}px)`;
-      this.#rpg?.place(0, 0);
-    } else {
-      if (!this.#hud) {
-        this.#hud = new DcssHud(
-          mount,
-          () => this.#setDrawer(!this.#drawer),
-          () => this.#hud?.setMapOpen(this.#client?.toggleMinimap() ?? false),
-        );
-      }
-      const rect = mount.getBoundingClientRect();
-      const portrait = rect.height > rect.width;
-      this.#hud.setReserve(presentation.topRightReserve ?? 0, portrait);
-      this.#hud.update(this.#tracker.player);
-      this.#hud.setExpanded(this.#drawer);
-      const insets = presentation.insets;
-      const top = Math.round(this.#hud.height);
-      const left = Math.round(insets.left);
-      const right = Math.round(insets.right);
-      const bottom = Math.round(insets.bottom);
-      // An iframe is a replaced element: with width/height "auto" it would take
-      // its default 300x150 size, not the space between the insets.
-      frame.style.inset = `${top}px auto auto ${left}px`;
-      frame.style.width = `calc(100% - ${left + right}px)`;
-      frame.style.height = `calc(100% - ${top + bottom + bar}px)`;
-      this.#rpg?.place(top, bottom);
-    }
-    this.#client?.setClasses(
-      [compact ? 'compact' : '', compact && this.#drawer ? 'drawer' : ''].filter(Boolean),
-    );
+    const compact = !!this.#presentation?.compact;
+    this.#iface?.setPresentation({ compact });
+    this.#applyClasses();
   }
 
-  /** Phones: the stats panel opens over the map; the client re-fits around it. */
-  #setDrawer(open: boolean): void {
-    this.#drawer = open;
-    this.#applyPresentation();
-    this.#client?.relayout();
+  #classes = '';
+
+  /** Presentation classes for the client (host.css): the interface, phones, typed text. */
+  #applyClasses(): void {
+    const compact = !!this.#presentation?.compact;
+    const classes = ['dce', compact ? 'compact' : '', this.#tracker.textInput ? 'dce-input' : ''].filter(Boolean);
+    const key = classes.join(' ');
+    if (key === this.#classes || !this.#client) return;
+    this.#classes = key;
+    this.#client.setClasses(classes);
+  }
+
+  #placeFrame(rect: Rect): void {
+    const frame = this.#frame;
+    if (!frame) return;
+    // An iframe is a replaced element: it needs an explicit size.
+    frame.style.inset = `${Math.round(rect.top)}px auto auto ${Math.round(rect.left)}px`;
+    frame.style.width = `${Math.max(1, Math.round(rect.width))}px`;
+    frame.style.height = `${Math.max(1, Math.round(rect.height))}px`;
+  }
+
+  /** A box in the frame's coordinates → the mount's. */
+  #frameRect(rect: Rect | null): Rect | null {
+    const frame = this.#frame;
+    const mount = this.#mount;
+    if (!rect || !frame || !mount) return null;
+    const f = frame.getBoundingClientRect();
+    const m = mount.getBoundingClientRect();
+    return { left: rect.left + f.left - m.left, top: rect.top + f.top - m.top, width: rect.width, height: rect.height };
   }
 
   applySetting(key: string, value: string | number): void {
     this.#settings = { ...this.#settings, [key]: value };
+    if (key === 'animations' && (value === 'full' || value === 'reduced' || value === 'off')) this.#iface?.setMotion(value);
   }
 
   async exportSaves(): Promise<SaveFile[]> {
@@ -562,10 +616,8 @@ class DcssAdapter implements GameAdapter {
     this.#worker = null;
     for (const cleanup of this.#cleanup.splice(0)) cleanup();
     clearTimeout(this.#busyTimer);
-    this.#hud?.destroy();
-    this.#hud = null;
-    this.#rpg?.destroy();
-    this.#rpg = null;
+    this.#iface?.destroy();
+    this.#iface = null;
     this.#launcher?.destroy();
     this.#launcher = null;
     this.#frame?.remove();
@@ -662,6 +714,7 @@ class DcssAdapter implements GameAdapter {
     for (const message of parseLines(lines)) {
       if (this.#tracker.apply(message)) changed = true;
       if (message.msg === 'msgs') {
+        this.#iface?.messages(message as Parameters<CrawlerInterface['messages']>[0]);
         const update = this.#log.apply(
           message as { messages?: GameMessage[]; rollback?: number; old_msgs?: number },
         );
@@ -672,26 +725,32 @@ class DcssAdapter implements GameAdapter {
       }
     }
     if (!changed) return;
-    this.#hud?.update(this.#tracker.player);
     this.#publishContext();
-    this.#updateRpg();
+    this.#updateIface();
   }
 
-  /** Brings the RPG interface up to date with the game; re-fits the frame if the bar appeared or went. */
-  #updateRpg(): void {
-    const rpg = this.#rpg;
-    if (!rpg) return;
-    const before = rpg.height;
+  /** Brings the interface up to date with the game, then hands it the engine's events. */
+  #updateIface(): void {
+    const iface = this.#iface;
+    if (!iface) return;
     const tracker = this.#tracker;
-    rpg.update({
-      context: this.#playing ? (this.debug.context ?? tracker.context()) : 'launcher',
+    const context = this.#playing ? (this.debug.context ?? tracker.context()) : 'launcher';
+    iface.update({
+      playing: this.#playing && context !== 'launcher',
+      inGame: tracker.inGame && !tracker.gameOver,
+      context,
       ui: tracker.ui,
       items: tracker.inventory.items(),
       player: tracker.player,
       map: this.#map,
       aimPrompt: tracker.aimPrompt,
+      layout: this.#layout,
+      textInput: tracker.textInput,
     });
-    if (rpg.height !== before) this.#applyPresentation();
+    if (tracker.descriptions.length) iface.descriptions(tracker.descriptions.splice(0));
+    if (tracker.events.length) iface.events(tracker.events.splice(0));
+    else iface.events([]);
+    this.#applyClasses();
   }
 
   /**
@@ -737,7 +796,7 @@ class DcssAdapter implements GameAdapter {
       this.#tapMode = tap;
       this.#client?.setTapMode(tap);
     }
-    this.#updateRpg();
+    this.#updateIface();
     // Cover the client with a progress screen until DCSS shows something.
     if (this.#playing) {
       if (context === 'loading') this.#launcher?.showPreparing(this.#launchName);
@@ -747,6 +806,8 @@ class DcssAdapter implements GameAdapter {
     const signature = JSON.stringify([context, layout]);
     if (signature === this.#layoutSignature && !force) return;
     this.#layoutSignature = signature;
+    this.#layout = layout;
+    this.#updateIface();
     this.#host?.emit({ type: 'touch-layout', layout, context });
     this.#host?.emit({
       type: 'input-context',

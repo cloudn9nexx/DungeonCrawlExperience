@@ -25,5 +25,6 @@ The complete corresponding source of each game build is this repository at the d
 | Fraunces (via @fontsource-variable/fraunces; the wordmark only) | SIL Open Font License 1.1 |
 | IBM Plex Mono (via @fontsource/ibm-plex-mono) | SIL Open Font License 1.1 |
 | IBM Plex Sans (via @fontsource-variable/ibm-plex-sans) | SIL Open Font License 1.1 |
+| Barlow Condensed (via @fontsource/barlow-condensed; Copyright 2017 The Barlow Project Authors; the game interface's headings) | SIL Open Font License 1.1 |
 
 Build-time tools (Vite, TypeScript, ESLint, Vitest, Playwright, Zod for CI validation) are not distributed.

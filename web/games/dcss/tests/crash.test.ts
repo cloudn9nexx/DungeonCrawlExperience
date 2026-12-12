@@ -8,6 +8,9 @@ describe('crash screen reason', () => {
         "ERROR in 'tags.cc' at line 3333: ASSERT(abil < NUM_ABILITIES) in 'tags.cc' at line 3333 failed. (10000)",
       ),
     ).toBe(true);
+    expect(
+      isGameError("ASSERT(queue.size() == (unsigned)EXERCISE_QUEUE_SIZE) in 'skills.cc' at line 469 failed."),
+    ).toBe(true);
     expect(isGameError('Some other warning')).toBe(false);
     expect(isGameError("  ERROR in 'x.cc'")).toBe(false);
   });

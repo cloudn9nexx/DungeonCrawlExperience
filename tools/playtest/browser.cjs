@@ -1,6 +1,6 @@
 // Browser play check of the crawler expansion on the real wasm build.
 // Usage: node tools/playtest/browser.cjs BASE_URL OUT_DIR [phone|desktop] [name] [choice-index]
-// Plays by ordinary keys (explore, auto-fight, stairs) and the RPG panels;
+// Plays by ordinary keys (explore, auto-fight, stairs) and the interface's panels;
 // reports what the System, regions, new monsters and boxes did.
 const { chromium, devices } = require('playwright');
 
@@ -11,7 +11,7 @@ const check = (n, ok, d = '') => { results.push([n, ok]); console.log(`${ok ? 'P
 const dbg = (page) => page.evaluate(() => {
   const d = window.__rogueArchive?.adapter.debug;
   return d ? { context: d.context, player: d.player, ui: d.ui, map: d.map, text: d.text(),
-               sheet: document.querySelector('.rpg-sheet:not([hidden])')?.getAttribute('data-sheet') ?? null } : null;
+               sheet: d.sheet ?? null } : null;
 });
 
 async function until(page, fn, timeout, label) {
@@ -79,11 +79,16 @@ async function until(page, fn, timeout, label) {
     for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
     s = await dbg(page);
     if (s.context === 'map') {
-      await tap(page.locator('.rpg-nav [data-sheet="hero"]'));
+      await tap(page.locator('[data-panel="hero"]:visible').first());
       await page.waitForTimeout(600);
-      const n = await page.locator('.rpg-achievement').count();
       await shot('hero');
-      check('hero panel lists achievements', n >= 1 && n === (s.ui?.achievements?.length ?? -1), `rows ${n}, ui ${s.ui?.achievements?.length}`);
+      await keys('Escape', 500);
+      // Feats lists every achievement (on phones it is under More).
+      if (!(await page.locator('[data-panel="feats"]:visible').count())) await tap(page.locator('[data-panel="more"]:visible').first());
+      await tap(page.locator('[data-panel="feats"]:visible').first());
+      await page.waitForTimeout(600);
+      const n = await page.locator('[data-testid="wt-panel"] .wt-ach').count();
+      check('feats panel lists achievements', n >= 1 && n === (s.ui?.achievements?.length ?? -1), `rows ${n}, ui ${s.ui?.achievements?.length}`);
       await keys('Escape', 500);
       // Outside a safe room the box stays shut.
       await openBox(false);
@@ -95,9 +100,9 @@ async function until(page, fn, timeout, label) {
   let boxOpened = false;
   const openBox = async (inside) => {
     for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
-    await tap(page.locator('.rpg-nav [data-sheet="bag"]'));
+    await tap(page.locator('[data-panel="bag"]:visible').first());
     await page.waitForTimeout(600);
-    const boxRow = page.locator('.rpg-row[data-item]', { hasText: /Box/ }).first();
+    const boxRow = page.locator('[data-testid="wt-bag-list"] .wt-row[data-item]', { hasText: /Box/ }).first();
     if (!(await boxRow.count())) { console.log('   (no box in the bag)'); await keys('Escape', 400); return; }
     await tap(boxRow);
     await page.locator('[data-testid="item-card"]').waitFor({ timeout: 4000 });

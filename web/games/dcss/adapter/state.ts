@@ -8,7 +8,7 @@
  */
 import type { DcssContext } from './input.ts';
 import { plainText } from './messages.ts';
-import { EMPTY_UI, Inventory, parseUi, type UiData } from './ui-data.ts';
+import { EMPTY_UI, Inventory, parseUi, type Description, type EngineEvent, type UiData } from './ui-data.ts';
 
 /** upstream enums.js mouse_mode (input_mode messages). */
 export const InputMode = {
@@ -30,6 +30,8 @@ export interface StatusLight {
   light: string;
   text: string;
   col?: number;
+  /** The game's description of the status. */
+  desc?: string;
 }
 
 /** The "player" message fields the shell shows. The game sends only changes. */
@@ -51,6 +53,18 @@ export interface PlayerState {
   status: StatusLight[];
   /** The quivered action, as a formatted string ("Throw: 3 darts"). */
   quiver_desc: string;
+  /** Percent of the way to the next experience level. */
+  progress: number;
+  ac: number;
+  ev: number;
+  sh: number;
+  str: number;
+  int: number;
+  dex: number;
+  /** The quivered action can be used now. */
+  quiver_available: boolean;
+  /** The player's map position (WebTiles coordinates). */
+  pos: { x: number; y: number };
 }
 
 /** upstream menu.h MenuFlag (enums.js menu_flag). */
@@ -64,6 +78,8 @@ export interface MenuInfo {
   always: boolean;
   /** The keys the menu's key help lists (item menus: describe, modes). */
   keys?: MenuKeyHelp;
+  /** The menu's title, plain text. */
+  title?: string;
 }
 
 /**
@@ -199,6 +215,10 @@ export class GameTracker {
   readonly inventory = new Inventory();
   /** The engine's structured interface data (the player message's "ui"). */
   ui: UiData = EMPTY_UI;
+  /** Engine events not yet taken by the interface (the player message's "ra_events"). */
+  events: EngineEvent[] = [];
+  /** Descriptions the interface asked for, not yet taken ("ra_desc" messages). */
+  descriptions: Description[] = [];
   /** The last game prompt asking for a target or place ("Aim: ...", "Blink to where?"). */
   aimPrompt = '';
   inputMode: number = InputMode.NORMAL;
@@ -268,6 +288,8 @@ export class GameTracker {
     this.player = {};
     this.inventory.reset();
     this.ui = EMPTY_UI;
+    this.events = [];
+    this.descriptions = [];
     this.aimPrompt = '';
     this.inputMode = InputMode.NORMAL;
     this.uiState = UiState.NORMAL;
@@ -288,10 +310,11 @@ export class GameTracker {
   apply(message: WebTilesMessage): boolean {
     switch (message.msg) {
       case 'player': {
-        const { inv, ui, ...rest } = message;
+        const { inv, ui, ra_events: events, ...rest } = message;
         if (inv) this.inventory.apply(inv);
         const parsed = parseUi(ui);
         if (parsed) this.ui = parsed;
+        if (Array.isArray(events)) this.events.push(...(events as EngineEvent[]));
         Object.assign(this.player, rest);
         return true;
       }
@@ -303,6 +326,9 @@ export class GameTracker {
         this.inputMode = mode;
         return true;
       }
+      case 'ra_desc':
+        this.descriptions.push(message as unknown as Description);
+        return true;
       case 'ui_state':
         this.uiState = Number(message.state);
         return true;
@@ -434,5 +460,10 @@ function menuInfo(message: WebTilesMessage): MenuInfo {
     // Its first hotkey is the item's key (menu.cc webtiles_write_item).
     always: items.some((item) => Array.isArray(item?.hotkeys) && item.hotkeys[0] === 'A'.charCodeAt(0)),
     keys: menuKeyHelp(message.more),
+    title: plainText(
+      typeof (message.title as { text?: unknown } | undefined)?.text === 'string'
+        ? ((message.title as { text: string }).text)
+        : '',
+    ).trim(),
   };
 }

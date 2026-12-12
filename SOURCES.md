@@ -40,4 +40,5 @@ Never copy anything from the Dungeon Crawler Carl books or their adaptations.
 |---|---|
 | react, react-dom | MIT |
 | @fontsource-variable/fraunces, @fontsource-variable/ibm-plex-sans, @fontsource/ibm-plex-mono | OFL-1.1 (fonts) |
+| @fontsource/barlow-condensed 5.3.1 (Barlow Condensed, Copyright 2017 The Barlow Project Authors; weights 500/600/700, Latin WOFF2 files used unmodified as separate files: game interface headings) | OFL-1.1 (font) |
 | Emscripten runtime and libc/libc++ (compiled in) | MIT / NCSA / Apache-2.0 WITH LLVM-exception |

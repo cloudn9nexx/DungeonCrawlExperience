@@ -873,3 +873,30 @@
   bottom: var(--space-4);
   box-shadow: var(--shadow-panel);
 }
+
+/* A game that draws its own frame (adapter ownsChrome): no shell bar; the
+   movement pad floats where the game says, over the dungeon's corner. */
+.play[data-owned='true'] {
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+}
+.play[data-owned='true'] .play__stage {
+  grid-row: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'screen';
+}
+.play__pad--owned {
+  z-index: 3;
+  left: auto;
+}
+.play[data-owned='true'][data-hand='left'] .play__pad--owned {
+  right: auto !important;
+  left: 8px;
+}
+.play[data-owned='true'] .thumb-pad {
+  --size: clamp(8.5rem, 34vmin, 10.5rem);
+}
+.play[data-owned='true'] .thumb-pad__ring {
+  border-color: rgb(66 217 207 / 0.45);
+  background: radial-gradient(circle, rgb(16 19 24 / 0.25) 0 34%, rgb(16 19 24 / 0.62) 35%);
+}

@@ -256,6 +256,7 @@ dce-crawler.o \
 dce-supplies.o \
 dce-actions.o \
 dce-social.o \
+dce-ui.o \
 dsystem.o \
 timed-effects.o \
 transform.o \

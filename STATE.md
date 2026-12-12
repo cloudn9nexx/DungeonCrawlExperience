@@ -32,6 +32,27 @@ items, companions, event-driven System; built on `ccr-39aaadc0-8y0edn` 2eba93a; 
 - Sessions reach the site through personal cloud environment `dungeoncrawlexperience` (exact-host allowlist;
   add each new preview host before testing it).
 
+## Crawler interface (branch `worktree-agent-a022642c86bca9f4b`, on 0df468e; not pushed, not merged)
+Replaces the WebTiles sidebar, message pane, old HUD/RPG sheets (`adapter/hud.ts`, `adapter/rpg.ts` removed) and
+the shell's header/rails/dock with an interface drawn by the adapter (`web/games/dcss/adapter/iface/`).
+- Engine data: `crawl-ref/source/dce-ui.cc` (new; read-only accessors, nothing written to saves) adds to the
+  `ui` message: crawler (occupation, race, class, five attributes, banked points, floor, district, safe room,
+  practical/social skills), visited/known district graph, companions, contracts, item rarity/slots/box grade;
+  `ra_events` (damage/heal/death/boss/trap and terrain changes/box openings) from monster health and map diffs;
+  `ra_describe` replies (item and creature descriptions from the game's own describe code; no game time).
+  `tileweb.cc` calls it. No hooks in gameplay files.
+- Desktop: top bar (level, floor, district, XP, panel tabs), left (portrait, HP/MP, attributes, statuses,
+  points), centre dungeon, right (district map, objectives, companions, in view), bottom (feed, contextual
+  actions, 8 quick slots). Phone: compact HUD, ticker, dungeon, actions, 6 quick slots, Bag/Hero/Powers/Map/More.
+  Panels (bag, underfoot, hero, skills, powers, map, feats, comms, more) take no game time. Creature/cell
+  inspection by tap or the In view list. Three announcement levels (feed, banners, broadcast/box overlays).
+  Effects from engine events; animations setting full/reduced/off (+ prefers-reduced-motion).
+- Fonts: Barlow Condensed (OFL, @fontsource) for headings.
+- Verified locally (Playwright Chromium, `pnpm preview`, desktop 1440x900, phone 390x844 and 360x740 with touch):
+  creation menus, panels, inspection, achievement broadcast, banners. Bots died before reaching a safe room with
+  a box: the box overlay was only seen with a synthetic event (`debug.presentEvents`), not opened in play.
+  `web/e2e/*.spec.ts` still target the old dock/HUD (stale; not run in CI).
+
 ## Work in progress on `ccr-0600f8b0-anwqul` (rework from 141260e; PAUSED by owner 2026-12-12)
 Owner stopped Floor 2+ work to refocus on Floor 1; no further implementation until the new Floor 1 direction.
 Committed unfinished; native console build links; NOT run, NOT browser-built, NOT verified; console suite and

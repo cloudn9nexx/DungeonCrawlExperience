@@ -286,6 +286,8 @@ static const vector<material_def> materials =
     { "weapon_kit", "weapon upgrade component", "weapon upgrade components" },
     { "armour_kit", "armour upgrade component", "armour upgrade components" },
     { "harness", "companion harness",       "companion harnesses" },
+    { "meat",   "cut of meat",              "cuts of meat" },
+    { "dressing", "wound dressing",         "wound dressings" },
 };
 
 string dce_material_name(const string &id, int n)

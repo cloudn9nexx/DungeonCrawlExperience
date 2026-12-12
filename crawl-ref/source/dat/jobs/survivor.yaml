@@ -13,6 +13,4 @@ equipment:
   - "robe"
 recommended_species:
   - human
-skills:
-  fighting: 1
 create_enum: false

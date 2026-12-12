@@ -1080,7 +1080,7 @@ static monster *_place_boss(monster_type mt, int rank, bool roaming,
     if (!spot.origin())
     {
         mg.pos = spot;
-        mg.proximity = PROX_CLOSE_TO_PLAYER; // ignored without a player: near pos
+        mg.proximity = PROX_ANYWHERE;
     }
     else
         mg.proximity = PROX_AWAY_FROM_STAIRS;

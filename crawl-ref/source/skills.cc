@@ -962,6 +962,13 @@ void exercise(skill_type exsk, int deg)
     if (you.skills[exsk] >= MAX_SKILL_LEVEL)
         return;
 
+    // Earth survivors learn by doing (dce-skills.cc).
+    if (dce_use_based_skills())
+    {
+        dce_practice_native(exsk, deg);
+        return;
+    }
+
     dprf(DIAG_SKILLS, "Exercise %s by %d.", skill_name(exsk), deg);
 
     // push first in case queues are empty, like during -test

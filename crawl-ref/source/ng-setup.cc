@@ -289,10 +289,6 @@ void give_items_skills(const newgame_def& ng)
         you.raw_piety = 150;
         break;
 
-    case JOB_SURVIVOR:
-        dce_apply_occupation();
-        break;
-
     default:
         break;
     }
@@ -307,6 +303,9 @@ void give_items_skills(const newgame_def& ng)
     give_job_equipment(you.char_class);
     give_job_skills(you.char_class);
     _give_job_spells(you.char_class);
+    // A survivor's skills, gear and body come from their life on Earth.
+    if (you.char_class == JOB_SURVIVOR)
+        dce_apply_occupation();
     if (you.char_class == JOB_GLADIATOR)
         give_throwing_ammo(1);
 

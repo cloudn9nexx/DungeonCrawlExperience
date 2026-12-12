@@ -192,6 +192,12 @@ static const vector<achievement_def> achievements =
     { "contract", "Bonded Courier",
       "A sealed contract delivered across districts. Merchants talk; more "
       "work will come your way.", BOX_BRONZE, "Adventurer" },
+    { "trade_skill", "Learned the Hard Way",
+      "Five levels of a practical skill, learned in the dungeon by doing. "
+      "Our sponsors love a self-starter.", BOX_BRONZE, "Skill" },
+    { "smooth_talker", "Smooth Talker",
+      "Five levels of a social skill. Monsters are people too, legally "
+      "speaking, in some jurisdictions.", BOX_BRONZE, "Skill" },
     { "shopper", "Consumer Confidence",
       "You bought something. The economy of the damned thanks you.", -1, "" },
     { "new_branch", "New Neighbourhood",
@@ -268,6 +274,16 @@ static bool _award(const string &id, const string &instance = "",
 bool dsys_award(const string &id, const string &instance)
 {
     return _award(id, instance);
+}
+
+void dsys_skill_milestone(const string &skill, int level)
+{
+    if (level != 5)
+        return;
+    static const set<string> social = { "Conversation", "Negotiation",
+                                        "Deception", "Intimidation",
+                                        "Animal Handling" };
+    _award(social.count(skill) ? "smooth_talker" : "trade_skill", skill);
 }
 
 int dsys_achievement_count()

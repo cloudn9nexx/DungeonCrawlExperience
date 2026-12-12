@@ -2353,6 +2353,10 @@ static void _dgn_verify_connectivity(unsigned nvaults)
     if (!_add_connecting_escape_hatches())
         throw dgn_veto_exception("Failed to add connecting escape hatches.");
 
+    // The map's own entrances: passages, stairwells, landings, placed on
+    // the spots of the builder's (now final) stairs and hatches.
+    dce_world_place_links();
+
     // XXX: Interlevel connectivity fixup relies on being the last
     //      point at which a level may be vetoed.
     if (!_fixup_interlevel_connectivity())
@@ -2767,9 +2771,6 @@ static void _build_dungeon_level()
 
         // District dressing: water, mould, graves, scrap, resources.
         dce_district_dress();
-
-        // The map's own entrances: passages, stairwells, landings.
-        dce_world_place_links();
 
         if (player_in_branch(BRANCH_SLIME))
             _adjust_slime_stairs();

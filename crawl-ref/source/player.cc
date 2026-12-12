@@ -2730,6 +2730,13 @@ void apply_exp()
     else
         you.experience += exp_gained;
 
+    // Survivors' skills grow from use, not from experience (dce-skills.cc).
+    if (dce_use_based_skills())
+    {
+        level_change();
+        return;
+    }
+
     you.exp_available += 10 * skill_xp;
 
     train_skills();

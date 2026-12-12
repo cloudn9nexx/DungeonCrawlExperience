@@ -250,6 +250,7 @@ dce-companion.o \
 dce-district.o \
 dce-reward.o \
 dce-saferoom.o \
+dce-skills.o \
 dce-world.o \
 dce-crawler.o \
 dsystem.o \

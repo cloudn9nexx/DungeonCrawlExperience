@@ -638,7 +638,7 @@ def _block(g, code, token):
     g.lua('crawl.mpr("PT: BEGIN")'); g.lua(code)
     h = g.history()
     h = h[h.rfind('PT: BEGIN'):]
-    return re.findall(r'PT: %s ([^\n]*)' % token, h)
+    return [x.strip() for x in re.findall(r'PT: %s ([^;\n]*)' % token, h)]
 
 
 def world_graph(g):

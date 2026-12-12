@@ -320,3 +320,17 @@ void dsys_greet();
 string dsys_achievement_summary();
 vector<pair<string, string>> dsys_achievement_list();
 int dsys_achievement_count();
+
+// ---------------------------------------------------------------------------
+// Crawler skills (dce-skills.cc)
+// ---------------------------------------------------------------------------
+const vector<string> &dce_pskill_ids();
+string dce_pskill_name(const string &id);
+int dce_pskill(const string &id);
+int dce_pskill10(const string &id);
+void dce_pskill_set(const string &id, int tenths);
+bool dce_pskill_practice(const string &id, int weight, const string &context);
+vector<pair<string, string>> dce_pskill_lines(bool all = false);
+bool dce_use_based_skills();
+void dce_practice_native(skill_type sk, int deg);
+void dsys_skill_milestone(const string &skill, int level);

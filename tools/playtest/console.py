@@ -14,8 +14,9 @@ ROWS, COLS = 24, 80
 
 class Game:
     def __init__(self, crawl, workdir, name, species='Human', background='Fighter',
-                 seed=None, fresh=True, extra_rc='', helpers=None, occupation='a'):
-        self.helpers, self.occupation = helpers, occupation
+                 seed=None, fresh=True, extra_rc='', helpers=None, occupation='a',
+                 attrs='aaa'):
+        self.helpers, self.occupation, self.attrs = helpers, occupation, attrs
         self.crawl, self.dir, self.name = crawl, workdir, name
         self.species, self.background, self.seed = species, background, seed
         if fresh and os.path.isdir(workdir):
@@ -45,7 +46,24 @@ class Game:
         for _ in range(3):
             if 'dungeon took you' in t:   # survivor occupation menu
                 self.keys(self.occupation)
-                t = self.wait(r'choice of|Place:|dungeon took you', 30)
+                t = self.wait(r'choice of|Place:|attribute point', 30)
+            placed = 0
+            for _ in range(30):           # starting attribute points
+                m = re.search(r'Place (\d+) more attribute point', t)
+                if not m:
+                    break
+                n = int(m.group(1))
+                if os.environ.get('PT_DEBUG'):
+                    print('attr', n, placed, repr(t.splitlines()[0][:60]))
+                if n:
+                    t = self.keys(self.attrs[placed % len(self.attrs)], 0.8)
+                    m2 = re.search(r'Place (\d+) more attribute point', t)
+                    if m2 and int(m2.group(1)) < n:
+                        placed += 1
+                    continue
+                t = self.keys('z', 0.8)
+                if 'attribute point' not in t:
+                    t = self.wait(r'choice of|Place:', 30)
             if 'choice of' in t:   # starting weapon/equipment menu
                 self.keys('+')
                 t = self.wait(r'choice of|Place:', 30)

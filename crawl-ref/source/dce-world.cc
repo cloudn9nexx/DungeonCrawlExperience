@@ -742,7 +742,8 @@ void dce_world_place_links()
 
 static void _quiet_arrival(const coord_def &shaft)
 {
-    const int QUIET = 9;
+    const int QUIET = 9;      // nothing hostile this close
+    const int DEN = 20;       // venomous hunters keep at least this far off
     vector<coord_def> far;
     for (rectangle_iterator ri(1); ri; ++ri)
         if (grid_distance(*ri, shaft) > QUIET + 3 && env.grid(*ri) == DNGN_FLOOR)
@@ -751,15 +752,22 @@ static void _quiet_arrival(const coord_def &shaft)
     for (monster_iterator mi; mi; ++mi)
     {
         monster &mons = **mi;
-        if (mons.attitude != ATT_HOSTILE || dce_boss_rank(mons)
-            || grid_distance(mons.pos(), shaft) > QUIET)
-        {
+        if (mons.attitude != ATT_HOSTILE || dce_boss_rank(mons))
             continue;
-        }
+        // Nobody noticed the crawler drop in: the locals are resting.
+        mons.behaviour = BEH_SLEEP;
+        const bool venomous = mons_genus(mons.type) == MONS_ADDER
+                              || mons.type == MONS_BLACK_MAMBA;
+        const int keep = venomous ? DEN : QUIET;
+        if (grid_distance(mons.pos(), shaft) > keep)
+            continue;
         for (size_t i = 0; i < far.size(); ++i)
         {
-            if (actor_at(far[i]) || !monster_habitable_grid(&mons, far[i]))
+            if (actor_at(far[i]) || !monster_habitable_grid(&mons, far[i])
+                || grid_distance(far[i], shaft) <= keep)
+            {
                 continue;
+            }
             mons.move_to(far[i], MV_INTERNAL);
             far.erase(far.begin() + i);
             break;
@@ -842,12 +850,16 @@ level_id dce_passage_destination(const coord_def &p, bool for_real)
 bool dce_arrival_pos(coord_def &pos)
 {
     if (!you.props.exists(ARRIVE_KEY))
+    {
+        dprf("dce arrival: no arrival key");
         return false;
+    }
     const string k = you.props[ARRIVE_KEY].get_string();
     you.props.erase(ARRIVE_KEY);
     if (!env.properties.exists(LVL_LINKS)
         || !env.properties[LVL_LINKS].get_table().exists(k))
     {
+        dprf("dce arrival: %s has no entrance here", k.c_str());
         return false;
     }
     pos = _pos_decode(env.properties[LVL_LINKS].get_table()[k].get_int());

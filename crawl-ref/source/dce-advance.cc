@@ -33,6 +33,7 @@
 #include "state.h"
 #include "stringutil.h"
 #include "terrain.h"
+#include "tilepick.h"
 #include "trap-def.h"
 #include "traps.h"
 #include "view.h"
@@ -89,6 +90,10 @@ item_def dce_make_tome(spell_type spell)
     it.flags |= ISFLAG_IDENTIFIED;
     it.props["dce_tome"] = true;
     it.props["dce_name"] = make_stringf("tome of %s", spell_title(spell));
+    // Spells in no native spellbook have no parchment colour; an item
+    // without a colour is invalid and cannot be saved.
+    if (!parchment_colour(spell))
+        it.props[FORCED_ITEM_COLOUR_KEY] = LIGHTMAGENTA;
     return it;
 }
 

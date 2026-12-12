@@ -145,6 +145,20 @@ export interface CrawlerInfo {
   use_based: boolean;
   /** Practical and social skills (dce-skills.cc), the whole roster. */
   pskills: PracticalSkill[];
+  /** Survivors' combat and magic skills: whole ranks and practice (no aptitudes). */
+  cskills: CombatSkill[];
+}
+
+export interface CombatSkill {
+  name: string;
+  /** Permanent rank. */
+  r: number;
+  /** Bonus from worn equipment. */
+  b: number;
+  /** Practice toward the next rank, "have/need" or "max". */
+  prog: string;
+  /** Practice toward the next rank, percent. */
+  pct: number;
 }
 
 export interface PracticalSkill {
@@ -425,6 +439,7 @@ function parseCrawler(value: unknown): CrawlerInfo | null {
     skill_bonus: Array.isArray(c.skill_bonus) ? c.skill_bonus : [],
     use_based: c.use_based === true,
     pskills: Array.isArray(c.pskills) ? c.pskills : [],
+    cskills: Array.isArray(c.cskills) ? c.cskills : [],
   };
 }
 

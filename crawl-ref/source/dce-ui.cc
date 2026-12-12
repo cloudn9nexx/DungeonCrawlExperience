@@ -334,6 +334,32 @@ static void _write_crawler()
         tiles.json_close_object();
     }
     tiles.json_close_array();
+    // Combat and magic skills as survivors have them: whole permanent
+    // ranks, practice toward the next, worn-equipment bonus.
+    if (dce_use_based_skills())
+    {
+        tiles.json_open_array("cskills");
+        for (skill_type sk = SK_FIRST_SKILL; sk < NUM_SKILLS; ++sk)
+        {
+            if (is_useless_skill(sk) || is_removed_skill(sk))
+                continue;
+            const string key = skill_name(sk);
+            const int bonus = dce_equipment_skill_bonus(sk, 1);
+            if (!dce_skill_discovered(key) && !bonus)
+                continue;
+            const int rank = you.skills[sk];
+            const string prog = dce_skill_progress_text(key);
+            tiles.json_open_object();
+            tiles.json_write_string("name", key);
+            tiles.json_write_int("r", rank);
+            tiles.json_write_int("b", bonus);
+            tiles.json_write_string("prog", prog);
+            tiles.json_write_int("pct", min(99, atoi(prog.c_str()) * 100
+                                             / max(1, dce_skill_need(rank))));
+            tiles.json_close_object();
+        }
+        tiles.json_close_array();
+    }
     tiles.json_close_object();
 }
 

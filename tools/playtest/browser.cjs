@@ -98,7 +98,7 @@ async function until(page, fn, timeout, label) {
   const seen = { sys: new Set(), ach: new Set(), regions: new Set(), mons: new Set(), boxes: 0 };
   const NEW = ['scrap drone', 'sentry turret', 'desperate crawler', 'raider chief', 'mutant hulk',
                'glowing mutant', 'shredder bot', 'settler', 'captive crawler'];
-  let passages = 0;
+  let passages = 0, retreats = 0, overlays = 0;
   let text = '', depth = 1, dead = false, steps = 0, stall = 0;
   const places = new Set();  // 'Floor N · District' labels visited
   if (s.player?.place) places.add(s.player.place);
@@ -202,8 +202,29 @@ async function until(page, fn, timeout, label) {
     if (s.context !== 'map' && ip >= 0 && !/You feel (stronger|clever|agile)/.test(s.text.slice(ip))) {
       await keys('S', 600); continue; }
     if (s.context !== 'map') { await keys('Escape'); continue; }
+    // Broadcast overlays (reward delivery, announcements) hold the keys
+    // until collected or dismissed, as for a player.
+    const ov = page.locator('[data-testid="wt-box-skip"]:visible, [data-testid="wt-box-done"]:visible, [data-testid="wt-cast-close"]:visible').first();
+    if (await ov.count()) { overlays++; await tap(ov); await page.waitForTimeout(500); continue; }
     if (!inspected && s.map?.monsters?.length) { await inspectCreature(s.map.monsters[0]); continue; }
     if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.8 && !(s.map?.hostiles)) { await keys('5', 2500); steps++; continue; }
+    // Badly hurt with a hostile close: back away from it, as a player would,
+    // instead of trading blows (auto-fight refuses at low health anyway).
+    const near = (s.map?.monsters || []).filter((m) => m.att === 0 && m.d <= 3).sort((a, b) => a.d - b.d)[0];
+    const pos = s.player?.pos;
+    // Also keep away from dangerous creatures while still weak (low level).
+    const scary = near && near.threat >= 2 && (s.player.xl ?? 1) <= 3;
+    if (near && pos && (s.player.hp < s.player.hp_max * 0.5 || scary) && stall < 2) {
+      const sx = Math.sign(pos.x - near.x), sy = Math.sign(pos.y - near.y);
+      const key = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${sx},${sy}`];
+      if (key) {
+        await keys(key, 250); steps++;
+        const after = (await dbg(page))?.player?.time;
+        stall = after === s.player.time ? stall + 1 : 0;
+        retreats++;
+        continue;
+      }
+    }
     if (stall >= 2 || (s.map?.hostiles && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300)))) {
       // Auto-fight/explore refuse (low health, no path, a stationary hostile
       // in view): move by hand, as a player would.
@@ -250,6 +271,7 @@ async function until(page, fn, timeout, label) {
       text = '';
     }
   }
+  console.log(`   retreated ${retreats} times, dismissed ${overlays} overlays, tried ${passages} passages`);
   console.log(`   played ${steps} steps, reached floor ${depth}, places: ${[...places].join(' | ')}, dead=${dead}`);
   console.log(`   achievements: ${[...seen.ach].join(' | ') || '-'}`);
   console.log(`   regions: ${[...seen.regions].join(' | ') || '-'}; new monsters seen: ${[...seen.mons].join(', ') || '-'}; distinct System lines: ${seen.sys.size}`);

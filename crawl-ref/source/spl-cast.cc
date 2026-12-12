@@ -1085,9 +1085,10 @@ spret cast_a_spell(bool check_range, spell_type spell, dist *_target,
 
     practise_casting(spell, cast_result == spret::success);
     _handle_energy_orb(cost, cast_result);
+    // A lent spell's item recharges after any real attempt, fumbled or not.
+    dce_spell_cast(spell);
     if (cast_result == spret::success)
     {
-        dce_spell_cast(spell);
         stardust_orb_trigger(cost);
         if (you.unrand_equipped(UNRAND_MAJIN) && one_chance_in(500))
             _majin_speak(spell);

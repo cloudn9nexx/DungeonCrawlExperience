@@ -820,7 +820,8 @@ export class Panels {
       }),
     );
     const native = view.ui.skills.filter((skill) => skill.level > 0 || skill.shown);
-    const level = (tenthsValue: number) => (tenthsValue > 0 ? tenths(tenthsValue) : '—');
+    // Ranks are whole numbers for survivors.
+    const level = (tenthsValue: number) => (tenthsValue > 0 ? String(Math.floor(tenthsValue / 10)) : '—');
     const row = (
       name: string,
       value: number,
@@ -841,21 +842,26 @@ export class Panels {
           ]),
         ],
       );
-    body.append(this.#section('Combat & magic', `${native.filter((skill) => skill.level > 0).length} discovered`));
+    // Whole permanent ranks and practice from the engine (cskills); the
+    // native list only supplies the skill's icon.
+    const combat = view.ui.crawler?.cskills ?? [];
+    body.append(this.#section('Combat & magic', `${combat.length} discovered`));
     const list = h('ul', { class: 'wt-list', 'data-testid': 'wt-skills-native' });
-    for (const skill of native)
+    for (const skill of combat) {
+      const icon = native.find((n) => n.name === skill.name) ?? view.ui.skills.find((n) => n.name === skill.name);
+      const meta = [
+        `Rank ${skill.r}${skill.prog && skill.prog !== 'max' ? ` · ${skill.prog} practice` : skill.prog === 'max' ? ' · at cap' : ''}`,
+        skill.b ? `+${skill.b} from equipment` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
       list.append(
         h('li', {}, [
-          row(
-            skill.name,
-            skill.effective,
-            `Aptitude ${aptitude(skill.apt)}`,
-            skill.level > 0 ? skill.progress : null,
-            this.#host.tile([skill.tile], skill.tex),
-          ),
+          row(skill.name, Math.max(skill.r, 0) * 10, meta, skill.pct, icon ? this.#host.tile([icon.tile], icon.tex) : null, true),
         ]),
       );
-    if (!native.length) list.append(h('li', { class: 'wt-empty', text: 'Nothing yet. Fight something.' }));
+    }
+    if (!combat.length) list.append(h('li', { class: 'wt-empty', text: 'Nothing yet. Fight something.' }));
     body.append(list);
     const practical = view.ui.crawler?.pskills ?? [];
     if (practical.length) {

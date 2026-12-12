@@ -25,7 +25,15 @@
  *                               first tap previews, a tap on the same cell
  *                               confirms), 'map' (a tap on the player asks the
  *                               shell: raBridge.selfTap), or null (upstream's)
+ *     api.cellRect(x, y)        a map cell's box in the frame (CSS px), null when not shown
+ *     api.viewRect()            the dungeon canvas's box in the frame
+ *     api.cellSprite(x, y, px)  a data URL picture of the creature (or player) in a cell
+ *     api.playerPos()           the player's map position
+ *     api.minimap()             the client's minimap canvas (the shell draws it in its map panel)
  *   raBridge.selfTap()          the player's own cell was tapped (map mode)
+ *   raBridge.cellTap(pos|null)  a creature, item or feature cell was tapped once (map
+ *                               mode; a second tap does upstream's click), or null
+ *                               when the next tap went elsewhere
  *   raBridge.targetPreview(pos) a target was previewed (aim/look mode)
  *   raBridge.focusShell()       hand keyboard focus back to the page
  *   raBridge.mapContext(ctx)    monsters in view and what is underfoot, read
@@ -776,12 +784,24 @@
       var hostiles = 0;
       var adjacent = 0;
       var max_threat = -1;
+      var monsters = [];
       for (var dy = -VIEW; dy <= VIEW; dy++) {
         for (var dx = -VIEW; dx <= VIEW; dx++) {
           if (dx === 0 && dy === 0) continue;
           var cell = map_knowledge.get(pos.x + dx, pos.y + dy);
           var mon = cell.mon;
-          if (!mon || mon.att !== HOSTILE || excluded(mon) || !map_knowledge.visible(cell)) continue;
+          if (!mon || !map_knowledge.visible(cell)) continue;
+          if (!excluded(mon)) {
+            monsters.push({
+              x: pos.x + dx,
+              y: pos.y + dy,
+              name: mon.name || '',
+              att: mon.att,
+              threat: typeof mon.threat === 'number' ? mon.threat : -1,
+              d: Math.max(Math.abs(dx), Math.abs(dy)),
+            });
+          }
+          if (mon.att !== HOSTILE || excluded(mon)) continue;
           hostiles++;
           if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) adjacent++;
           if (typeof mon.threat === 'number' && mon.threat > max_threat) max_threat = mon.threat;
@@ -791,6 +811,9 @@
         hostiles: hostiles,
         adjacent: adjacent,
         maxThreat: max_threat,
+        monsters: monsters.sort(function (a, b) {
+          return a.d - b.d;
+        }).slice(0, 12),
         underfoot:
           map_knowledge.player_on_level() === false ? null : underfoot(map_knowledge.get(pos.x, pos.y)),
       };
@@ -852,9 +875,25 @@
    * or spends a turn. On the map, a tap on the player's own cell goes to the
    * shell (items here, stairs). Everything else is upstream's.
    */
-  function tap_policy(renderer, player, options, comm) {
+  function tap_policy(renderer, player, options, comm, map_knowledge, enums) {
     var mode = null;
     var pending = null;
+    /** A creature or object cell tapped once on the map (a second tap commits upstream's click). */
+    var selected = null;
+    function selectable(loc) {
+      if (!bridge.cellTap || !map_knowledge) return false;
+      var cell = map_knowledge.get(loc.x, loc.y);
+      if (!cell) return false;
+      if (cell.mon && map_knowledge.visible(cell)) return true;
+      return (
+        cell.mf === enums.MF_ITEM ||
+        cell.mf === enums.MF_STAIR_DOWN ||
+        cell.mf === enums.MF_STAIR_UP ||
+        cell.mf === enums.MF_STAIR_BRANCH ||
+        cell.mf === enums.MF_PORTAL ||
+        cell.mf === enums.MF_FEATURE
+      );
+    }
     var stock = renderer.handle_mouse;
     renderer.handle_mouse = function (ev) {
       if (
@@ -891,16 +930,111 @@
           loc.y === player.pos.y &&
           bridge.selfTap
         ) {
+          selected = null;
           bridge.selfTap();
           return;
+        }
+        // A creature, an item or a feature: the shell shows what it is and
+        // what can be done; tapping it again does upstream's click (travel,
+        // or attack a hostile in reach).
+        if (mode === 'map' && selectable(loc)) {
+          if (!(selected && selected.x === loc.x && selected.y === loc.y)) {
+            selected = loc;
+            bridge.cellTap({ x: loc.x, y: loc.y });
+            return;
+          }
+          selected = null;
+        } else if (mode === 'map') {
+          selected = null;
+          if (bridge.cellTap) bridge.cellTap(null);
         }
       }
       return stock.apply(this, arguments);
     };
     return function (next) {
-      if (next !== mode) pending = null;
+      if (next !== mode) {
+        pending = null;
+        selected = null;
+      }
       mode = next;
     };
+  }
+
+  /**
+   * A cell's creature or player as a picture (no floor, cloud or health bar):
+   * the client's own cell renderer drawing what the map knows there, for the
+   * shell's portrait and inspection cards. '' when nothing is known there.
+   */
+  function cell_sprites(cell_renderer, map_knowledge, player) {
+    return function (x, y, size) {
+      size = size || 64;
+      var map_cell = map_knowledge.get(x, y);
+      if (!map_cell || !map_cell.t) return '';
+      var canvas = document.createElement('canvas');
+      var ratio = window.devicePixelRatio || 1;
+      canvas.width = canvas.height = Math.floor(size * ratio);
+      var r = new cell_renderer.DungeonCellRenderer();
+      r.init(canvas);
+      r.set_cell_size(size, size);
+      // Skip the cell's black fill and bars: just the sprite.
+      r.ctx.fillRect = function () {};
+      var t = map_cell.t;
+      var clone = $.extend({}, map_cell, {
+        t: $.extend({}, t, { bg: 0, cloud: 0, ov: undefined, icons: [], flv: { f: 0, s: 0 } }),
+        flc: 0,
+        mon: map_cell.mon,
+      });
+      var pos = player.pos;
+      try {
+        // Not the player's cell for the renderer (no hp bar, no cursor).
+        player.pos = { x: -1000, y: -1000 };
+        r.render_cell(x, y, 0, 0, clone, clone.t);
+      } catch (err) {
+        console.error('Drawing a sprite failed', err);
+        return '';
+      } finally {
+        player.pos = pos;
+      }
+      try {
+        return canvas.toDataURL();
+      } catch {
+        return '';
+      }
+    };
+  }
+
+  /** The shell's fonts (its @font-face rules, same origin) for the restyled menus. */
+  function copy_fonts() {
+    if (document.getElementById('dce-fonts')) return;
+    var parent_doc;
+    try {
+      parent_doc = window.parent.document;
+    } catch {
+      return;
+    }
+    var css = [];
+    Array.prototype.forEach.call(parent_doc.styleSheets, function (sheet) {
+      var rules;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        return;
+      }
+      var base = sheet.href || parent_doc.baseURI;
+      Array.prototype.forEach.call(rules || [], function (rule) {
+        if (rule.type !== 5) return; // CSSRule.FONT_FACE_RULE
+        if (!/Barlow|Plex/i.test(rule.cssText)) return;
+        css.push(
+          rule.cssText.replace(/url\((['"]?)([^'")]+)\1\)/g, function (_, q, url) {
+            return 'url("' + new URL(url, base).href + '")';
+          }),
+        );
+      });
+    });
+    var style = document.createElement('style');
+    style.id = 'dce-fonts';
+    style.textContent = css.join('\n');
+    document.head.append(style);
   }
 
   function load_markup() {
@@ -959,6 +1093,7 @@
           'game/dungeon_renderer',
           'game/options',
           'game/tileinfos',
+          'game/cell_renderer',
         ], function (
           game,
           minimap,
@@ -971,10 +1106,14 @@
           renderer,
           options,
           tileinfos,
+          cell_renderer,
         ) {
+          // Interface data the WebTiles client has no use for (tileweb.cc ra_*).
+          comm.register_handlers({ ra_desc: function () {} });
           attach_long_press();
           map_gestures(renderer, options, minimap, enums);
-          var set_tap_mode = tap_policy(renderer, player, options, comm);
+          var set_tap_mode = tap_policy(renderer, player, options, comm, map_knowledge, enums);
+          var sprites = cell_sprites(cell_renderer, map_knowledge, player);
           var tile_image = tile_images(tileinfos);
           order_newgame_choices();
           preview_newgame_choices($);
@@ -1012,7 +1151,11 @@
           var fit_minimap = minimap.fit_to;
           minimap.fit_to = function (width) {
             var args = Array.prototype.slice.call(arguments);
-            args[0] = minimap_open ? popup_width() : Math.max(width || 0, enums.gxm);
+            args[0] = minimap_open
+              ? popup_width()
+              : shell_classes.indexOf('dce') >= 0
+                ? enums.gxm * 4
+                : Math.max(width || 0, enums.gxm);
             return fit_minimap.apply(this, args);
           };
           function set_minimap(open) {
@@ -1037,8 +1180,39 @@
                 start();
               },
               setClasses: function (classes) {
+                var was_dce = shell_classes.indexOf('dce') >= 0;
                 shell_classes = classes;
                 apply_classes();
+                if (!was_dce && classes.indexOf('dce') >= 0) {
+                  copy_fonts();
+                  minimap.fit_to(0);
+                }
+              },
+              cellRect: function (x, y) {
+                var canvas = renderer.element;
+                if (!canvas || !renderer.view || !renderer.in_view(x, y)) return null;
+                var rect = canvas.getBoundingClientRect();
+                var w = rect.width / (renderer.cols || 1);
+                var h = rect.height / (renderer.rows || 1);
+                return {
+                  left: rect.left + (x - renderer.view.x) * w,
+                  top: rect.top + (y - renderer.view.y) * h,
+                  width: w,
+                  height: h,
+                };
+              },
+              viewRect: function () {
+                var canvas = renderer.element;
+                if (!canvas) return null;
+                var rect = canvas.getBoundingClientRect();
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+              },
+              cellSprite: sprites,
+              playerPos: function () {
+                return player.pos ? { x: player.pos.x, y: player.pos.y } : null;
+              },
+              minimap: function () {
+                return document.getElementById('minimap');
               },
               toggleMinimap: function () {
                 set_minimap(!minimap_open);

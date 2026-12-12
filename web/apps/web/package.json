@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource-variable/fraunces": "5.3.0",
     "@fontsource-variable/ibm-plex-sans": "5.3.0",
+    "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@rogue-archive/catalog": "workspace:*",
     "@rogue-archive/game-api": "workspace:*",

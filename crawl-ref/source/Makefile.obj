@@ -253,6 +253,7 @@ dce-saferoom.o \
 dce-skills.o \
 dce-world.o \
 dce-crawler.o \
+dce-ui.o \
 dsystem.o \
 timed-effects.o \
 transform.o \

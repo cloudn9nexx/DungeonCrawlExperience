@@ -25,6 +25,7 @@
 #include "describe.h"
 #include "directn.h"
 #include "dsystem.h"
+#include "dce-ui.h"
 #include "english.h"
 #include "env.h"
 #include "files.h"
@@ -626,6 +627,36 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
     {
         c = _ra_handle_item(obj.node);
     }
+    else if (msgtype == "ra_describe")
+    {
+        // The interface's inspection panels: a description, no game time.
+        JsonWrapper slot = json_find_member(obj.node, "slot");
+        JsonWrapper floor = json_find_member(obj.node, "floor");
+        JsonWrapper x = json_find_member(obj.node, "x");
+        JsonWrapper y = json_find_member(obj.node, "y");
+        if (slot.node && slot->tag == JSON_NUMBER)
+        {
+            const int s = (int) slot->number_;
+            if (s >= 0 && s < ENDOFPACK && you.inv[s].defined())
+                dce_ui_send_item_desc(you.inv[s], s, -1);
+        }
+        else if (floor.node && floor->tag == JSON_NUMBER && in_bounds(you.pos()))
+        {
+            int n = (int) floor->number_;
+            const int index = n;
+            for (stack_iterator si(you.pos(), true); si; ++si)
+                if (n-- == 0)
+                {
+                    dce_ui_send_item_desc(*si, -1, index);
+                    break;
+                }
+        }
+        else if (x.node && x->tag == JSON_NUMBER && y.node && y->tag == JSON_NUMBER)
+        {
+            dce_ui_send_cell_desc(coord_def((int) x->number_, (int) y->number_)
+                                  + m_origin);
+        }
+    }
     else if (msgtype == "set_option")
     {
         // this is an extremely brute force approach...
@@ -1114,8 +1145,10 @@ static void _ra_write_actions(const item_def &item)
     tiles.json_close_array();
 }
 
-static void _ra_write_ui()
+static void _ra_write_ui(const coord_def &origin)
 {
+    // Crawler, known district network, companions, contracts, item extras.
+    dce_ui_write_fields(origin);
 
     // Memorised spells, in the cast menu's letter order.
     vector<pair<int, spell_type>> spells;
@@ -1282,13 +1315,13 @@ static void _ra_write_ui()
 }
 
 /// Writes the "ui" field into the open player message if it changed.
-static void _ra_send_ui(bool force_full)
+static void _ra_send_ui(bool force_full, const coord_def &origin)
 {
     if (!you.on_current_level || you.species == SP_UNKNOWN)
         return;
     const size_t start = tiles.get_message().size();
     tiles.json_open_object("ui");
-    _ra_write_ui();
+    _ra_write_ui(origin);
     const string written = tiles.get_message().substr(start);
     // Unchanged: drop it (an object treated as empty is erased on close).
     if (!force_full && written == _ra_ui_last)
@@ -1678,7 +1711,8 @@ void TilesFramework::_send_player(bool force_full)
                                 && you.quiver_action.get()->is_enabled(),
                 "quiver_available");
 
-    _ra_send_ui(force_full);
+    _ra_send_ui(force_full, m_origin);
+    dce_ui_write_events(m_origin);
 
     json_close_object(true);
 

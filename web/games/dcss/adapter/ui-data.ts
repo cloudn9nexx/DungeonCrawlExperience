@@ -123,6 +123,96 @@ export interface AchievementInfo {
   text: string;
 }
 
+/** The crawler (dce-crawler.cc): prior life, five attributes, banked points. */
+export interface CrawlerInfo {
+  active: boolean;
+  occupation: string;
+  race: string;
+  /** The guild class, '' until one is chosen. */
+  cls: string;
+  /** Strength, Dexterity, Constitution, Intelligence, Charisma. */
+  attrs: number[];
+  points: number;
+  /** Banked points can be spent (Allocate Attributes ability). */
+  alloc: boolean;
+  floor: number;
+  district: string;
+  /** Standing in a safe room now. */
+  safe: boolean;
+  /** Permanent skill bonuses from equipment: [skill, levels]. */
+  skill_bonus: [string, number][];
+}
+
+/** A map of the current floor the crawler has visited or knows an entrance to. */
+export interface WorldMap {
+  i: number;
+  /** District display name. */
+  d: string;
+  /** District instance key ("1:goblins"): maps of one district share it. */
+  k: string;
+  /** Regional grid cell (3x3), -1 when unknown. */
+  cx: number;
+  cy: number;
+  /** Visited (false: only an entrance to it is known). */
+  v: boolean;
+  side?: boolean;
+  entry?: boolean;
+  pit?: boolean;
+  guild?: boolean;
+  /** The district's boss is defeated. */
+  clr?: boolean;
+  /** A safe room has been seen there (this session). */
+  safe?: boolean;
+}
+
+/** world_link_kind (dsystem.h). */
+export const LinkKind = { TUNNEL: 0, ROAD: 1, WATERWAY: 2, CRAWLWAY: 3, STREET: 4, DESCENT: 5 } as const;
+
+export interface WorldLink {
+  a: number;
+  /** -1 for a descent (its far end is on the next floor). */
+  b: number;
+  k: number;
+  /** A descent's floor. */
+  to?: number;
+}
+
+export interface WorldInfo {
+  floor?: number;
+  here?: number;
+  /** Identifies the game (its birth time), for what the interface remembers. */
+  game?: number;
+  maps: WorldMap[];
+  links: WorldLink[];
+}
+
+export interface CompanionInfo {
+  name: string;
+  kind: string;
+  seen: boolean;
+  health?: string;
+  /** mon_dam_level_type: 0 healthy … 5 almost dead. */
+  dam?: number;
+  x?: number;
+  y?: number;
+  desc: string;
+}
+
+/** Interface extras for an inventory slot (dce-ui.cc). */
+export interface ItemExtra {
+  /** -1 unidentified, 0 common, 1 uncommon, 2 rare, 3 artefact, 4 unique. */
+  r: number;
+  /** The equipment slot it goes in (equipment_slot), 0 for none. */
+  slot: number;
+  /** The slot it is equipped in, 0 when not equipped. */
+  on: number;
+  /** Came out of a reward box. */
+  box?: boolean;
+  /** Reward boxes: grade and whether it has been opened. */
+  grade?: number;
+  opened?: boolean;
+}
+
 export interface UiData {
   spells: SpellInfo[];
   abilities: AbilityInfo[];
@@ -140,6 +230,12 @@ export interface UiData {
   crafting: AchievementInfo[];
   /** Reward boxes waiting to be opened in a safe room. */
   unopened_boxes: number;
+  crawler: CrawlerInfo | null;
+  world: WorldInfo;
+  companions: CompanionInfo[];
+  /** Courier contracts and similar standing jobs. */
+  contracts: AchievementInfo[];
+  inv_extra: Record<string, ItemExtra>;
 }
 
 export const EMPTY_UI: UiData = {
@@ -155,6 +251,11 @@ export const EMPTY_UI: UiData = {
   district: [],
   crafting: [],
   unopened_boxes: 0,
+  crawler: null,
+  world: { maps: [], links: [] },
+  companions: [],
+  contracts: [],
+  inv_extra: {},
 };
 
 /** Inventory categories for the Bag, in the inventory menu's order. */
@@ -261,6 +362,15 @@ export function parseUi(value: unknown): UiData | null {
     district: Array.isArray(ui.district) ? ui.district : [],
     crafting: Array.isArray(ui.crafting) ? ui.crafting : [],
     unopened_boxes: typeof ui.unopened_boxes === 'number' ? ui.unopened_boxes : 0,
+    crawler: parseCrawler(ui.crawler),
+    world: {
+      ...(ui.world && typeof ui.world === 'object' ? ui.world : {}),
+      maps: Array.isArray(ui.world?.maps) ? ui.world.maps : [],
+      links: Array.isArray(ui.world?.links) ? ui.world.links : [],
+    },
+    companions: Array.isArray(ui.companions) ? ui.companions : [],
+    contracts: Array.isArray(ui.contracts) ? ui.contracts : [],
+    inv_extra: ui.inv_extra && typeof ui.inv_extra === 'object' ? ui.inv_extra : {},
   };
 }
 
@@ -278,3 +388,126 @@ export function aptitude(apt: number): string {
 export function tenths(value: number): string {
   return (value / 10).toFixed(1);
 }
+
+function parseCrawler(value: unknown): CrawlerInfo | null {
+  if (!value || typeof value !== 'object') return null;
+  const c = value as Partial<CrawlerInfo>;
+  return {
+    active: !!c.active,
+    occupation: typeof c.occupation === 'string' ? c.occupation : '',
+    race: typeof c.race === 'string' ? c.race : '',
+    cls: typeof c.cls === 'string' ? c.cls : '',
+    attrs: Array.isArray(c.attrs) ? c.attrs.map(Number) : [],
+    points: Number(c.points) || 0,
+    alloc: !!c.alloc,
+    floor: Number(c.floor) || 0,
+    district: typeof c.district === 'string' ? c.district : '',
+    safe: !!c.safe,
+    skill_bonus: Array.isArray(c.skill_bonus) ? c.skill_bonus : [],
+  };
+}
+
+/** The five attributes, in the order the engine sends them. */
+export const ATTRIBUTES = [
+  { key: 'STR', name: 'Strength' },
+  { key: 'DEX', name: 'Dexterity' },
+  { key: 'CON', name: 'Constitution' },
+  { key: 'INT', name: 'Intelligence' },
+  { key: 'CHA', name: 'Charisma' },
+] as const;
+
+/** Interface rarity: written label and colour token, by ItemExtra.r. */
+export function rarityOf(r: number | undefined): { label: string; tone: string } {
+  switch (r) {
+    case 0:
+      return { label: 'Common', tone: 'common' };
+    case 1:
+      return { label: 'Uncommon', tone: 'uncommon' };
+    case 2:
+      return { label: 'Rare', tone: 'rare' };
+    case 3:
+      return { label: 'Artefact', tone: 'artefact' };
+    case 4:
+      return { label: 'Unique', tone: 'unique' };
+    default:
+      return { label: 'Unidentified', tone: 'unknown' };
+  }
+}
+
+/** equipment_slot (equipment-slot.h) names for the equipment grid. */
+export const EquipSlot = {
+  WEAPON: 1,
+  OFFHAND: 2,
+  BODY: 3,
+  HELMET: 4,
+  GLOVES: 5,
+  BOOTS: 6,
+  BARDING: 7,
+  CLOAK: 8,
+  RING: 9,
+  AMULET: 10,
+  GIZMO: 11,
+} as const;
+
+/** An engine event the interface animates (dce-ui.cc dce_ui_write_events). */
+export type EngineEvent =
+  | { t: 'dmg' | 'heal'; n: number; x: number; y: number; hostile: number }
+  | { t: 'die'; x: number; y: number; name: string }
+  | { t: 'feat'; k: 'trap' | 'door' | 'breach' | 'terrain'; x: number; y: number; name: string }
+  | { t: 'boss'; mid: number; name: string; rank: string; x: number; y: number; threat: number }
+  | {
+      t: 'box';
+      grade: number;
+      gname: string;
+      cat: string;
+      reason: string;
+      tile: number[];
+      items: { k: string; name: string; tile?: number[]; r?: number; got: boolean }[];
+    };
+
+/** A description the interface asked for (dce-ui.cc "ra_desc"). */
+export interface ItemDescription {
+  kind: 'item';
+  slot?: number;
+  floor?: number;
+  name: string;
+  tile: number[];
+  r: number;
+  eq: number;
+  desc: string;
+  extra: string;
+  stats: [string, number][];
+  vs?: string;
+  vs_stats?: [string, number][];
+  restrict: string[];
+}
+
+export interface MonsterDescription {
+  name: string;
+  /** mon_attitude_type: 0 hostile, 1 neutral, 2 strict neutral, 3 good neutral, 4 friendly. */
+  att: number;
+  hd: number;
+  /** mon_threat_level_type: 0 trivial, 1 easy, 2 tough, 3 nasty, 4 undefined. */
+  threat: number;
+  dam: number;
+  health: string;
+  maxhp: string;
+  speed: string;
+  attrs: string[];
+  companion?: boolean;
+  candidate?: boolean;
+  boss?: string;
+  desc: string;
+}
+
+export interface CellDescription {
+  kind: 'cell';
+  unknown?: boolean;
+  feat?: string;
+  visible?: boolean;
+  dist?: number;
+  mon?: MonsterDescription;
+  items?: { name: string; tile: number[] }[];
+}
+
+export type Description = ItemDescription | CellDescription;

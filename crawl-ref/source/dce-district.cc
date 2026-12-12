@@ -496,15 +496,28 @@ static bool _pickable(monster_type mt, monster_type kind)
     return true;
 }
 
+// Whether ordinary DCSS generation puts this creature in the Dungeon by the
+// given depth (an introductory floor holds only those).
+static bool _dungeon_native_by(monster_type mt, int depth)
+{
+    for (int dep = 1; dep <= depth; ++dep)
+        if (monster_probability(level_id(BRANCH_DUNGEON, dep), mt) > 0)
+            return true;
+    return false;
+}
+
 static monster_type _pick_from(const district_def &d, const level_id &lid,
                                monster_type kind)
 {
     // The first map of a floor is the gentlest: weaker half weighted up.
     const bool first = _map_index(lid) == 0;
     // Floor 1 is introductory: its first map holds only small creatures
-    // (HD 2 or less), its second HD 3 or less; the stronger members of a
-    // district live in its later maps and on deeper floors.
-    const int max_hd = dce_floor_of(lid) == 1 ? 2 + _map_index(lid) : 99;
+    // (HD 2 or less) that the ordinary Dungeon has by D:2, its second HD 3
+    // and D:3, its third D:4; the stronger members of a district live on
+    // deeper floors.
+    const bool intro = dce_floor_of(lid) == 1;
+    const int max_hd = intro ? 2 + _map_index(lid) : 99;
+    const int native_depth = 2 + _map_index(lid);
     int total = 0;
     vector<pair<monster_type, int>> w;
     for (int pass = 0; pass < 2 && !total; ++pass)
@@ -512,8 +525,12 @@ static monster_type _pick_from(const district_def &d, const level_id &lid,
     {
         if (!_pickable(d.pop[i].first, kind))
             continue;
-        if (!pass && mons_class_hit_dice(d.pop[i].first) > max_hd)
+        if (!pass && (mons_class_hit_dice(d.pop[i].first) > max_hd
+                      || intro && !_dungeon_native_by(d.pop[i].first,
+                                                      native_depth)))
+        {
             continue;
+        }
         int weight = d.pop[i].second;
         if (first && i >= d.pop.size() / 2)
             weight = max(1, weight / 2);
@@ -877,7 +894,8 @@ static monster *_place_boss(monster_type mt, int rank, bool roaming,
     boss->props["dce_boss_title"] = title;
     boss->props[MON_DISTRICT] = dce_district_name(level_id::current());
     boss->set_hit_dice(boss->get_hit_dice() + rank + floor - 1);
-    const int mult = 150 + 50 * rank;
+    // Floor 1 bosses are tougher locals, not walls: half again their health.
+    const int mult = floor == 1 ? 150 : 150 + 50 * rank;
     boss->max_hit_points = max(boss->max_hit_points * mult / 100,
                                boss->max_hit_points + 10 * rank);
     boss->hit_points = boss->max_hit_points;
@@ -927,12 +945,41 @@ void dce_district_populate()
 
     // Neighborhood boss.
     monster_type bt = MONS_NO_MONSTER;
-    if (!d->bosses.empty())
+    if (floor == 1)
+    {
+        // Introductory floor: the boss is a local creature a new crawler
+        // can beat (ordinary Dungeon fare by D:3-5, HD 3-5 by map), made
+        // tougher below; the district's own boss kinds come later.
+        const int cap = 3 + _map_index(here);
+        vector<monster_type> ok;
+        for (monster_type b : d->bosses)
+            if (mons_class_hit_dice(b) <= cap && _dungeon_native_by(b, cap))
+                ok.push_back(b);
+        if (ok.empty())
+        {
+            int best = 0;
+            for (const auto &e : d->pop)
+            {
+                const int hd = mons_class_hit_dice(e.first);
+                if (hd <= cap && hd >= best && !mons_class_is_stationary(e.first)
+                    && _dungeon_native_by(e.first, cap))
+                {
+                    if (hd > best)
+                        ok.clear();
+                    best = hd;
+                    ok.push_back(e.first);
+                }
+            }
+        }
+        if (!ok.empty())
+            bt = ok[random2(ok.size())];
+    }
+    else if (!d->bosses.empty())
         bt = d->bosses[random2(d->bosses.size())];
-    else
+    if (bt == MONS_NO_MONSTER)
     {
         level_id deeper = here;
-        deeper.depth = min(deeper.depth + 3, 15);
+        deeper.depth = min(deeper.depth + (floor == 1 ? 1 : 3), 15);
         for (int t = 0; t < 30; ++t)
         {
             bt = pick_monster(deeper, mons_class_is_stationary);

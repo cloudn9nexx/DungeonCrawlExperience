@@ -62,6 +62,8 @@ async function until(page, fn, timeout, label) {
   const NEW = ['scrap drone', 'sentry turret', 'desperate crawler', 'raider chief', 'mutant hulk',
                'glowing mutant', 'shredder bot', 'settler', 'captive crawler'];
   let text = '', depth = 1, dead = false, steps = 0, stall = 0;
+  const places = new Set();  // 'Floor N · District' labels visited
+  if (s.player?.place) places.add(s.player.place);
   const scan = (t) => {
     for (const m of t.matchAll(/ACHIEVEMENT: ([^*\n]+?) \*\*\*/g)) seen.ach.add(m[1]);
     for (const m of t.matchAll(/(?:Location discovered|Floor \d+, district \d+ of \d+): ([^\n]+)/g)) seen.regions.add(m[1].trim());
@@ -122,7 +124,7 @@ async function until(page, fn, timeout, label) {
     for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
   };
   const t0 = Date.now();
-  while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && depth < 6 && !dead) {
+  while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && depth < 3 && !dead) {
     s = await dbg(page);
     if (!s) break;
     if (s.context === 'launcher' || s.context === 'start') {
@@ -147,26 +149,31 @@ async function until(page, fn, timeout, label) {
     const after = (await dbg(page))?.player?.time;
     stall = after === s.player.time ? stall + 1 : 0;
     const t = (await dbg(page))?.text ?? '';
-    if (t !== text) { scan(t.replace(text, '')); text = t; }
+    const added = t !== text ? t.replace(text, '') : '';
+    if (added) { scan(added); text = t; }
     while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));
     if (!uiChecked && seen.ach.size && !s.map?.hostiles) { await uiCheck(); text = (await dbg(page))?.text ?? text; continue; }
-    if (uiChecked && !boxOpened && /You can open your reward boxes here/.test(t.slice(-600))) {
+    // Only on arrival: the message stays in the log after you walk out again.
+    if (uiChecked && !boxOpened && /You can open your reward boxes here/.test(added)) {
       await openBox(true); text = (await dbg(page))?.text ?? text; continue; }
     if (/Done exploring|explored|Nothing left to explore|Could not explore/.test(t.slice(-400))) {
       await keys('G', 500); await keys('>', 500); await keys('Enter', 2500);
       if ((await dbg(page)).context !== 'map') await keys('Escape');
       await keys('>', 1500);
       const p = (await dbg(page)).player;
-      const d = Number(p.depth || depth);
-      if (d > depth) { depth = d; await shot('depth' + d); }
+      // Districts show "Floor N · Name" and no depth number.
+      const fl = Number(/Floor (\d+)/.exec(p.place || '')?.[1] || p.depth || depth);
+      if (p.place && !places.has(p.place)) { places.add(p.place); await shot('place' + places.size); }
+      if (fl > depth) depth = fl;
       text = '';
     }
   }
-  console.log(`   played ${steps} steps, reached depth ${depth}, dead=${dead}`);
+  console.log(`   played ${steps} steps, reached floor ${depth}, places: ${[...places].join(' | ')}, dead=${dead}`);
   console.log(`   achievements: ${[...seen.ach].join(' | ') || '-'}`);
   console.log(`   regions: ${[...seen.regions].join(' | ') || '-'}; new monsters seen: ${[...seen.mons].join(', ') || '-'}; distinct System lines: ${seen.sys.size}`);
   await shot('played');
-  check('descended by ordinary play', depth >= 2, 'depth ' + depth);
+  check('travelled to another district by ordinary play', places.size >= 2, [...places].join(' | '));
+  check('descended to Floor 2 by ordinary play', depth >= 2, 'floor ' + depth);
   check('district named on arrival', [...seen.regions].length >= 1, [...seen.regions].join(' | '));
   check('a box was opened in a safe room during play', boxOpened);
 

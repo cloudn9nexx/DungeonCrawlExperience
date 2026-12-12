@@ -503,11 +503,17 @@ def scen_districts():
     hd = lua_out(g, 'pt_max_hd()', r'PT: maxhd (\d+)')
     check('Floor 1 first map: residents HD 2 or less', hd is not None and int(hd.group(1)) <= 2,
           hd.group(0) if hd else 'none')
+    bh = lua_out(g, 'pt_max_hd()', r'PT: bosshd (\d+)')
+    check('Floor 1 first boss is a tougher local (HD 4 or less)', bh is not None and 0 < int(bh.group(1)) <= 4,
+          bh.group(0) if bh else 'none')
     # Neighborhood boss: weakened as set-up; the kill is an ordinary attack.
     bd = dir_of(g, 'pt_boss(true)')
     check('boss present', bd is not None)
-    if bd:
-        walk(g, bd); walk(g, bd)
+    for _ in range(10 if bd else 0):           # armour can turn a blow
+        walk(g, bd)
+        if 'Bronze Boss Box' in g.text() or 'district is yours' in g.text():
+            break
+        bd = dir_of(g, 'pt_boss(false)') or bd
     hist = g.history()
     check('boss kill: Bronze Boss box', 'Bronze Boss Box' in hist, hist[-800:])
     check('district cleared message', 'no more residents will arrive' in hist)
@@ -652,11 +658,33 @@ def scen_gensweep():
     check('at least 12 different districts across 4 games', len(seen) >= 12, str(len(seen)))
 
 
+def scen_explorestop():
+    """Ordinary auto-explore with a box waiting stops inside the first safe
+    room it walks into, so the box can be opened there."""
+    g = game('expl', species='Human', background='Fighter', seed=707)
+    g.lua('pt_clear(); pt_floor_line(1, 0, 3); pt_mons(1, 0, "rat hp:1")')
+    walk(g, (1, 0))
+    check('a box is waiting', bool(box_letter(g, 'Bronze Adventurer Box')))
+    stopped = None
+    for _ in range(80):
+        g.lua('pt_clear()')
+        t = g.keys('o'); g.settle(0.3)
+        answer_prompts(g)
+        if 'open your reward boxes here' in g.text():
+            stopped = in_safe_room(g)
+            break
+        if re.search(r'Done exploring|explored', g.text()):
+            break
+    check('auto-explore stops inside a safe room when a box waits', stopped is True, str(stopped))
+    dump(g, 'explorestop')
+    g.p.close()
+
+
 SCENARIOS = {'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep}
+             'gensweep': scen_gensweep, 'explorestop': scen_explorestop}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

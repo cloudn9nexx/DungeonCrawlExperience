@@ -35,6 +35,10 @@
 #include "files.h"
 #include "mapdef.h"
 #include "message.h"
+#include "act-iter.h"
+#include "monster.h"
+#include "mon-place.h"
+#include "mon-util.h"
 #include "player.h"
 #include "random.h"
 #include "state.h"
@@ -45,6 +49,8 @@
 #define CLOSED_KEY      "dce_closed_floor"   // highest collapsed floor
 #define ARRIVE_KEY      "dce_arrive"         // entrance key to arrive at
 #define START_LINK      "S"                  // the crawler's arrival shaft
+
+static void _quiet_arrival(const coord_def &shaft);
 // Major floors open to play in this build. Stairwells to later floors are
 // generated and found, but sealed.
 #define OPEN_FLOORS     1
@@ -725,8 +731,40 @@ void dce_world_place_links()
         env.grid(chosen[i]) = need[i].second;
         pos[need[i].first] = _pos_code(chosen[i]);
     }
+    // The shaft drops the crawler into a quiet corner: hostile locals near it
+    // are moved elsewhere on the map (they are still around), so the first
+    // turns are for getting bearings, not a fight with bare hands.
+    if (m == 0 && pos.exists(START_LINK))
+        _quiet_arrival(_pos_decode(pos[START_LINK].get_int()));
     dce_district_encounters();
     dce_mark_owned_goods();
+}
+
+static void _quiet_arrival(const coord_def &shaft)
+{
+    const int QUIET = 9;
+    vector<coord_def> far;
+    for (rectangle_iterator ri(1); ri; ++ri)
+        if (grid_distance(*ri, shaft) > QUIET + 3 && env.grid(*ri) == DNGN_FLOOR)
+            far.push_back(*ri);
+    shuffle_array(far);
+    for (monster_iterator mi; mi; ++mi)
+    {
+        monster &mons = **mi;
+        if (mons.attitude != ATT_HOSTILE || dce_boss_rank(mons)
+            || grid_distance(mons.pos(), shaft) > QUIET)
+        {
+            continue;
+        }
+        for (size_t i = 0; i < far.size(); ++i)
+        {
+            if (actor_at(far[i]) || !monster_habitable_grid(&mons, far[i]))
+                continue;
+            mons.move_to(far[i], MV_INTERNAL);
+            far.erase(far.begin() + i);
+            break;
+        }
+    }
 }
 
 static string _link_at(const coord_def &p)

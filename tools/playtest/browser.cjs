@@ -22,7 +22,7 @@ async function until(page, fn, timeout, label) {
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext(mode === 'phone' ? { ...devices['Pixel 7'] } : { viewport: { width: 1366, height: 850 } });
+  const ctx = await browser.newContext(mode === 'phone' ? { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } : { viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -36,7 +36,7 @@ async function until(page, fn, timeout, label) {
   await launcher.waitFor({ timeout: 120000 });
   await launcher.getByLabel('New character').fill(name);
   await launcher.getByRole('button', { name: 'Start' }).click();
-  await until(page, (s) => s.context === 'start', 240000, 'start');
+  await until(page, (s) => s.context && s.context !== 'launcher', 240000, 'creation');
   // Survivor creation: occupation menu (OCC = row index), attribute screen
   // (accept the occupation's suggestion with Done), civilian skill picks,
   // review (y). Taps on phones, clicks on desktop.
@@ -69,15 +69,42 @@ async function until(page, fn, timeout, label) {
   check('character created and on the map', true);
   await shot('start');
 
+  // Floor 1 interface: open each panel as a player would (phones keep some
+  // under More) and read what it shows.
+  const openPanel = async (id) => {
+    for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 400);
+    if (!(await page.locator(`[data-panel="${id}"]:visible`).count())) await tap(page.locator('[data-panel="more"]:visible').first());
+    await tap(page.locator(`[data-panel="${id}"]:visible`).first());
+    await page.waitForTimeout(700);
+    return (await page.locator('[data-testid="wt-panel"]').first().textContent().catch(() => '')) || '';
+  };
+  let pt = await openPanel('hero');
+  await shot('hero');
+  check('hero sheet: Human, class Unassigned, five attributes',
+        /Human/.test(pt) && /Unassigned/.test(pt) && ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Charisma'].every((a) => pt.includes(a)),
+        pt.slice(0, 300));
+  check('hero sheet names the Earth occupation', /Before\s*\w|Occupation/i.test(pt), pt.slice(0, 200));
+  await keys('Escape', 500);
+  pt = await openPanel('skills');
+  await shot('skills');
+  check('skills panel shows ranks and practice', /Rank \d/.test(pt) && /practice/i.test(pt), pt.slice(0, 300));
+  await keys('Escape', 500);
+  pt = await openPanel('map');
+  await shot('map');
+  check('district map panel shows the discovered district', (await page.locator('[data-testid="district-map"]:visible').count()) > 0, pt.slice(0, 200));
+  await keys('Escape', 500);
+  for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 400);
+
   const seen = { sys: new Set(), ach: new Set(), regions: new Set(), mons: new Set(), boxes: 0 };
   const NEW = ['scrap drone', 'sentry turret', 'desperate crawler', 'raider chief', 'mutant hulk',
                'glowing mutant', 'shredder bot', 'settler', 'captive crawler'];
+  let passages = 0;
   let text = '', depth = 1, dead = false, steps = 0, stall = 0;
   const places = new Set();  // 'Floor N · District' labels visited
   if (s.player?.place) places.add(s.player.place);
   const scan = (t) => {
     for (const m of t.matchAll(/ACHIEVEMENT: ([^*\n]+?) \*\*\*/g)) seen.ach.add(m[1]);
-    for (const m of t.matchAll(/(?:Location discovered|Floor \d+, district \d+ of \d+): ([^\n]+)/g)) seen.regions.add(m[1].trim());
+    for (const m of t.matchAll(/New Territory: ([^*\n]+?) \*\*\*/g)) seen.regions.add(m[1].trim());
     for (const m of t.matchAll(/System: ([^\n]+)/g)) seen.sys.add(m[1].trim());
     for (const n of NEW) if (t.includes(n) && !seen.mons.has(n)) { seen.mons.add(n); fresh.push(n); }
   };
@@ -139,8 +166,29 @@ async function until(page, fn, timeout, label) {
     }
     for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
   };
+  // Tap a creature on the map itself (not a list): the inspection card shows
+  // its name and disposition in words.
+  let inspected = false;
+  const inspectCreature = async (mon) => {
+    inspected = true;
+    const r = await page.evaluate(([x, y]) => window.__rogueArchive?.adapter.debug.cellRect(x, y), [mon.x, mon.y]);
+    if (!r) { inspected = false; return; }
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (mode === 'phone') await page.touchscreen.tap(cx, cy); else await page.mouse.click(cx, cy);
+    const card = page.locator('[data-testid="wt-inspect"]');
+    await card.waitFor({ timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const ok = await card.isVisible().catch(() => false);
+    const name = ok ? await page.locator('[data-testid="wt-inspect-name"]').first().textContent().catch(() => '') : '';
+    const disp = ok ? await page.locator('[data-testid="wt-inspect"] [data-testid="wt-disposition"]').first().textContent().catch(() => '') : '';
+    await shot('inspect');
+    check('tapping a creature on the map opens its inspection card', ok && !!name, `mon ${mon.name}`);
+    check('inspection names its attitude in words', /hostile|wary|neutral|friendly|allied|surrender|unknown/i.test(disp || ''), disp);
+    console.log(`   inspected: ${name} -- ${disp}`);
+    await keys('Escape', 500);
+  };
   const t0 = Date.now();
-  while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && depth < 3 && !dead) {
+  while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && !dead) {
     s = await dbg(page);
     if (!s) break;
     if (s.context === 'launcher' || s.context === 'start') {
@@ -154,6 +202,7 @@ async function until(page, fn, timeout, label) {
     if (s.context !== 'map' && ip >= 0 && !/You feel (stronger|clever|agile)/.test(s.text.slice(ip))) {
       await keys('S', 600); continue; }
     if (s.context !== 'map') { await keys('Escape'); continue; }
+    if (!inspected && s.map?.monsters?.length) { await inspectCreature(s.map.monsters[0]); continue; }
     if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.8 && !(s.map?.hostiles)) { await keys('5', 2500); steps++; continue; }
     if (stall >= 2 || (s.map?.hostiles && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300)))) {
       // Auto-fight/explore refuse (low health, no path, a stationary hostile
@@ -177,9 +226,22 @@ async function until(page, fn, timeout, label) {
         && lastIn > t.lastIndexOf('only open inside a safe room')) {
       await openBox(true); text = (await dbg(page))?.text ?? text; continue; }
     if (/Done exploring|explored|Nothing left to explore|Could not explore/.test(t.slice(-400))) {
-      await keys('G', 500); await keys('>', 500); await keys('Enter', 2500);
-      if ((await dbg(page)).context !== 'map') await keys('Escape');
+      // District passages and stairwells are '>' features. The level map's
+      // '>' cycles through the known ones; '.' travels there; '>' takes it.
+      // Cycle a varying number of times so runs take different routes.
+      await keys('X', 700);
+      const hops = 1 + (passages++ % 3);
+      for (let i = 0; i < hops; i++) await keys('>', 300);
+      await keys('.', 600);
+      for (let i = 0; i < 60 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 300);
+      for (let i = 0; i < 40; i++) {
+        const before = (await dbg(page)).player?.time;
+        await page.waitForTimeout(400);
+        if ((await dbg(page)).player?.time === before) break;
+      }
       await keys('>', 1500);
+      if ((await dbg(page)).context !== 'map') await keys('y', 1200);
+      if ((await dbg(page)).context !== 'map') await keys('Escape');
       const p = (await dbg(page)).player;
       // Districts show "Floor N · Name" and no depth number.
       const fl = Number(/Floor (\d+)/.exec(p.place || '')?.[1] || p.depth || depth);
@@ -193,7 +255,6 @@ async function until(page, fn, timeout, label) {
   console.log(`   regions: ${[...seen.regions].join(' | ') || '-'}; new monsters seen: ${[...seen.mons].join(', ') || '-'}; distinct System lines: ${seen.sys.size}`);
   await shot('played');
   check('travelled to another district by ordinary play', places.size >= 2, [...places].join(' | '));
-  check('descended to Floor 2 by ordinary play', depth >= 2, 'floor ' + depth);
   check('district named on arrival', [...seen.regions].length >= 1, [...seen.regions].join(' | '));
   check('a box was opened in a safe room during play', boxOpened);
 

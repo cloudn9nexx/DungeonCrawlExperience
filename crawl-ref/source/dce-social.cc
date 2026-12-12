@@ -271,7 +271,7 @@ static void _profile(monster &m)
         }
         else if (_genus_in(m, { MONS_BAT, MONS_BUTTERFLY }))
             temper = "timid", motive = "survival", neutral = true;
-        else if (_genus_in(m, { MONS_RAT, MONS_FROG, MONS_BOULDER_BEETLE,
+        else if (_genus_in(m, { MONS_RAT, MONS_QUOKKA, MONS_FROG, MONS_BOULDER_BEETLE,
                                 MONS_HOG, MONS_YAK, MONS_ELEPHANT,
                                 MONS_ENDOPLASM }))
         {

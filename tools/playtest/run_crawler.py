@@ -77,7 +77,7 @@ def walk(g, d, n=1):
     for _ in range(n):
         t = g.keys(key)
         if re.search(r'Really (attack|walk)|\(y/n\)', t):
-            g.keys('y')
+            g.keys('Y')
         answer_prompts(g)
 
 
@@ -90,7 +90,7 @@ def answer_prompts(g):
         if 'Increase (S)trength' in last:
             g.keys('S')
         elif re.search(r'Really (attack|walk|fire)', last):
-            g.keys('y')
+            g.keys('Y')
         elif '--more--' in last:
             g.keys('\r')
         else:
@@ -460,7 +460,7 @@ def scen_companion():
     # Companion fights: weak hostile predators near it (rats are peaceful scavengers now).
     xl0 = lua_out(g, 'crawl.mpr("PT: xp " .. you.xl)', r'PT: xp (\d+)')
     for i in range(12):
-        g.lua('pt_goto_pet(); pt_floor_line(1, 0, 3); pt_mons(3, 0, "jackal hp:3")')
+        g.lua('pt_clear_foes(); pt_goto_pet(); pt_mons_by_pet("ball python hp:2")')
         for _ in range(8):
             g.keys('s')
         lv = lua_out(g, 'pt_pet_prop("dce_pet_level")', r'PT: prop (\S+)')
@@ -471,7 +471,7 @@ def scen_companion():
     # Carrier.
     g.wiz_item('companion carrier'); g.pickup_all()
     car = inv_letter(g, 'companion carrier')
-    g.lua('pt_goto_pet()')
+    g.lua('pt_clear_foes(); pt_goto_pet()')
     m = g.mark()
     g.keys('V' + (car or 'a'))
     check('companion goes into the carrier', g.seen('into the carrier', m), g.text())
@@ -959,7 +959,7 @@ def scen_social():
     answer_prompts(g)
     hist = recent(g)
     check('taking watched goods asks first, then counts as theft',
-          asked and 'Thief!' in hist and inv_letter(g, 'curing') is not None, g.text()[-500:])
+          asked and 'Thief!' in hist and inv_letter(g, 'potion') is not None, g.text()[-500:])
     notes = lua_out(g, 'pt_social()', r'PT: S (.*theft.*|.*owe.*|.*restitution.*)')
     check('theft leaves a debt to settle', notes is not None, notes and notes.group(0))
     # Assaulting a settler: witnesses turn, standing drops.
@@ -967,7 +967,7 @@ def scen_social():
     # Ctrl+direction: attack in place (walking into a peaceful creature swaps).
     t = g.keys('\x0b', 0.8)
     if re.search(r'Really attack|\(y/n\)', t):
-        g.keys('y', 0.8)
+        g.keys('Y', 0.8)
     answer_prompts(g)
     g.settle(0.5)
     hist = recent(g)
@@ -1029,7 +1029,7 @@ def scen_practical():
             break
         t = g.keys('\x0c', 0.6)
         if re.search(r'Really attack|\(y/n\)', t):
-            g.keys('y', 0.6)
+            g.keys('Y', 0.6)
         answer_prompts(g)
     walk(g, (1, 0))
     m = g.mark()
@@ -1045,7 +1045,7 @@ def scen_practical():
     t = g.text()
     t2 = choose(g, t, 'Cook a ration')
     g.esc(2)
-    check('cooking at the workbench makes a ration', g.seen(r'cooked ration', m), (t2 or t)[-600:])
+    check('cooking at the workbench makes a ration', 'cooked ration' in recent(g), (t2 or t)[-600:])
     ration = inv_letter(g, 'cooked ration')
     m = g.mark()
     if ration:

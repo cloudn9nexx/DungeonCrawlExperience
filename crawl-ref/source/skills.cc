@@ -2323,6 +2323,9 @@ string skill_title_by_rank(skill_type best_skill, uint8_t skill_rank,
  */
 string player_title(bool the)
 {
+    // An unregistered Earth survivor has no dungeon title yet.
+    if (dce_use_based_skills())
+        return string(the ? "the " : "") + "Crawler";
     const skill_type best = best_skill(SK_FIRST_SKILL, SK_LAST_SKILL);
     const string title =
             skill_title_by_rank(best, get_skill_rank(you.skills[best]));

@@ -398,8 +398,9 @@ end
 function pt_goto_pet()
   for m in iter.mons_rect_iterator(dgn.point(1, 1), dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
     if m.has_prop("dce_pet") then
+      local px, py = you.pos()
       for _, d in ipairs({{1,0},{-1,0},{0,1},{0,-1},{1,1},{-1,-1},{1,-1},{-1,1}}) do
-        local x, y = m.x + d[1], m.y + d[2]
+        local x, y = px + m.x + d[1], py + m.y + d[2]
         if not dgn.mons_at(x, y) and dgn.in_bounds(x, y) then
           dgn.grid(x, y, "floor")
           you.moveto(x, y)
@@ -409,5 +410,34 @@ function pt_goto_pet()
         end
       end
     end
+  end
+end
+function pt_pet_dbg()
+  local px, py = you.pos()
+  for m in iter.mons_rect_iterator(dgn.point(1, 1), dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
+    if math.abs(m.x) <= 8 and math.abs(m.y) <= 8 then
+      crawl.mpr(string.format("PT: dbg %s at %d,%d hp %d beh %s wont_attack %s target %d,%d pet %s",
+        m.name, m.x, m.y, m.hp, tostring(m.beh), tostring(m.wont_attack), m.targetx - px, m.targety - py,
+        tostring(m.has_prop("dce_pet"))))
+    end
+  end
+end
+-- A creature next to the companion, on the side away from the crawler.
+function pt_mons_by_pet(spec)
+  local px, py = you.pos()
+  for m in iter.mons_rect_iterator(dgn.point(1, 1), dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
+    if m.has_prop("dce_pet") then
+      local ax, ay = px + m.x, py + m.y
+      local dx = m.x >= 0 and 1 or -1
+      dgn.grid(ax + dx, ay, "floor")
+      debug.los_changed()
+      return dgn.create_monster(ax + dx, ay, spec)
+    end
+  end
+end
+-- Dismiss everything but the companion.
+function pt_clear_foes()
+  for m in iter.mons_rect_iterator(dgn.point(1, 1), dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
+    if not m.has_prop("dce_pet") then m.dismiss() end
   end
 end

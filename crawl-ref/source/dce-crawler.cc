@@ -43,6 +43,7 @@
 #include "player.h"
 #include "player-stats.h"
 #include "prompt.h"
+#include "scroller.h"
 #include "random.h"
 #include "shopping.h"
 #include "english.h"
@@ -68,35 +69,182 @@
 #define TRADES_KEY      "dce_trades"
 #define TRADE_GOLD_KEY  "dce_trade_gold"
 #define MARKET_KEY      "dce_market_trades"
+#define ATTR_ITEM_KEY   "dce_attr_bonus"     // item: "con:2"
+#define ATTR_TEMP_KEY   "dce_attr_temp"      // source -> "con:2:<expiry aut>"
 
 bool dce_attributes_active()
 {
     return you.props.exists(ATTR_ON_KEY);
 }
 
-int dce_con()
+static int _base_con()
 {
     return you.props.exists(CON_KEY) ? you.props[CON_KEY].get_int() : 10;
 }
 
-int dce_cha()
+static int _base_cha()
 {
     return you.props.exists(CHA_KEY) ? you.props[CHA_KEY].get_int() : 10;
 }
 
+static const char *_attr_tag(int attr)
+{
+    static const char *tags[] = { "str", "dex", "con", "int", "cha" };
+    return tags[attr];
+}
+
+/// Crawler attribute property on worn items (native stat() doesn't see it).
+static int _attr_item_only(int attr)
+{
+    int total = 0;
+    for (const player_equip_entry &e : you.equipment.items)
+    {
+        if (e.melded || e.is_overflow || e.item < 0)
+            continue;
+        const item_def &it = e.get_item();
+        if (!it.defined() || !it.props.exists(ATTR_ITEM_KEY))
+            continue;
+        const vector<string> parts
+            = split_string(":", it.props[ATTR_ITEM_KEY].get_string());
+        if (parts.size() == 2 && parts[0] == _attr_tag(attr))
+            total += atoi(parts[1].c_str());
+    }
+    return total;
+}
+
+/// Permanent base value of an attribute.
+int dce_attr_base(int attr)
+{
+    switch (attr)
+    {
+    case DCE_STR: return you.base_stats[STAT_STR];
+    case DCE_INT: return you.base_stats[STAT_INT];
+    case DCE_DEX: return you.base_stats[STAT_DEX];
+    case DCE_CON: return _base_con();
+    default:      return _base_cha();
+    }
+}
+
+/// From worn equipment: native stat egos, rings and artefacts for Str, Dex
+/// and Int; the crawler attribute property ("con:2") for any attribute.
+int dce_attr_equipment(int attr)
+{
+    int total = 0;
+    for (const player_equip_entry &e : you.equipment.items)
+    {
+        if (e.melded || e.is_overflow || e.item < 0)
+            continue;
+        const item_def &it = e.get_item();
+        if (!it.defined() || !it.props.exists(ATTR_ITEM_KEY))
+            continue;
+        const vector<string> parts
+            = split_string(":", it.props[ATTR_ITEM_KEY].get_string());
+        if (parts.size() == 2 && parts[0] == _attr_tag(attr))
+            total += atoi(parts[1].c_str());
+    }
+    switch (attr)
+    {
+    case DCE_STR:
+        total += 3 * you.wearing_ego(OBJ_ARMOUR, SPARM_STRENGTH)
+                 + you.wearing_jewellery(RING_STRENGTH)
+                 + you.scan_artefacts(ARTP_STRENGTH);
+        break;
+    case DCE_INT:
+        total += 3 * you.wearing_ego(OBJ_ARMOUR, SPARM_INTELLIGENCE)
+                 + you.wearing_jewellery(RING_INTELLIGENCE)
+                 + you.scan_artefacts(ARTP_INTELLIGENCE);
+        break;
+    case DCE_DEX:
+        total += 3 * you.wearing_ego(OBJ_ARMOUR, SPARM_DEXTERITY)
+                 + you.wearing_jewellery(RING_DEXTERITY)
+                 + you.scan_artefacts(ARTP_DEXTERITY);
+        break;
+    default:
+        break;
+    }
+    return total;
+}
+
+/// Temporary effects (and, for Str/Dex/Int, forms and mutations).
+int dce_attr_temporary(int attr)
+{
+    int total = 0;
+    if (you.props.exists(ATTR_TEMP_KEY))
+    {
+        const CrawlHashTable &h = you.props[ATTR_TEMP_KEY].get_table();
+        for (const auto &kv : h)
+        {
+            const vector<string> parts = split_string(":", kv.second.get_string());
+            if (parts.size() == 3 && parts[0] == _attr_tag(attr)
+                && atoi(parts[2].c_str()) > you.elapsed_time)
+            {
+                total += atoi(parts[1].c_str());
+            }
+        }
+    }
+    switch (attr)
+    {
+    case DCE_STR:
+        return total + you.strength(false) - you.base_stats[STAT_STR]
+               - dce_attr_equipment(attr) + _attr_item_only(attr);
+    case DCE_INT:
+        return total + you.intel(false) - you.base_stats[STAT_INT]
+               - dce_attr_equipment(attr) + _attr_item_only(attr);
+    case DCE_DEX:
+        return total + you.dex(false) - you.base_stats[STAT_DEX]
+               - dce_attr_equipment(attr) + _attr_item_only(attr);
+    default:
+        return total;
+    }
+}
+
+/// A timed attribute effect; the same source doesn't stack with itself.
+void dce_attr_add_temporary(int attr, int amount, int aut, const string &source)
+{
+    you.props[ATTR_TEMP_KEY].get_table()[source]
+        = make_stringf("%s:%d:%d", _attr_tag(attr), amount,
+                       you.elapsed_time + aut);
+    you.redraw_stats.init(true);
+    if (attr == DCE_CON)
+        calc_hp();
+}
+
+int dce_attr_effective(int attr)
+{
+    if (attr == DCE_STR)
+        return you.strength(false) + _attr_item_only(attr);
+    if (attr == DCE_INT)
+        return you.intel(false) + _attr_item_only(attr);
+    if (attr == DCE_DEX)
+        return you.dex(false) + _attr_item_only(attr);
+    return max(1, dce_attr_base(attr) + dce_attr_equipment(attr)
+                  + dce_attr_temporary(attr));
+}
+
+int dce_con()
+{
+    return dce_attr_effective(DCE_CON);
+}
+
+int dce_cha()
+{
+    return dce_attr_effective(DCE_CHA);
+}
+
 static void _set_attr(int attr, int delta)
 {
+    const int _base = dce_attr_base(attr);
     switch (attr)
     {
     case DCE_STR: modify_stat(STAT_STR, delta, true); break;
     case DCE_INT: modify_stat(STAT_INT, delta, true); break;
     case DCE_DEX: modify_stat(STAT_DEX, delta, true); break;
     case DCE_CON:
-        you.props[CON_KEY] = max(1, dce_con() + delta);
+        you.props[CON_KEY] = max(1, _base + delta);
         calc_hp();
         break;
     case DCE_CHA:
-        you.props[CHA_KEY] = max(1, dce_cha() + delta);
+        you.props[CHA_KEY] = max(1, _base + delta);
         break;
     }
     you.redraw_stats.init(true);
@@ -104,14 +252,7 @@ static void _set_attr(int attr, int delta)
 
 static int _attr_value(int attr)
 {
-    switch (attr)
-    {
-    case DCE_STR: return you.base_stats[STAT_STR];
-    case DCE_INT: return you.base_stats[STAT_INT];
-    case DCE_DEX: return you.base_stats[STAT_DEX];
-    case DCE_CON: return dce_con();
-    default:      return dce_cha();
-    }
+    return dce_attr_base(attr);
 }
 
 static const char *_attr_name(int attr)
@@ -139,11 +280,19 @@ int dce_hp_bonus()
     return c * (you.experience_level + 3) / 3;
 }
 
+/// Health at level 1 for a Constitution, shown before the game starts.
+int dce_starting_hp_preview(int con)
+{
+    return 13 + (con - 10) * 4 / 3;
+}
+
 int dce_regen_percent()
 {
     if (!dce_attributes_active())
         return 100;
-    return max(50, 100 + 5 * (dce_con() - 10));
+    // Constitution, then any cooked-food bonus on top.
+    return max(50, 100 + 5 * (dce_con() - 10))
+           * (100 + dce_food_regen_bonus()) / 100;
 }
 
 int dce_poison_amount(int amount)
@@ -184,7 +333,8 @@ int dce_companion_allowance()
 /// be before a treat calms it.
 int dce_calm_threshold()
 {
-    return 33 + max(-10, min(20, 2 * (dce_cha() - 10)));
+    return max(15, min(90, 33 + 2 * (dce_cha() - 10)
+                              + 3 * dce_pskill("animal_handling")));
 }
 
 int dce_ac_percent()
@@ -212,72 +362,88 @@ namespace
         const char *id;
         const char *name;
         const char *desc;
-        int attr[NUM_DCE_ATTRS];
-        vector<pair<skill_type, int>> skills;
-        vector<pair<const char *, int>> practical;
-        int free_points;          // attribute points to place at creation
+        int attr[NUM_DCE_ATTRS];                 // suggested split (sums to 50)
+        vector<pair<const char *, int>> skills;  // skill key -> starting rank
+        const char *possessions;                 // shown at creation
     };
 }
 
-// What an ordinary person brings: a working life's practical knowledge, not
-// a dungeon class. Attribute order: Str, Dex, Con, Int, Cha.
+// What an ordinary person brings: a working life's practical knowledge and
+// what was in their pockets, not a dungeon class (Specification 01).
+// Attribute order: Str, Dex, Con, Int, Cha.
 static const vector<occupation_def> occupations =
 {
     { "warehouse", "Warehouse worker",
-      "Years of lifting, stacking and fixing pallet jacks. A box cutter in "
-      "your pocket and gloves on your hands.",
-      { 2, 0, 1, 0, 0 }, { { SK_FIGHTING, 1 }, { SK_ARMOUR, 1 } },
-      { { "salvage", 2 }, { "engineering", 1 }, { "athletics", 1 } }, 3 },
+      "Lifting, stacking and taking apart whatever came off the truck.",
+      { 13, 10, 12, 7, 8 }, { { "salvaging", 2 }, { "athletics", 2 } },
+      "box cutter, work gloves" },
     { "cook", "Line cook",
-      "Twelve-hour shifts on the line. You can butcher, cook for forty and "
-      "treat a burn.",
-      { 0, 1, 1, 1, 0 }, { },
-      { { "cooking", 3 }, { "salvage", 1 }, { "medicine", 1 } }, 3 },
+      "Twelve-hour shifts on the line; you can break down a carcass and "
+      "cook for forty.",
+      { 10, 12, 11, 9, 8 }, { { "cooking", 3 }, { "harvesting", 1 } },
+      "chef's knife" },
     { "paramedic", "Paramedic",
-      "Calm under pressure, good with frightened people. Your kit came with "
-      "you.",
-      { 0, 0, 1, 1, 1 }, { },
-      { { "medicine", 3 }, { "conversation", 1 } }, 3 },
+      "Calm under pressure and good with frightened people.",
+      { 8, 10, 11, 12, 9 }, { { "medicine", 3 }, { "conversation", 1 } },
+      "two medical dressings, two antidotes" },
     { "electrician", "Electrician",
-      "Wiring, panels and machinery. You know what a live wire does to "
-      "whatever touches it.",
-      { 0, 1, 0, 2, 0 }, { },
-      { { "electronics", 3 }, { "engineering", 1 }, { "salvage", 1 } }, 3 },
+      "Wiring, panels and machinery; you know what a live wire does.",
+      { 10, 11, 9, 13, 7 }, { { "electronics", 3 }, { "engineering", 1 } },
+      "heavy wrench, work gloves" },
     { "courier", "Bike courier",
-      "Quick, wiry, used to dodging traffic and talking your way past "
-      "doormen.",
-      { 0, 2, 1, 0, 0 }, { { SK_DODGING, 2 }, { SK_STEALTH, 1 } },
-      { { "athletics", 2 }, { "deception", 1 } }, 3 },
-    { "instructor", "Martial-arts instructor",
-      "You taught kickboxing at a strip-mall gym, and you can make a "
-      "teenager do push-ups with a look.",
-      { 1, 1, 1, 0, 0 }, { { SK_UNARMED_COMBAT, 3 }, { SK_FIGHTING, 1 } },
-      { { "intimidation", 1 } }, 3 },
-    { "guard", "Night-shift security guard",
-      "A baton, a stab vest and a lot of practice looking like trouble.",
-      { 1, 0, 1, 0, 1 }, { { SK_MACES_FLAILS, 2 }, { SK_ARMOUR, 1 } },
-      { { "intimidation", 2 } }, 3 },
+      "Quick, wiry and used to dodging traffic.",
+      { 9, 13, 12, 8, 8 }, { { "athletics", 2 }, { "Dodging", 2 } },
+      "protective helmet" },
+    { "instructor", "Martial arts instructor",
+      "You taught kickboxing at a strip-mall gym.",
+      { 12, 12, 11, 7, 8 }, { { "Unarmed Combat", 3 }, { "Fighting", 1 } },
+      "nothing but your clothes" },
+    { "guard", "Security guard",
+      "A baton, a vest and a lot of practice looking like trouble.",
+      { 12, 9, 12, 7, 10 },
+      { { "Maces & Flails", 2 }, { "Armour", 1 }, { "intimidation", 1 } },
+      "baton, protective vest" },
     { "pitcher", "Softball pitcher",
-      "Weekend league ace. You can put things where you want them.",
-      { 1, 2, 0, 0, 0 }, { { SK_THROWING, 3 } },
-      { }, 3 },
+      "Weekend league ace. You put things where you want them.",
+      { 11, 13, 10, 8, 8 }, { { "Throwing", 3 }, { "athletics", 1 } },
+      "four softballs" },
     { "teacher", "Schoolteacher",
-      "Twenty-eight teenagers at once: you can explain anything, spot a "
-      "lie and talk a fight down.",
-      { 0, 0, 0, 2, 2 }, { },
-      { { "conversation", 2 }, { "performance", 1 }, { "deception", 1 } }, 3 },
+      "Twenty-eight teenagers at once: you can explain anything.",
+      { 7, 8, 9, 13, 13 }, { { "conversation", 2 }, { "instruction", 2 } },
+      "notebook" },
     { "vetnurse", "Veterinary nurse",
-      "Animals trust you; you know how to calm them, treat them and what "
-      "they like to eat.",
-      { 0, 0, 1, 0, 2 }, { },
-      { { "animal_handling", 3 }, { "medicine", 1 }, { "cooking", 1 } }, 3 },
+      "Animals trust you; you know how to calm them and treat them.",
+      { 8, 9, 10, 12, 11 }, { { "animal_handling", 2 }, { "medicine", 2 } },
+      "three bonding treats, one medical dressing" },
+    { "mechanic", "Mechanic",
+      "Engines, hydraulics and anything with bolts in it.",
+      { 12, 11, 9, 11, 7 }, { { "engineering", 2 }, { "salvaging", 2 } },
+      "heavy wrench, two scrap" },
+    { "retail", "Retail worker",
+      "Customers, returns, managers and the art of the deal.",
+      { 9, 9, 9, 9, 14 }, { { "negotiation", 3 }, { "conversation", 1 } },
+      "nothing but your clothes" },
+    { "musician", "Musician",
+      "Bars, weddings and holding a crowd's attention.",
+      { 8, 12, 8, 10, 12 }, { { "performance", 3 }, { "conversation", 1 } },
+      "nothing but your clothes" },
     { "civilian", "Ordinary civilian",
-      "Nothing that would look good on a dungeon CV. You'll make yourself "
-      "up as you go.",
-      { 0, 0, 0, 0, 0 }, { }, { }, 6 },
+      "Nothing that would look good on a dungeon CV. Choose two things you "
+      "were good at.",
+      { 10, 10, 10, 10, 10 }, { }, "nothing but your clothes" },
+};
+
+// Earth skills an ordinary civilian may pick (two, at rank 2).
+static const vector<const char *> civilian_skills =
+{
+    "medicine", "engineering", "electronics", "salvaging", "harvesting",
+    "cooking", "animal_handling", "conversation", "negotiation", "deception",
+    "intimidation", "performance", "instruction", "athletics",
+    "Unarmed Combat", "Throwing", "Dodging", "Stealth", "Fighting",
 };
 
 static string _pending_occupation;
+static vector<string> _pending_civilian;
 
 static const occupation_def *_occupation(const string &id)
 {
@@ -287,60 +453,60 @@ static const occupation_def *_occupation(const string &id)
     return nullptr;
 }
 
+static string _skill_display(const string &key)
+{
+    return dce_is_pskill(key) ? dce_pskill_name(key) : key;
+}
+
 static string _attr_line(const int *attr)
 {
     vector<string> parts;
     for (int a = 0; a < NUM_DCE_ATTRS; ++a)
-        if (attr[a])
-            parts.push_back(make_stringf("%s %+d", _attr_abbr(a), attr[a]));
-    return comma_separated_line(parts.begin(), parts.end(), ", ", ", ");
+        parts.push_back(make_stringf("%s %d", _attr_abbr(a), attr[a]));
+    return comma_separated_line(parts.begin(), parts.end(), " ", " ");
 }
 
 static int _pending_alloc[NUM_DCE_ATTRS];
-static bool _pending_random = false;
+
+static vector<pair<string, int>> _occupation_skill_list(const occupation_def &o)
+{
+    vector<pair<string, int>> out;
+    for (const auto &p : o.skills)
+        out.emplace_back(p.first, p.second);
+    if (string(o.id) == "civilian")
+        for (const string &k : _pending_civilian)
+            out.emplace_back(k, 2);
+    return out;
+}
 
 static string _occupation_skills(const occupation_def &o)
 {
     vector<string> sk;
-    for (const auto &p : o.practical)
-        sk.push_back(make_stringf("%s %d", dce_pskill_name(p.first).c_str(), p.second));
-    for (const auto &n : o.skills)
-        sk.push_back(make_stringf("%s %d", skill_name(n.first), n.second));
-    return sk.empty() ? "no special skills"
-                      : comma_separated_line(sk.begin(), sk.end(), ", ", ", ");
+    for (const auto &p : _occupation_skill_list(o))
+        sk.push_back(make_stringf("%s %d", _skill_display(p.first).c_str(), p.second));
+    if (string(o.id) == "civilian" && _pending_civilian.empty())
+        sk.push_back("two skills of your choice at 2");
+    return comma_separated_line(sk.begin(), sk.end(), ", ", ", ");
 }
 
-// Starting attributes: 50 points across the five, each between these bounds
-// (provisional until the character specification's numbers arrive).
-static const int START_TOTAL = 50, START_MIN = 6, START_MAX = 16;
+// Starting attributes: 50 points, each 6-14 at creation (Specification 01).
+static const int START_TOTAL = 50, START_MIN = 6, START_MAX = 14;
 
-/// The split an occupation suggests: 10 each plus its working life, with the
-/// excess taken from the attributes it gives nothing to.
-static void _default_split(const occupation_def &o, int v[NUM_DCE_ATTRS])
+static const char *attr_effect_text[] =
 {
-    int sum = 0;
-    for (int a = 0; a < NUM_DCE_ATTRS; ++a)
-        sum += v[a] = 10 + o.attr[a];
-    static const int order[] = { DCE_CHA, DCE_INT, DCE_DEX, DCE_STR, DCE_CON };
-    for (int i = 0; sum > START_TOTAL && i < 50; ++i)
-    {
-        const int a = order[i % NUM_DCE_ATTRS];
-        if (o.attr[a] <= 0 && v[a] > START_MIN)
-            --v[a], --sum;
-    }
-    for (int i = 0; sum < START_TOTAL && i < 50; ++i)
-    {
-        const int a = order[NUM_DCE_ATTRS - 1 - i % NUM_DCE_ATTRS];
-        if (v[a] < START_MAX)
-            ++v[a], ++sum;
-    }
-}
+    "melee, unarmed and thrown damage; holding your ground",
+    "accuracy, evasion, firing speed, traps and fine work",
+    "health, natural recovery, poison",
+    "mana (one point each), spells, technical knowledge",
+    "prices, persuasion, animals, how many companions",
+};
 
 /// Distributing the 50 starting points, from the occupation's suggestion.
 /// false if cancelled.
 static bool _choose_starting_attributes(const occupation_def &o)
 {
-    _default_split(o, _pending_alloc);
+    for (int a = 0; a < NUM_DCE_ATTRS; ++a)
+        _pending_alloc[a] = o.attr[a];
     while (true)
     {
         int left = START_TOTAL;
@@ -352,22 +518,15 @@ static bool _choose_starting_attributes(const occupation_def &o)
             "z or Enter when done).", o.name, left, left == 1 ? "" : "s"),
             MEL_TITLE));
         menu.add_entry(new MenuEntry(make_stringf(
-            "  <darkgrey>%d points across five attributes, each %d-%d. "
-            "Your working life suggests this split.</darkgrey>",
-            START_TOTAL, START_MIN, START_MAX), MEL_SUBTITLE));
+            "  <darkgrey>%d points across five attributes, each %d-%d; an "
+            "ordinary person has 10 in each. Your working life suggested "
+            "this split.</darkgrey>", START_TOTAL, START_MIN, START_MAX),
+            MEL_SUBTITLE));
         for (int a = 0; a < NUM_DCE_ATTRS; ++a)
         {
-            static const char *what[] =
-            {
-                "melee and thrown damage, carrying heavy gear",
-                "accuracy, evasion, firing and throwing speed",
-                "health, natural recovery, poison resistance",
-                "mana (one point each), spell power",
-                "prices, persuasion, animals, how many companions",
-            };
             MenuEntry *me = new MenuEntry(make_stringf(
                 "%-12s %2d <darkgrey>- %s</darkgrey>", _attr_name(a),
-                _pending_alloc[a], what[a]), MEL_ITEM, 1, 'a' + a);
+                _pending_alloc[a], attr_effect_text[a]), MEL_ITEM, 1, 'a' + a);
             me->add_hotkey('A' + a);
             menu.add_entry(me);
         }
@@ -383,9 +542,10 @@ static bool _choose_starting_attributes(const occupation_def &o)
         menu.f_keyfilter = [&pressed](int keyin)
         {
             if (keyin >= 'A' && keyin < 'A' + NUM_DCE_ATTRS
-                || keyin == CK_ENTER || keyin == '\n' || keyin == 'z')
+                || keyin == CK_ENTER || keyin == '\n' || keyin == '\r'
+                || keyin == 'z')
             {
-                if (keyin != 'z' && keyin >= 'A' + NUM_DCE_ATTRS)
+                if (keyin == '\n' || keyin == '\r')
                     keyin = CK_ENTER;
                 pressed = keyin;
                 return (int) CK_ESCAPE;
@@ -414,18 +574,89 @@ static bool _choose_starting_attributes(const occupation_def &o)
     }
 }
 
-/// A random split around an occupation's suggestion.
-static void _random_split(const occupation_def &o)
+/// Ordinary civilian: two eligible Earth skills at rank 2.
+static bool _choose_civilian_skills()
 {
-    _default_split(o, _pending_alloc);
-    for (int i = 0; i < 4; ++i)
+    _pending_civilian.clear();
+    while (_pending_civilian.size() < 2)
     {
-        const int from = random2(NUM_DCE_ATTRS), to = random2(NUM_DCE_ATTRS);
-        if (from != to && _pending_alloc[from] > START_MIN
-            && _pending_alloc[to] < START_MAX)
+        Menu menu(MF_SINGLESELECT | MF_ALLOW_FORMATTING);
+        menu.set_title(new MenuEntry(make_stringf(
+            "What were you good at? Choose %s skill (rank 2).",
+            _pending_civilian.empty() ? "a" : "a second"), MEL_TITLE));
+        int key = 'a';
+        vector<string> keys;
+        for (const char *k : civilian_skills)
         {
-            --_pending_alloc[from], ++_pending_alloc[to];
+            if (find(_pending_civilian.begin(), _pending_civilian.end(), k)
+                != _pending_civilian.end())
+            {
+                continue;
+            }
+            const string use = dce_is_pskill(k) ? dce_pskill_use(k) : "";
+            menu.add_entry(new MenuEntry(make_stringf("%-16s <darkgrey>%s</darkgrey>",
+                _skill_display(k).c_str(), use.c_str()), MEL_ITEM, 1, key++));
+            keys.push_back(k);
         }
+        vector<MenuEntry *> sel = menu.show();
+        if (sel.empty())
+            return false;
+        _pending_civilian.push_back(keys[sel[0]->hotkeys[0] - 'a']);
+    }
+    return true;
+}
+
+/// Last look before the dungeon: attributes, skills and possessions.
+namespace
+{
+    /// The review screen: y/Enter begins, n/Escape goes back.
+    class _review_scroller : public formatted_scroller
+    {
+    public:
+        _review_scroller() : formatted_scroller(FS_EASY_EXIT) {}
+        int result = 0;
+    protected:
+        maybe_bool process_key(int k) override
+        {
+            if (k == 'y' || k == 'Y' || k == CK_ENTER || k == '\n' || k == '\r')
+                result = 1;
+            else if (k == 'n' || k == 'N' || k == CK_ESCAPE)
+                result = -1;
+            if (result)
+                return false;
+            return formatted_scroller::process_key(k);
+        }
+    };
+}
+
+static bool _review_start(const occupation_def &o)
+{
+    string text = make_stringf("<white>%s</white>  <darkgrey>Human. Class: "
+        "Unassigned.</darkgrey>\n\n", o.name);
+    for (int a = 0; a < NUM_DCE_ATTRS; ++a)
+    {
+        text += make_stringf("  %-13s %2d  <darkgrey>%s</darkgrey>\n",
+                             _attr_name(a), _pending_alloc[a], attr_effect_text[a]);
+    }
+    text += make_stringf("\n  Health %d, mana %d.\n",
+        dce_starting_hp_preview(_pending_alloc[DCE_CON]), _pending_alloc[DCE_INT]);
+    text += make_stringf("\n<white>Skills</white>  %s\n", _occupation_skills(o).c_str());
+    text += make_stringf("<white>Carrying</white>  everyday clothes; %s\n",
+                         o.possessions);
+    text += "\n<darkgrey>Every level brings three attribute points, banked until "
+            "you can register a race and class. Skills grow by using them.</darkgrey>\n"
+            "\nEnter or y: begin.  Escape or n: go back.";
+    while (true)
+    {
+        _review_scroller fs;
+        int &result = fs.result;
+        fs.add_formatted_string(formatted_string::parse_string(text));
+        fs.show();
+        if (crawl_state.seen_hups)
+            return false;
+        if (result)
+            return result > 0;
+        return false;
     }
 }
 
@@ -443,11 +674,10 @@ bool dce_choose_occupation()
             menu.add_entry(new MenuEntry(make_stringf("%s <darkgrey>- %s</darkgrey>",
                 o.name, o.desc), MEL_ITEM, 1, key++));
             menu.add_entry(new MenuEntry(make_stringf(
-                "      <lightgrey>%s%s%s</lightgrey>",
-                _attr_line(o.attr).c_str(), _attr_line(o.attr).empty() ? "" : "; ",
-                _occupation_skills(o).c_str()), MEL_SUBTITLE));
+                "      <lightgrey>%s; %s; %s</lightgrey>",
+                _attr_line(o.attr).c_str(), _occupation_skills(o).c_str(),
+                o.possessions), MEL_SUBTITLE));
         }
-        menu.add_entry(new MenuEntry("Somebody else (random)", MEL_ITEM, 1, '*'));
         vector<MenuEntry *> sel = menu.show();
         if (sel.empty())
         {
@@ -455,23 +685,23 @@ bool dce_choose_occupation()
                 return false;
             continue;
         }
-        const int k = sel[0]->hotkeys[0];
-        if (k == '*')
-        {
-            const occupation_def &o = occupations[random2(occupations.size())];
-            _pending_occupation = o.id;
-            _pending_random = true;
-            _random_split(o);
-            return true;
-        }
-        const occupation_def &o = occupations[k - 'a'];
-        if (_choose_starting_attributes(o))
-        {
-            _pending_occupation = o.id;
-            _pending_random = false;
-            return true;
-        }
+        const occupation_def &o = occupations[sel[0]->hotkeys[0] - 'a'];
+        _pending_civilian.clear();
+        if (string(o.id) == "civilian" && !_choose_civilian_skills())
+            continue;
+        if (!_choose_starting_attributes(o))
+            continue;
+        if (!_review_start(o))
+            continue;
+        _pending_occupation = o.id;
+        return true;
     }
+}
+
+static void _named(item_def *it, const char *name)
+{
+    if (it)
+        it->props["dce_name"] = name;
 }
 
 /// Character setup for a survivor (ng-setup.cc, give_items_skills).
@@ -479,10 +709,10 @@ void dce_apply_occupation()
 {
     if (_pending_occupation.empty())
     {
-        // No menu (e.g. a scripted start): a random life, randomly placed.
-        const occupation_def &r = occupations[random2(occupations.size())];
-        _pending_occupation = r.id;
-        _random_split(r);
+        // No menu (a scripted start): an ordinary civilian at 10 each.
+        _pending_occupation = "civilian";
+        for (int a = 0; a < NUM_DCE_ATTRS; ++a)
+            _pending_alloc[a] = 10;
     }
     const occupation_def *o = _occupation(_pending_occupation);
     _pending_occupation.clear();
@@ -490,88 +720,82 @@ void dce_apply_occupation()
 
     you.props[ATTR_ON_KEY] = true;
     you.props[OCC_KEY] = o->id;
-    // Everyone starts at 10, plus their working life, plus the points they
-    // placed themselves.
-    int v[NUM_DCE_ATTRS];
-    for (int a = 0; a < NUM_DCE_ATTRS; ++a)
-        v[a] = _pending_alloc[a];
-    you.props[CON_KEY] = v[DCE_CON];
-    you.props[CHA_KEY] = v[DCE_CHA];
-    you.base_stats[STAT_STR] = v[DCE_STR];
-    you.base_stats[STAT_INT] = v[DCE_INT];
-    you.base_stats[STAT_DEX] = v[DCE_DEX];
+    you.props[CON_KEY] = _pending_alloc[DCE_CON];
+    you.props[CHA_KEY] = _pending_alloc[DCE_CHA];
+    you.base_stats[STAT_STR] = _pending_alloc[DCE_STR];
+    you.base_stats[STAT_INT] = _pending_alloc[DCE_INT];
+    you.base_stats[STAT_DEX] = _pending_alloc[DCE_DEX];
     you.props[POINTS_KEY] = 0;
 
-    // Prior experience: practical skills and any combat-adjacent ones. The
-    // survivor's job grants nothing else; dungeon skills are learned here.
+    // Prior experience only: no job skills, nothing from the dungeon yet.
     for (int sk = SK_FIRST_SKILL; sk < NUM_SKILLS; ++sk)
+    {
         you.skills[sk] = 0;
-    for (const auto &s : o->skills)
-        you.skills[s.first] = s.second;
-    for (const auto &p : o->practical)
-        dce_pskill_set(p.first, p.second * 10);
-    // Whatever they were wearing when they were taken.
+        you.skill_points[sk] = 0;
+        you.training[sk] = TRAINING_DISABLED;
+    }
+    for (const auto &p : _occupation_skill_list(*o))
+        dce_pskill_set(p.first, p.second);
+    _pending_civilian.clear();
+
+    // Whatever they were wearing when they were taken: plain clothes.
     for (item_def &item : you.inv)
         if (item.defined() && item.is_type(OBJ_ARMOUR, ARM_ROBE))
             item.props["dce_name"] = "everyday clothes";
 
     const string id = o->id;
-    item_def *it = nullptr;
+    string supplies;
     if (id == "warehouse")
     {
-        if ((it = newgame_make_item(OBJ_WEAPONS, WPN_DAGGER)))
-            it->props["dce_name"] = "box cutter";
-        newgame_make_item(OBJ_ARMOUR, ARM_GLOVES);
+        _named(newgame_make_item(OBJ_WEAPONS, WPN_DAGGER), "box cutter");
+        _named(newgame_make_item(OBJ_ARMOUR, ARM_GLOVES), "work gloves");
     }
     else if (id == "cook")
-    {
-        // A kitchen knife, not training in knife-fighting.
-        if ((it = newgame_make_item(OBJ_WEAPONS, WPN_DAGGER)))
-            it->props["dce_name"] = "chef's knife";
-        you.props["dce_occ_materials"] = "meat:2,dressing:1";
-    }
+        _named(newgame_make_item(OBJ_WEAPONS, WPN_DAGGER), "chef's knife");
     else if (id == "paramedic")
-    {
-        newgame_make_item(OBJ_POTIONS, POT_CURING, 1);
-        you.props["dce_occ_materials"] = "dressing:6";
-    }
+        supplies = "dressing:2,antidote:2";
     else if (id == "electrician")
     {
-        newgame_make_item(OBJ_ARMOUR, ARM_GLOVES);
-        if ((it = newgame_make_item(OBJ_WEAPONS, WPN_CLUB)))
-            it->props["dce_name"] = "heavy wrench";
-        you.props["dce_occ_trapkit"] = true;
-        you.props["dce_occ_materials"] = "scrap:3";
+        _named(newgame_make_item(OBJ_WEAPONS, WPN_CLUB), "heavy wrench");
+        _named(newgame_make_item(OBJ_ARMOUR, ARM_GLOVES), "work gloves");
     }
     else if (id == "courier")
-        newgame_make_item(OBJ_ARMOUR, ARM_HELMET);
+        _named(newgame_make_item(OBJ_ARMOUR, ARM_HELMET), "protective helmet");
     else if (id == "guard")
     {
-        if ((it = newgame_make_item(OBJ_WEAPONS, WPN_CLUB)))
-            it->props["dce_name"] = "baton";
-        newgame_make_item(OBJ_ARMOUR, ARM_LEATHER_ARMOUR);
+        _named(newgame_make_item(OBJ_WEAPONS, WPN_CLUB), "baton");
+        _named(newgame_make_item(OBJ_ARMOUR, ARM_LEATHER_ARMOUR), "protective vest");
     }
     else if (id == "pitcher")
-        newgame_make_item(OBJ_MISSILES, MI_BOOMERANG, 4);
+    {
+        item_def *balls = newgame_make_item(OBJ_MISSILES, MI_DART, 4);
+        if (balls)
+        {
+            balls->props["dce_name"] = "softball";
+            balls->props["dce_name_plural"] = "softballs";
+        }
+    }
     else if (id == "teacher")
-        you.props["dce_occ_materials"] = "dressing:1";
+        supplies = "notebook:1";
     else if (id == "vetnurse")
     {
         you.props["dce_occ_treats"] = true;
-        you.props["dce_occ_materials"] = "dressing:2";
+        supplies = "dressing:1";
     }
+    else if (id == "mechanic")
+    {
+        _named(newgame_make_item(OBJ_WEAPONS, WPN_CLUB), "heavy wrench");
+        you.props["dce_occ_materials"] = "scrap:2";
+    }
+    if (!supplies.empty())
+        you.props["dce_occ_supplies"] = supplies;
 
-    you.chr_class_name = o->name;
+    you.chr_class_name = "Unassigned";
 }
 
 /// Items that need the full game state (first turn).
 void dce_occupation_first_turn()
 {
-    if (you.props.exists("dce_occ_trapkit"))
-    {
-        you.props.erase("dce_occ_trapkit");
-        dce_merge_into_pack(dce_make_trap_kit(2), true);
-    }
     if (you.props.exists("dce_occ_treats"))
     {
         you.props.erase("dce_occ_treats");
@@ -587,7 +811,18 @@ void dce_occupation_first_turn()
         }
         you.props.erase("dce_occ_materials");
     }
+    if (you.props.exists("dce_occ_supplies"))
+    {
+        for (const string &m : split_string(",", you.props["dce_occ_supplies"].get_string()))
+        {
+            const auto parts = split_string(":", m);
+            if (parts.size() == 2)
+                dce_give_supply(parts[0], atoi(parts[1].c_str()));
+        }
+        you.props.erase("dce_occ_supplies");
+    }
 }
+
 
 string dce_occupation_name()
 {

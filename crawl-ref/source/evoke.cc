@@ -1014,7 +1014,8 @@ string cannot_evoke_item_reason(const item_def *item, bool temp, bool ident)
         return "";
     if (item->is_type(OBJ_MISCELLANY, MISC_BONDING_TREAT)
         || item->is_type(OBJ_MISCELLANY, MISC_COMPANION_CARRIER)
-        || item->is_type(OBJ_MISCELLANY, MISC_TRAP_KIT))
+        || item->is_type(OBJ_MISCELLANY, MISC_TRAP_KIT)
+        || item->is_type(OBJ_MISCELLANY, MISC_SUPPLY))
     {
         return "";
     }
@@ -1256,6 +1257,14 @@ bool evoke_item(item_def& item, dist *preselect)
 
         case MISC_TRAP_KIT:
             if (!dce_set_trap(item))
+            {
+                crawl_state.zero_turns_taken();
+                return false;
+            }
+            return true;
+
+        case MISC_SUPPLY:
+            if (!dce_use_supply(item))
             {
                 crawl_state.zero_turns_taken();
                 return false;

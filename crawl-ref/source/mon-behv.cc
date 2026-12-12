@@ -1026,6 +1026,9 @@ void behaviour_event(monster* mon, mon_event_type event, const actor *src,
     {
         dsys_player_attacked(*mon);
     }
+    // Creatures remember who struck them; witnesses tell their people.
+    if (src && src->is_player() && (event == ME_WHACK || event == ME_ANNOY))
+        dce_social_attacked(*mon);
 
     bool isSmart          = (mons_intel(*mon) >= I_HUMAN);
     bool setTarget        = false;

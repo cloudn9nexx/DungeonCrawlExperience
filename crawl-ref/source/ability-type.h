@@ -369,6 +369,23 @@ enum ability_type
     ABIL_BESTIAL_TAKEDOWN,
     ABIL_BREATHE_RUST,
     ABIL_DCE_ALLOCATE,     // crawler: spend banked attribute points
+    // Crawler practical, social and milestone actions (dce-actions.cc).
+    ABIL_DCE_TALK,
+    ABIL_DCE_FIELD_TREATMENT,
+    ABIL_DCE_DISTRACT,
+    ABIL_DCE_ENCOURAGE,
+    ABIL_DCE_BREAK_FREE,
+    ABIL_DCE_DETONATE,
+    ABIL_DCE_STUNNING_STRIKE,
+    ABIL_DCE_BRACED_THRUST,
+    ABIL_DCE_SHIELD_BASH,
+    ABIL_DCE_FEINT,
+    ABIL_DCE_DEMORALIZE,
+    ABIL_DCE_READ_INTENT,
+    ABIL_DCE_REPAIR,
+    ABIL_DCE_BYPASS,
+    ABIL_DCE_FIRST = ABIL_DCE_TALK,
+    ABIL_DCE_LAST = ABIL_DCE_BYPASS,
 
 #ifdef WIZARD
     ABIL_WIZ_BUILD_TERRAIN = 10000,

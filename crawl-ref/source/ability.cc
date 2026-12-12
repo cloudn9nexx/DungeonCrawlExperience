@@ -398,6 +398,34 @@ static vector<ability_def> &_get_ability_list()
             0, 0, 0, -1, {}, abflag::delay },
         { ABIL_DCE_ALLOCATE, "Allocate Attributes",
             0, 0, 0, -1, {}, abflag::instant },
+        { ABIL_DCE_TALK, "Talk",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_FIELD_TREATMENT, "Field Treatment",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_DISTRACT, "Distract",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_ENCOURAGE, "Encourage",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_BREAK_FREE, "Break Restraint",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_DETONATE, "Remote Detonation",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_STUNNING_STRIKE, "Stunning Strike",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_BRACED_THRUST, "Braced Thrust",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_SHIELD_BASH, "Shield Bash",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_FEINT, "Feint",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_DEMORALIZE, "Demoralize",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_READ_INTENT, "Read Intent",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_REPAIR, "Repair",
+            0, 0, 0, -1, {}, abflag::none },
+        { ABIL_DCE_BYPASS, "Electronic Bypass",
+            0, 0, 0, -1, {}, abflag::none },
 
         { ABIL_END_TRANSFORMATION, "End Transformation",
             0, 0, 0, -1, {}, abflag::none },
@@ -3222,6 +3250,10 @@ public:
 static spret _do_ability(const ability_def& abil, bool fail, dist *target,
                          bolt& beam)
 {
+    // Crawler actions set their own action time.
+    if (abil.ability >= ABIL_DCE_FIRST && abil.ability <= ABIL_DCE_LAST)
+        return dce_use_ability(abil.ability);
+
     // Note: the costs will not be applied until after this switch
     // statement... it's assumed that only failures have returned! - bwr
     switch (abil.ability)
@@ -4401,6 +4433,21 @@ bool player_has_ability(ability_type abil, bool include_unusable)
         return you.form != you.default_form && !you.transform_uncancellable;
     case ABIL_DCE_ALLOCATE:
         return dce_can_allocate();
+    case ABIL_DCE_TALK:
+    case ABIL_DCE_FIELD_TREATMENT:
+    case ABIL_DCE_DISTRACT:
+    case ABIL_DCE_ENCOURAGE:
+    case ABIL_DCE_BREAK_FREE:
+    case ABIL_DCE_DETONATE:
+    case ABIL_DCE_STUNNING_STRIKE:
+    case ABIL_DCE_BRACED_THRUST:
+    case ABIL_DCE_SHIELD_BASH:
+    case ABIL_DCE_FEINT:
+    case ABIL_DCE_DEMORALIZE:
+    case ABIL_DCE_READ_INTENT:
+    case ABIL_DCE_REPAIR:
+    case ABIL_DCE_BYPASS:
+        return dce_has_ability(abil, include_unusable);
     // TODO: other god abilities
     case ABIL_RENOUNCE_RELIGION:
         return !you_worship(GOD_NO_GOD);
@@ -4474,6 +4521,20 @@ vector<talent> your_talents(bool include_unusable, bool ignore_piety)
             ABIL_IMPRINT_WEAPON,
             ABIL_END_TRANSFORMATION,
             ABIL_DCE_ALLOCATE,
+            ABIL_DCE_TALK,
+            ABIL_DCE_FIELD_TREATMENT,
+            ABIL_DCE_DISTRACT,
+            ABIL_DCE_ENCOURAGE,
+            ABIL_DCE_BREAK_FREE,
+            ABIL_DCE_DETONATE,
+            ABIL_DCE_STUNNING_STRIKE,
+            ABIL_DCE_BRACED_THRUST,
+            ABIL_DCE_SHIELD_BASH,
+            ABIL_DCE_FEINT,
+            ABIL_DCE_DEMORALIZE,
+            ABIL_DCE_READ_INTENT,
+            ABIL_DCE_REPAIR,
+            ABIL_DCE_BYPASS,
             ABIL_RENOUNCE_RELIGION,
             ABIL_CONVERT_TO_BEOGH,
             ABIL_EVOKE_BLINK,

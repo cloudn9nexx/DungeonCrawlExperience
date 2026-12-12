@@ -3474,6 +3474,15 @@ static tileidx_t _tileidx_misc(const item_def &item)
         return TILE_MISC_COMPANION_CARRIER;
     case MISC_TRAP_KIT:
         return TILE_MISC_TRAP_KIT;
+    case MISC_SUPPLY:
+    {
+        const string kind = item.props.exists("dce_supply")
+                            ? item.props["dce_supply"].get_string() : "";
+        return kind == "antidote" ? TILE_MISC_SUPPLY_ANTIDOTE
+             : kind == "notebook" ? TILE_MISC_SUPPLY_NOTEBOOK
+             : kind == "ration"   ? TILE_MISC_SUPPLY_RATION
+                                  : TILE_MISC_SUPPLY;
+    }
     }
 
     return TILE_ERROR;

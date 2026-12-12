@@ -4355,6 +4355,8 @@ colour_t item_def::miscellany_colour() const
             return BROWN;
         case MISC_TRAP_KIT:
             return LIGHTCYAN;
+        case MISC_SUPPLY:
+            return WHITE;
         default:
             return LIGHTGREEN;
     }

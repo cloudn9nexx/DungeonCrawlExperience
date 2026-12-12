@@ -204,6 +204,31 @@ static const vector<achievement_def> achievements =
       "Somewhere new. It's worse. It's always worse.", -1, "" },
     { "worship", "Spiritual Shopping",
       "You signed up with a god. We're not jealous. We're the System.", -1, "" },
+    // Practical and social deeds
+    { "disarm", "Defused",
+      "You took apart somebody else's trap with your bare hands and lived. "
+      "Engineering, the old-fashioned way.", BOX_BRONZE, "Engineering" },
+    { "repair", "Have You Tried Fixing It",
+      "You repaired broken dungeon equipment. Facilities management is "
+      "weeping with gratitude. Or that's a leak.", -1, "" },
+    { "bypass", "Unauthorized Access",
+      "You talked a machine into opening without the paperwork. Security "
+      "would like a word. Security is a lock.", BOX_BRONZE, "Engineering" },
+    { "talked_down", "Use Your Words",
+      "A hostile encounter ended without a body. Our viewers are confused "
+      "but intrigued.", BOX_BRONZE, "Adventurer" },
+    { "surrender", "Yield",
+      "Something with a weapon chose you over a fight. You're a brand now.",
+      -1, "" },
+    { "toll", "Cost of Doing Business",
+      "You paid a toll to a monster. Civilization is back, and it's "
+      "invoicing you.", -1, "" },
+    { "recruited", "Hiring Manager",
+      "You talked somebody into following you around the dungeon. "
+      "Benefits not included.", -1, "" },
+    { "first_aid", "Bedside Manner",
+      "You patched up someone who wasn't you. Very off-brand for a death "
+      "game.", -1, "" },
 };
 
 static const achievement_def *_find_ach(const string &id)
@@ -324,6 +349,41 @@ string dsys_achievement_summary()
 // ---------------------------------------------------------------------------
 // Attribution
 // ---------------------------------------------------------------------------
+
+static string _recent_cause(const monster &mons);
+string dsys_last_cause(const monster &mons)
+{
+    return _recent_cause(mons);
+}
+
+/// A social action on a creature: the System notices firsts and clever ones.
+void dsys_social_attempt(monster &mons, const string &skill, bool ok)
+{
+    if (!ok)
+        return;
+    const string k = "dsys_social_first_" + skill;
+    if (!you.props.exists(k))
+    {
+        you.props[k] = true;
+        dsys_say(make_stringf("First successful %s. Noted, catalogued and "
+                              "sold to a focus group.",
+                              lowercase_string(dce_pskill_name(skill)).c_str()));
+    }
+}
+
+/// A hostile encounter resolved by talking, paying, scaring or surrender.
+void dsys_social_success(monster &mons, const string &how)
+{
+    if (how == "surrender")
+        _award("surrender");
+    else if (how == "toll")
+        _award("toll");
+    if (mons.attitude == ATT_HOSTILE || mons.props.exists("dce_wary")
+        || how == "surrender")
+    {
+        _award("talked_down");
+    }
+}
 
 void dsys_note_action(const string &how)
 {
@@ -593,22 +653,19 @@ static void _check_rescue()
                 dungeon_terrain_changed(*bi, DNGN_FLOOR);
         mpr("You wrench the bars open.");
 
-        if (you.allies_forbidden())
-        {
-            mprf(MSGCH_TALK, "%s says: \"Thank you. I'll make my own way.\" "
-                 "They slip away.", m->name(DESC_THE).c_str());
-            monster_die(*m, KILL_RESET, NON_ITEM, true);
-        }
-        else
-        {
-            m->attitude = ATT_FRIENDLY;
-            m->flags |= MF_NO_REWARD;
-            m->behaviour = BEH_SEEK;
-            m->foe = MHITNOT;
-            mons_att_changed(m);
-            mprf(MSGCH_TALK, "%s says: \"I owe you. I'm with you, if you'll "
-                 "have me.\"", m->name(DESC_THE).c_str());
-        }
+        // Freed, grateful, and their own person: they'll talk, trade
+        // information or come along if asked.
+        m->attitude = ATT_GOOD_NEUTRAL;
+        m->flags |= MF_NO_REWARD;
+        m->behaviour = BEH_WANDER;
+        m->foe = MHITNOT;
+        m->props["dce_rescued"] = true;
+        mons_att_changed(m);
+        dce_relationship_event(*m, "rescued", 30);
+        dce_faction_event(dce_faction_of(*m), "rescue", 15,
+                          make_stringf("%d", (int)m->mid));
+        mprf(MSGCH_TALK, "%s says: \"I owe you. Talk to me: I know things, "
+             "and I can fight if you'll have me.\"", m->name(DESC_THE).c_str());
         const int rescues = you.props[RESCUES_KEY].get_int() + 1;
         you.props[RESCUES_KEY] = rescues;
         _award("rescue", make_stringf("%d", rescues));
@@ -893,6 +950,8 @@ void dsys_turn_update()
     dce_crawler_turn();
     dce_safe_room_turn();
     dce_companion_turn();
+    dce_social_turn();
+    dce_actions_turn();
     dce_equipment_changed();
     dsys_deliver_held_boxes();
     _arena_turn();

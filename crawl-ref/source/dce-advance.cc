@@ -20,6 +20,7 @@
 #include "item-status-flag-type.h"
 #include "items.h"
 #include "message.h"
+#include "prompt.h"
 #include "mon-tentacle.h"
 #include "monster.h"
 #include "player.h"
@@ -122,7 +123,8 @@ int dce_item_uses(const item_def &item)
 bool dce_merge_into_pack(const item_def &item, bool quiet)
 {
     if (item.base_type != OBJ_MISCELLANY
-        || item.sub_type != MISC_TRAP_KIT && item.sub_type != MISC_BONDING_TREAT)
+        || item.sub_type != MISC_TRAP_KIT && item.sub_type != MISC_BONDING_TREAT
+           && item.sub_type != MISC_SUPPLY)
     {
         return false;
     }
@@ -130,6 +132,11 @@ bool dce_merge_into_pack(const item_def &item, bool quiet)
     {
         if (!held.defined() || !held.is_type(OBJ_MISCELLANY, item.sub_type))
             continue;
+        if (item.sub_type == MISC_SUPPLY
+            && dce_supply_kind(held) != dce_supply_kind(item))
+        {
+            continue;
+        }
         held.props[USES_KEY] = dce_item_uses(held) + dce_item_uses(item);
         if (!quiet)
             mprf("You add it to your %s.", held.name(DESC_PLAIN).c_str());
@@ -158,6 +165,8 @@ string dce_item_name_extra(const item_def &item, const string &what)
     {
     case MISC_TRAP_KIT:
         return make_stringf("spike trap kit (%d)", dce_item_uses(item));
+    case MISC_SUPPLY:
+        return dce_supply_name(item);
     case MISC_BONDING_TREAT:
         return make_stringf("bag of bonding treats (%d)", dce_item_uses(item));
     case MISC_COMPANION_CARRIER:
@@ -253,10 +262,15 @@ void dce_quaff_skill_potion(const item_def &potion)
              skill_name(sk));
         return;
     }
-    const int target = min(MAX_SKILL_LEVEL, you.skills[sk] + levels);
-    // Keep partial progress towards the next level, on top of the gain.
-    const int frac = you.skill(sk, 10, true) % 10;
-    set_skill_level(sk, target + frac / 10.0, true);
+    if (dce_use_based_skills())
+        dce_skill_gain_rank(skill_name(sk), levels);
+    else
+    {
+        const int target = min(MAX_SKILL_LEVEL, you.skills[sk] + levels);
+        // Keep partial progress towards the next level, on top of the gain.
+        const int frac = you.skill(sk, 10, true) % 10;
+        set_skill_level(sk, target + frac / 10.0, true);
+    }
     mprf(MSGCH_INTRINSIC_GAIN, "Your %s skill rises to %d.", skill_name(sk),
          you.skills[sk]);
     you.redraw_armour_class = true;
@@ -422,10 +436,22 @@ bool dce_set_trap(item_def &kit)
     const bool blast = kit.props.exists("dce_trap_blast");
     if (blast)
     {
+        // Explosives Handling 5: choose a pressure or remote trigger.
+        bool remote = false;
+        if (dce_pskill_rank("explosives") >= 5)
+        {
+            remote = yesno("Wire it for remote detonation instead of a "
+                           "pressure trigger?", true, 'n');
+        }
         env.properties["dce_blast_traps"].get_table()[
-            make_stringf("%d,%d", p.x, p.y)] = true;
-        mpr("You set a blast charge at your feet. Lure something onto it, and "
-            "don't stand next to it.");
+            make_stringf("%d,%d", p.x, p.y)] = remote ? "remote" : "pressure";
+        if (remote)
+            mpr("You set a remote blast charge. Detonate it when the moment's right.");
+        else
+        {
+            mpr("You set a blast charge at your feet. Lure something onto it, "
+                "and don't stand next to it.");
+        }
     }
     else
         mpr("You set a spike trap at your feet. Lure something onto it.");
@@ -438,6 +464,82 @@ bool dce_set_trap(item_def &kit)
         kit.props[USES_KEY] = uses;
     you.turn_is_over = true;
     return true;
+}
+
+// Older charges were stored as plain flags: those are pressure-triggered.
+static bool _remote(const CrawlStoreValue &v)
+{
+    return v.get_type() == SV_STR && v.get_string() == "remote";
+}
+
+bool dce_blast_trap_at(const coord_def &p)
+{
+    return env.properties.exists("dce_blast_traps")
+           && env.properties["dce_blast_traps"].get_table().exists(
+                  make_stringf("%d,%d", p.x, p.y));
+}
+
+void dce_forget_blast_trap(const coord_def &p)
+{
+    if (env.properties.exists("dce_blast_traps"))
+    {
+        env.properties["dce_blast_traps"].get_table().erase(
+            make_stringf("%d,%d", p.x, p.y));
+    }
+}
+
+/// A player-made charge goes off: base damage +5% per Explosives Handling
+/// rank. It hurts anything in the blast, the crawler and companions too.
+static void _blast(const coord_def &p)
+{
+    const int floor = max(1, dce_floor_here());
+    dce_forget_blast_trap(p);
+    if (trap_def *t = trap_at(p))
+        t->destroy(true);
+    bolt beam;
+    beam.name = "blast";
+    beam.flavour = BEAM_FRAG;
+    beam.glyph = dchar_glyph(DCHAR_FIRED_BURST);
+    beam.colour = YELLOW;
+    const int sides = (8 + 3 * floor) * (100 + 5 * dce_pskill("explosives")) / 100;
+    beam.damage = dice_def(3, max(1, sides));
+    beam.ex_size = 1;
+    beam.source = beam.target = p;
+    beam.thrower = KILL_YOU_MISSILE;
+    beam.source_id = MID_PLAYER;
+    beam.attitude = ATT_FRIENDLY;
+    beam.aux_source = "blast charge";
+    beam.is_explosion = true;
+    if (you.see_cell(p))
+        mpr("The blast charge goes off!");
+    for (adjacent_iterator ai(p, false); ai; ++ai)
+        if (monster *v = monster_at(*ai))
+            dsys_note_cause(*v, "trap");
+    beam.explode();
+}
+
+/// Remote Detonation: every remote charge in sight, one action.
+bool dce_detonate_remote_charges()
+{
+    if (!env.properties.exists("dce_blast_traps"))
+        return false;
+    vector<coord_def> go;
+    for (const auto &e : env.properties["dce_blast_traps"].get_table())
+    {
+        if (!_remote(e.second))
+            continue;
+        const vector<string> xy = split_string(",", e.first);
+        const coord_def p(atoi(xy[0].c_str()), atoi(xy[1].c_str()));
+        if (you.see_cell(p))
+            go.push_back(p);
+    }
+    for (const coord_def &p : go)
+    {
+        if (monster *m = monster_at(p))
+            dce_practice_against("explosives", m, false);
+        _blast(p);
+    }
+    return !go.empty();
 }
 
 void dce_trap_triggered(trap_def &trap, actor &triggerer)
@@ -454,36 +556,21 @@ void dce_trap_triggered(trap_def &trap, actor &triggerer)
         return;
     }
     const int floor = max(1, dce_floor_here());
-    // Evocations is the skill of setting traps well.
+    // Trap Handling is the skill of setting traps well.
     const int dam = roll_dice(3, 6 + 2 * floor) + 2 * floor
-                    + you.skill(SK_EVOCATIONS, 1);
+                    + dce_pskill("trap_handling");
     const coord_def p = trap.pos;
     const string bkey = make_stringf("%d,%d", p.x, p.y);
     if (env.properties.exists("dce_blast_traps")
         && env.properties["dce_blast_traps"].get_table().exists(bkey))
     {
-        env.properties["dce_blast_traps"].get_table().erase(bkey);
+        if (_remote(env.properties["dce_blast_traps"].get_table()[bkey]))
+        {
+            return; // waits for the detonator
+        }
         dsys_note_cause(*m, "trap");
-        trap.destroy(true);
-        bolt beam;
-        beam.name = "blast";
-        beam.flavour = BEAM_FRAG;
-        beam.glyph = dchar_glyph(DCHAR_FIRED_BURST);
-        beam.colour = YELLOW;
-        beam.damage = dice_def(3, 8 + 3 * floor + you.skill(SK_EVOCATIONS, 1));
-        beam.ex_size = 1;
-        beam.source = beam.target = p;
-        beam.thrower = KILL_YOU_MISSILE;
-        beam.source_id = MID_PLAYER;
-        beam.attitude = ATT_FRIENDLY;
-        beam.aux_source = "blast charge";
-        beam.is_explosion = true;
-        if (you.see_cell(p))
-            mprf("The blast charge under %s goes off!", m->name(DESC_THE).c_str());
-        for (adjacent_iterator ai(p, false); ai; ++ai)
-            if (monster *v = monster_at(*ai))
-                dsys_note_cause(*v, "trap");
-        beam.explode();
+        dce_practice_against("explosives", m, false);
+        _blast(p);
         return;
     }
     if (you.see_cell(p))
@@ -491,6 +578,7 @@ void dce_trap_triggered(trap_def &trap, actor &triggerer)
         mprf("Spikes burst up through %s!", m->name(DESC_THE).c_str());
     }
     dsys_note_cause(*m, "trap");
+    dce_practice_against("trap_handling", m, false);
     // The spikes are spent either way.
     trap.destroy(true);
     m->hurt(&you, dam, BEAM_MISSILE, KILLED_BY_TRAP, "", "spike trap");

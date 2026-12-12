@@ -802,6 +802,11 @@ static void _player_shoot(ranged_attack_beam &pbolt)
     const bool is_thrown = is_throwable(&you, item);
     const bool will_mulch = _thrown_object_destroyed(item);
 
+    // Practice counts against what was aimed at, if it's a real foe.
+    {
+        const monster *aim = monster_at(pbolt.beam.target);
+        dce_set_practice_foe(aim ? (const actor *)aim : (const actor *)&you, false);
+    }
     if (is_range_weapon(item))
     {
         practise_launching(item);
@@ -818,6 +823,7 @@ static void _player_shoot(ranged_attack_beam &pbolt)
         practise_throwing((missile_type)item.sub_type);
         count_action(CACT_THROW, item.sub_type, OBJ_MISSILES);
     }
+    dce_set_practice_foe(nullptr);
 
     // Create message.
     const int rounds = is_thrown ? 1 : _firearm_rounds(item);

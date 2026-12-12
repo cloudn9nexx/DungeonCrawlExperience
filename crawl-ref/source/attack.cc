@@ -7,6 +7,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "attack.h"
 
 #include <algorithm>
@@ -297,6 +299,8 @@ int attack::calc_to_hit(bool random)
         mhit = maybe_random2(mhit, random);
 
     mhit += post_roll_to_hit_modifiers(mhit, random);
+    // Feints, encouragement: crawler social and milestone effects.
+    mhit = mhit * dce_to_hit_pct(attacker, random) / 100;
 
     // We already did this roll for players.
     if (!src.is_player())

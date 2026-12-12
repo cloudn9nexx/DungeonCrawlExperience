@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "melee-attack.h"
 
 #include <algorithm>
@@ -277,7 +279,11 @@ bool melee_attack::handle_phase_attempted()
 
     // Check for player practicing dodging
     if (defender && defender->is_player())
+    {
+        dce_set_practice_foe(attacker, true);
         practise_being_attacked();
+        dce_set_practice_foe(nullptr);
+    }
 
     return true;
 }
@@ -362,6 +368,10 @@ static int _minotaur_headbutt_chance()
 void melee_attack::handle_phase_dodged()
 {
     did_hit = false;
+
+    // A meaningful miss still teaches a survivor something.
+    if (attacker->is_player() && dce_use_based_skills())
+        player_exercise_combat_skills();
 
     if (needs_message)
     {
@@ -2770,6 +2780,10 @@ int melee_attack::player_apply_final_multipliers(int damage, bool aux)
     if (cleaving)
         damage = cleave_damage_mod(damage);
 
+    // Crawler milestone strikes (Braced Thrust, Shield Bash).
+    if (!aux)
+        damage = damage * dce_attack_damage_pct() / 100;
+
     // martial damage modifier (wu jian)
     damage = martial_damage_mod(damage);
 
@@ -3069,7 +3083,11 @@ void melee_attack::set_attack_verb(int damage)
 void melee_attack::player_exercise_combat_skills()
 {
     if (!defender->is_firewood())
+    {
+        dce_set_practice_foe(defender, false);
         practise_hitting(weapon);
+        dce_set_practice_foe(nullptr);
+    }
 }
 
 /*
@@ -3738,7 +3756,11 @@ bool melee_attack::mons_attack_effects()
     }
 
     if (defender->is_player())
+    {
+        dce_set_practice_foe(attacker, true);
         practise_being_hit();
+        dce_set_practice_foe(nullptr);
+    }
 
     // A tentacle may have banished its own parent/sibling and thus itself.
     if (!attacker->alive())

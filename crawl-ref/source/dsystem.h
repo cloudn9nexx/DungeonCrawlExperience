@@ -27,6 +27,8 @@
 #include "object-class-type.h"
 #include "skill-type.h"
 #include "spell-type.h"
+#include "ability-type.h"
+#include "spl-cast.h"
 
 using std::string;
 using std::vector;
@@ -324,13 +326,139 @@ int dsys_achievement_count();
 // ---------------------------------------------------------------------------
 // Crawler skills (dce-skills.cc)
 // ---------------------------------------------------------------------------
+// Skill keys: native skill names ("Unarmed Combat") or crawler skill ids
+// ("medicine"); spell proficiency uses "spell:<title>".
 const vector<string> &dce_pskill_ids();
+bool dce_is_pskill(const string &id);
 string dce_pskill_name(const string &id);
-int dce_pskill(const string &id);
-int dce_pskill10(const string &id);
-void dce_pskill_set(const string &id, int tenths);
-bool dce_pskill_practice(const string &id, int weight, const string &context);
+string dce_pskill_use(const string &id);
+int dce_pskill_attr(const string &id);
+int dce_pskill_rank(const string &id);         // permanent
+int dce_pskill_bonus(const string &id);        // worn equipment
+int dce_pskill(const string &id);              // effective, capped
+void dce_set_item_pskill_bonus(item_def &item, const string &id, int n);
+void dce_pskill_set(const string &key, int rank);
+int dce_skill_need(int rank);                  // 12 + 8R + 2R^2
+int dce_skill_cap();
+bool dce_skill_discovered(const string &key);
+bool dce_add_practice(const string &key, int amount);
+bool dce_skill_gain_rank(const string &key, int ranks);
+string dce_skill_progress_text(const string &key);
 vector<pair<string, string>> dce_pskill_lines(bool all = false);
+// Checks: 70 + 5(attr-10) + 6 skill - difficulty + mods, clamped 5..95.
+enum dce_difficulty { DIFF_ROUTINE = 0, DIFF_STANDARD = 20, DIFF_DIFFICULT = 40,
+                      DIFF_ADVANCED = 60, DIFF_EXCEPTIONAL = 80 };
+int dce_check_chance(const string &skill, int difficulty, int mods = 0,
+                     int attr = -1);
+const char *dce_likelihood(int chance);
+bool dce_check_blocked(const string &context, const string &skill,
+                       int mods = 0, int attr = -1);
+bool dce_check(const string &skill, int difficulty, int mods,
+               const string &context, bool costly, int attr = -1);
+int dce_lessons_taken(const string &teacher, const string &key);
+int dce_take_lesson(const string &teacher, const string &key);
 bool dce_use_based_skills();
+void dce_set_practice_foe(const actor *foe, bool defending = false);
+bool dce_meaningful_foe(const monster &m);
+bool dce_practice_against(const string &key, const monster *foe, bool defence);
 void dce_practice_native(skill_type sk, int deg);
+int dce_spell_rank(spell_type spell);
+string dce_spell_progress_text(spell_type spell);
+void dce_spell_practice(spell_type spell);
+// Attributes: base, worn equipment, temporary, effective.
+int dce_attr_base(int attr);
+int dce_attr_equipment(int attr);
+int dce_attr_temporary(int attr);
+int dce_attr_effective(int attr);
+void dce_attr_add_temporary(int attr, int amount, int aut, const string &source);
 void dsys_skill_milestone(const string &skill, int level);
+
+// ---------------------------------------------------------------------------
+// Supplies, practical and milestone actions (dce-supplies.cc, dce-actions.cc)
+// ---------------------------------------------------------------------------
+const char *dce_passage_kind_name(int kind);
+bool dce_reveal_link(const string &key);
+int dce_starting_hp_preview(int con);
+string dce_supply_kind(const item_def &item);
+item_def dce_make_supply(const string &kind, int n);
+void dce_give_supply(const string &kind, int n);
+int dce_supply_count(const string &kind);
+string dce_supply_name(const item_def &item);
+string dce_supply_description(const item_def &item);
+int dce_food_regen_bonus();
+string dce_notebook_text();
+bool dce_use_supply(item_def &item);
+bool dce_field_treatment();
+int dce_attack_damage_pct();
+int dce_to_hit_pct(const actor *attacker, bool consume);
+bool dce_try_disarm(const coord_def &p);
+bool dce_bypass_machine(monster &m);
+void dce_actions_turn();
+bool dce_distracted(const monster &m);
+bool dce_has_ability(ability_type a, bool include_unusable);
+spret dce_use_ability(ability_type a);
+bool dce_resist_displacement();
+bool dce_blast_trap_at(const coord_def &p);
+void dce_forget_blast_trap(const coord_def &p);
+bool dce_detonate_remote_charges();
+
+// ---------------------------------------------------------------------------
+// Creature intelligence and social play (dce-social.cc)
+// ---------------------------------------------------------------------------
+enum dce_intel { DI_MINDLESS, DI_INSTINCTIVE, DI_ANIMAL, DI_LIMITED,
+                 DI_SAPIENT, DI_ADVANCED };
+enum dce_att { DA_HOSTILE, DA_WARY, DA_NEUTRAL, DA_FRIENDLY, DA_ALLIED,
+               DA_SURRENDERED };
+int dce_intel_class(const monster &m);
+const char *dce_intel_name(int c);
+string dce_faction_of(const monster &m);
+string dce_faction_name(const string &f);
+void dce_social_profile(monster &m);
+int dce_attitude(const monster &m);
+const char *dce_attitude_name(int a);
+const char *dce_attitude_symbol(int a);
+const char *dce_attitude_colour(int a);
+void dce_set_wary(monster &m);
+int dce_relationship(const monster &m);
+const char *dce_relationship_status(int r);
+bool dce_relationship_event(monster &m, const string &key, int delta);
+void dce_note_treated(monster &m);
+int dce_faction_rep(const string &f);
+const char *dce_faction_tier(int r);
+bool dce_faction_event(const string &f, const string &event, int delta,
+                       const string &instance);
+vector<pair<string, string>> dce_reputation_lines();
+int dce_social_resistance(const monster &m);
+int dce_social_situation(const monster &m, const string &skill, bool physical,
+                         vector<string> *why = nullptr);
+int dce_social_chance(const monster &m, const string &skill, int attr,
+                      int difficulty, int extra = 0, bool physical = false);
+void dce_social_escalate(monster &m);
+void dce_social_offence(monster &victim, const string &type);
+void dce_social_attacked(monster &m);
+void dce_social_died(monster &m, bool by_player);
+void dce_grant_passage(const string &f);
+void dce_social_turn();
+void dce_reveal_intent(monster &m);
+bool dce_try_surrender(monster &t, bool ok);
+vector<pair<string, string>> dce_talk_option_lines(monster &m);
+bool dce_talk_to(monster &m);
+bool dce_talk();
+vector<pair<string, string>> dce_inspect_lines(const monster &m);
+vector<pair<string, string>> dce_social_notes();
+bool dce_owes_restitution(const string &f);
+int dce_restitution_owed(const string &f);
+void dce_pay_restitution(const string &f);
+string dce_district_boss_hint();
+string dce_quest_lead();
+// Recruitment (dce-companion.cc)
+int dce_companion_count();
+bool dce_recruit_possible(const monster &m);
+string dce_recruit_label(const monster &m);
+string dce_recruit_skill(const monster &m);
+string dce_recruit_cost(const monster &m);
+bool dce_recruit(monster &m, const string &how);
+// System hooks (dsystem.cc)
+string dsys_last_cause(const monster &mons);
+void dsys_social_attempt(monster &mons, const string &skill, bool ok);
+void dsys_social_success(monster &mons, const string &how);

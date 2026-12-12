@@ -329,6 +329,7 @@ enum misc_item_type
     MISC_BONDING_TREAT, // calms, then bonds, an eligible creature
     MISC_COMPANION_CARRIER, // carries a companion between major floors
     MISC_TRAP_KIT,      // a crawler-made spike trap, set on the floor
+    MISC_SUPPLY,        // survivor supplies: dressings, antidotes, notebook, rations
 
     NUM_MISCELLANY,
     MISC_DECK_UNKNOWN = NUM_MISCELLANY,
@@ -366,6 +367,7 @@ const vector<misc_item_type> misc_types =
     MISC_BONDING_TREAT,
     MISC_COMPANION_CARRIER,
     MISC_TRAP_KIT,
+    MISC_SUPPLY,
 };
 
 enum missile_type

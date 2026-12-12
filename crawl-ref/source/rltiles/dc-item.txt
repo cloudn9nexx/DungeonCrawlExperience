@@ -1485,6 +1485,13 @@ reward_box_celestial MISC_REWARD_BOX_CELESTIAL
 bonding_treat MISC_BONDING_TREAT
 companion_carrier MISC_COMPANION_CARRIER
 trap_kit MISC_TRAP_KIT
+%sdir item/book
+cloth MISC_SUPPLY
+tan MISC_SUPPLY_NOTEBOOK
+%sdir item/potion
+emerald MISC_SUPPLY_ANTIDOTE
+%sdir item/food
+meat_ration MISC_SUPPLY_RATION
 %sdir item/misc/runes
 generic MISC_RUNE_OF_ZOT
 rune_tartarus RUNE_TARTARUS

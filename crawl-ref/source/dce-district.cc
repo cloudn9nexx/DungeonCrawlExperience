@@ -1865,3 +1865,71 @@ vector<pair<string, string>> dce_district_summary()
         out.push_back(l);
     return out;
 }
+
+// ---------------------------------------------------------------------------
+// What locals can tell a crawler (social information)
+// ---------------------------------------------------------------------------
+
+/// Where this district's neighborhood boss holds out, in a local's words.
+string dce_district_boss_hint()
+{
+    const int here = dce_world_map(level_id::current());
+    if (here < 0)
+        return "";
+    const string dkey = dce_map_district_key(here);
+    if (dce_district_key_cleared(dkey))
+        return "The boss round here's dead. Things'll get quieter.";
+    string boss = "the boss";
+    if (you.props.exists(BOSSES_KEY)
+        && you.props[BOSSES_KEY].get_table().exists(dkey))
+    {
+        boss = you.props[BOSSES_KEY].get_table()[dkey].get_string();
+    }
+    for (int m = 0; m < dce_world_map_count(); ++m)
+    {
+        if (dce_map_district_key(m) != dkey || !(dce_map_flags(m) & WMAP_BOSS))
+            continue;
+        you.props["dce_boss_told"].get_table()[dkey] = true;
+        if (m == here)
+        {
+            return make_stringf("%s runs this stretch. Holes up near the "
+                                "middle, keeps the best stuff close.", boss.c_str());
+        }
+        return make_stringf("%s runs %s, but holes up deeper in. Not this "
+                            "stretch: the next one over.", boss.c_str(),
+                            dce_district_display_name(dce_map_district(m)).c_str());
+    }
+    return "";
+}
+
+/// A real lead: a settlement, captives or a raider camp on this floor.
+string dce_quest_lead()
+{
+    const int here = dce_world_map(level_id::current());
+    if (here < 0)
+        return "";
+    const int floor = dce_map_floor(here);
+    for (int m = 0; m < dce_world_map_count(); ++m)
+    {
+        if (dce_map_floor(m) != floor || m == here)
+            continue;
+        const string d = dce_map_district(m);
+        if (d == "raiders" && !dce_district_key_cleared(dce_map_district_key(m)))
+        {
+            return "Raiders took people. They keep them caged in their camp. "
+                   "Somebody with a key, or a quick tongue, or good hands "
+                   "with a lock could get them out.";
+        }
+        if (d == "settlement")
+        {
+            return "There's a settlement, crawlers like you. They trade, and "
+                   "they pay for help when the raiders come calling.";
+        }
+        if (d == "scrapyard")
+        {
+            return "The scrapyard's full of dead machines and some live "
+                   "ones. Locked labs, if you can get the doors working.";
+        }
+    }
+    return "";
+}

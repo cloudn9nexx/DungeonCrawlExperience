@@ -4259,10 +4259,10 @@ int get_real_mp(bool include_items)
     int highest_skill = max(spell_extra, invoc_extra);
     enp += highest_skill + min(8 * scale, min(highest_skill, scaled_xl)) / 2;
 
-    // A crawler's mana is their Intelligence, one point each, plus half
-    // their trained Spellcasting.
+    // A crawler's base mana is their effective Intelligence, one point each.
+    // Equipment, abilities and mutations still modify it below.
     if (dce_attributes_active())
-        enp = you.intel() * scale + max(spell_extra, invoc_extra) / 2;
+        enp = dce_attr_effective(DCE_INT) * scale;
 
     // Analogous to ROBUST/FRAIL
     enp *= 100 + (you.get_mutation_level(MUT_HIGH_MAGIC) * 10)
@@ -6153,7 +6153,9 @@ void player::shield_block_succeeded(actor *attacker)
     if (!you.duration[DUR_DIVINE_SHIELD])
         shield_blocks++;
 
+    dce_set_practice_foe(attacker, true);
     practise_shield_block();
+    dce_set_practice_foe(nullptr);
     item_def* sh = shield();
     if (sh)
         count_action(CACT_BLOCK, sh->sub_type);

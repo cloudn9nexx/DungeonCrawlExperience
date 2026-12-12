@@ -450,6 +450,7 @@ void check_item_knowledge(bool unknown_items)
                 || i == MISC_BONDING_TREAT
                 || i == MISC_COMPANION_CARRIER
                 || i == MISC_TRAP_KIT
+                || i == MISC_SUPPLY
 #if TAG_MAJOR_VERSION == 34
                 || is_deck_type(i)
                 || i == MISC_BUGGY_EBONY_CASKET

@@ -5,6 +5,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "beam.h"
 
 #include <algorithm>
@@ -3587,14 +3589,20 @@ bool bolt::misses_player()
         }
 
         // Some training just for the "attempt".
+        dce_set_practice_foe(agent(), true);
         practise_shield_block(false);
+        dce_set_practice_foe(nullptr);
     }
 
     if (is_enchantment())
         return false;
 
     if (!self_targeted())
+    {
+        dce_set_practice_foe(agent(), true);
         practise_being_shot_at();
+        dce_set_practice_foe(nullptr);
+    }
 
     defer_rand r;
 
@@ -4320,7 +4328,9 @@ void bolt::affect_player()
                     pre_ac_dam, pre_res_dam);
 #endif
 
+    dce_set_practice_foe(agent(), true);
     practise_being_shot();
+    dce_set_practice_foe(nullptr);
 
     bool was_affected = false;
     int  old_hp       = you.hp;

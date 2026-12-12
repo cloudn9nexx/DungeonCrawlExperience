@@ -976,7 +976,7 @@ void move_player_action(coord_def move)
 
     // Walking into a safe-room facility or its guide uses it.
     if (!you.running && (dce_bump_interact(you.pos() + move)
-                         || dce_try_dismantle(you.pos() + move)))
+                         || dce_try_disarm(you.pos() + move)))
     {
         you.running.stop();
         return;

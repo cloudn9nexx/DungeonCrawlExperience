@@ -828,6 +828,11 @@ static const char *_link_kind_name(int kind)
     }
 }
 
+const char *dce_passage_kind_name(int kind)
+{
+    return _link_kind_name(kind);
+}
+
 int dce_passage_kind(const coord_def &p)
 {
     const string k = _link_at(p);
@@ -895,6 +900,16 @@ void dce_world_arrived()
         mprf(MSGCH_GOD, "<cyan>Above you, the stairwell grinds shut. Floor %d "
              "is closed to crawlers for good.</cyan>", floor - 1);
     }
+}
+
+/// Someone told the crawler about a passage: mark it known. False if it
+/// already was, or isn't a passage.
+bool dce_reveal_link(const string &key)
+{
+    if (!dce_world_game() || dce_link_known(key))
+        return false;
+    you.props[KNOWN_KEY].get_table()[key] = true;
+    return true;
 }
 
 bool dce_link_known(const string &key)

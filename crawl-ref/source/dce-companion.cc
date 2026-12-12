@@ -214,40 +214,182 @@ bool dce_use_treat(item_def &treat)
         return false;
     }
 
-    you.turn_is_over = true;
-    // Hostility has to be resolved before a bond can form.
-    if (m->attitude == ATT_HOSTILE && !m->props.exists(CALMED_KEY))
+    if (dce_companion_count() >= dce_companion_allowance())
     {
-        const bool beaten = m->hit_points * 3 <= m->max_hit_points
-                            || m->has_ench(ENCH_FEAR);
-        if (!beaten)
+        mprf("You can't look after another companion (you have %d of %d; "
+             "Charisma raises the limit).", dce_companion_count(),
+             dce_companion_allowance());
+        return false;
+    }
+
+    // Hostility has to be resolved before a bond can form. A hostile animal
+    // can be calmed once hurt enough (the threshold grows with Charisma and
+    // Animal Handling) or frightened.
+    const int res = max(0, dce_social_resistance(*m));
+    const string ctx_calm = make_stringf("calm:%d", (int)m->mid);
+    const string ctx_bond = make_stringf("bond:%d", (int)m->mid);
+    const bool stray = m->props.exists("dce_stray");
+    if (!m->props.exists(CALMED_KEY) && !stray)
+    {
+        if (m->attitude == ATT_HOSTILE
+            && m->hit_points * 100 > m->max_hit_points * dce_calm_threshold()
+            && !m->has_ench(ENCH_FEAR))
         {
             mprf("%s snaps at the treat and at your fingers. It's still "
-                 "fighting you.", m->name(DESC_THE).c_str());
+                 "fighting you (it can be calmed below %d%% health, or when "
+                 "frightened).", m->name(DESC_THE).c_str(), dce_calm_threshold());
+            you.turn_is_over = true;
             return true;
         }
+        if (dce_check_blocked(ctx_calm, "animal_handling", -res))
+        {
+            mprf("%s won't take a treat from you again. Something has to "
+                 "change first.", m->name(DESC_THE).c_str());
+            return false;
+        }
+        you.turn_is_over = true;
         _use_up_treat(treat);
-        m->attitude = ATT_GOOD_NEUTRAL;
+        if (!dce_check("animal_handling", DIFF_STANDARD, -res, ctx_calm, true))
+        {
+            mprf("%s knocks the treat away.", m->name(DESC_THE).c_str());
+            if (m->attitude != ATT_HOSTILE && m->props.exists("dce_wary"))
+                dce_social_escalate(*m);
+            return true;
+        }
         m->props[CALMED_KEY] = true;
-        m->behaviour = BEH_WANDER;
-        m->foe = MHITNOT;
-        mons_att_changed(m);
+        if (m->attitude == ATT_HOSTILE)
+            dce_set_wary(*m);
         mprf("%s takes the treat warily and stops fighting. Another treat "
              "might win it over.", m->name(DESC_THE).c_str());
+        dsys_social_attempt(*m, "animal_handling", true);
         return true;
     }
 
-    _use_up_treat(treat);
-    // Wild creatures need patience: calm ones usually accept at once.
-    if (!m->props.exists(CALMED_KEY) && !m->props.exists("dce_stray")
-        && one_chance_in(3))
+    if (dce_check_blocked(ctx_bond, "animal_handling", -res))
     {
-        m->props[CALMED_KEY] = true;
-        mprf("%s sniffs the treat, eats it, and edges closer.",
+        mprf("%s isn't ready to trust you, and nothing has changed.",
              m->name(DESC_THE).c_str());
+        return false;
+    }
+    you.turn_is_over = true;
+    _use_up_treat(treat);
+    if (!dce_check("animal_handling", DIFF_DIFFICULT, -res, ctx_bond, true))
+    {
+        mprf("%s eats the treat but keeps its distance.", m->name(DESC_THE).c_str());
         return true;
     }
     _bond(*m);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// People: rescued survivors, mercenaries, surrendered fighters
+// ---------------------------------------------------------------------------
+
+#define RECRUIT_KEY "dce_recruit"
+
+int dce_companion_count()
+{
+    int n = 0;
+    for (monster_iterator mi; mi; ++mi)
+        if (mi->friendly() && (mi->props.exists(PET_KEY)
+                               || mi->props.exists(RECRUIT_KEY)))
+        {
+            ++n;
+        }
+    for (const item_def &it : you.inv)
+        if (it.defined() && it.is_type(OBJ_MISCELLANY, MISC_COMPANION_CARRIER)
+            && it.props.exists(CARRIED_KEY))
+        {
+            ++n;
+        }
+    return n;
+}
+
+static bool _person(const monster &m)
+{
+    return mons_intel(m) >= I_HUMAN && (m.holiness() & MH_NATURAL)
+           && !m.is_summoned() && !dce_boss_rank(m) && !mons_is_unique(m.type)
+           && m.type != MONS_SAFE_ROOM_GUIDE && !m.props.exists("dce_role_merchant");
+}
+
+static string _recruit_kind(const monster &m)
+{
+    if (!_person(m) || m.friendly())
+        return "";
+    if (m.type == MONS_CAPTIVE_CRAWLER || m.type == MONS_SETTLER)
+        return m.props.exists("dce_rescued") || m.type == MONS_SETTLER
+               ? "survivor" : "";
+    const string f = dce_faction_of(m);
+    if (f.rfind("raiders:", 0) == 0 || f.rfind("warren:", 0) == 0)
+    {
+        if (m.props.exists("dce_surrendered"))
+            return "surrendered";
+        if (m.attitude != ATT_HOSTILE)
+            return "mercenary";
+    }
+    return "";
+}
+
+bool dce_recruit_possible(const monster &m)
+{
+    return !_recruit_kind(m).empty() && dce_use_based_skills();
+}
+
+string dce_recruit_label(const monster &m)
+{
+    const string k = _recruit_kind(m);
+    return k == "mercenary" ? "Hire them for the rest of the floor (30 gold)"
+         : k == "surrendered" ? "Take them on as a follower"
+                              : "Ask them to come with you";
+}
+
+string dce_recruit_skill(const monster &m)
+{
+    return _recruit_kind(m) == "survivor" ? "conversation" : "negotiation";
+}
+
+string dce_recruit_cost(const monster &m)
+{
+    return _recruit_kind(m) == "mercenary"
+        ? "one action; 30 gold up front, no refund; uses a companion slot"
+        : "one action; uses a companion slot";
+}
+
+/// Bring a person into the party (the check has already succeeded).
+bool dce_recruit(monster &m, const string &how)
+{
+    const string k = _recruit_kind(m);
+    if (k.empty())
+        return false;
+    if (dce_companion_count() >= dce_companion_allowance())
+    {
+        mprf("You already have all the companions you can lead (%d).",
+             dce_companion_allowance());
+        return false;
+    }
+    if (k == "mercenary")
+    {
+        if (you.gold < 30)
+        {
+            mpr("You don't have the 30 gold.");
+            return false;
+        }
+        you.del_gold(30);
+        m.props["dce_contract_floor"] = dce_floor_here();
+    }
+    m.attitude = ATT_FRIENDLY;
+    m.flags |= MF_NO_REWARD;
+    m.behaviour = BEH_SEEK;
+    m.foe = MHITNOT;
+    m.props.erase("dce_surrendered");
+    m.props.erase("dce_wary");
+    m.props[RECRUIT_KEY] = k;
+    mons_att_changed(&m);
+    mprf(MSGCH_FRIEND_ACTION, "%s joins you%s.", m.name(DESC_THE).c_str(),
+         k == "mercenary" ? " for the rest of the floor" : "");
+    dce_relationship_event(m, "recruited", 5);
+    dsys_award("recruited", m.name(DESC_PLAIN, true) + "|" + how);
     return true;
 }
 

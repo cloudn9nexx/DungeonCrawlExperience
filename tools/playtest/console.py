@@ -43,30 +43,28 @@ class Game:
         self.p = pexpect.spawn(self.crawl, args, cwd=os.path.dirname(self.crawl),
                                dimensions=(ROWS, COLS), env=dict(os.environ, TERM='xterm'))
         t = self.wait(r'choice of|Place:|Health:|dungeon took you', 60)
-        for _ in range(3):
-            if 'dungeon took you' in t:   # survivor occupation menu
-                self.keys(self.occupation)
-                t = self.wait(r'choice of|Place:|attribute point', 30)
-            placed = 0
-            for _ in range(30):           # starting attribute points
-                m = re.search(r'Place (\d+) more attribute point', t)
-                if not m:
-                    break
-                n = int(m.group(1))
-                if os.environ.get('PT_DEBUG'):
-                    print('attr', n, placed, repr(t.splitlines()[0][:60]))
+        # Survivor creation: occupation, (civilian skills), attributes, review.
+        for _ in range(40):
+            if re.search(r'Place:|Health:', t) and 'attribute point' not in t:
+                break
+            if 'dungeon took you' in t:
+                t = self.keys(self.occupation, 1.0)
+                if 'dungeon took you' in t:      # first key can be eaten
+                    t = self.keys(self.occupation, 1.0)
+            elif 'What were you good at' in t:
+                t = self.keys('a', 0.8)
+            elif re.search(r'Place (\d+) more attribute point', t):
+                n = int(re.search(r'Place (\d+) more attribute point', t).group(1))
                 if n:
-                    t = self.keys(self.attrs[placed % len(self.attrs)], 0.8)
-                    m2 = re.search(r'Place (\d+) more attribute point', t)
-                    if m2 and int(m2.group(1)) < n:
-                        placed += 1
-                    continue
-                t = self.keys('z', 0.8)
-                if 'attribute point' not in t:
-                    t = self.wait(r'choice of|Place:', 30)
-            if 'choice of' in t:   # starting weapon/equipment menu
-                self.keys('+')
-                t = self.wait(r'choice of|Place:', 30)
+                    t = self.keys(self.attrs[0], 0.6)
+                else:
+                    t = self.keys('z', 0.8)
+            elif 'y: begin' in t:
+                t = self.keys('y', 1.0)
+            elif 'choice of' in t:
+                t = self.keys('+', 1.0)
+            else:
+                t = self.settle(0.5)
         self.wait(r'Place:', 30)
         self.settle(1.0)
         self.wizard_on()

@@ -702,6 +702,10 @@ unsigned int item_value(item_def item, bool ident)
             valued += 20 * dce_item_uses(item);
             break;
 
+        case MISC_SUPPLY:
+            valued += 8 * dce_item_uses(item);
+            break;
+
         case MISC_COMPANION_CARRIER:
             valued += 150;
             break;

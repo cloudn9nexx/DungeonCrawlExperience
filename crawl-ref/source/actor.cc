@@ -1,5 +1,7 @@
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "actor.h"
 
 #include <cmath>
@@ -1035,6 +1037,12 @@ bool actor::knockback(const actor &cause, int dist, int dmg, string source_name,
 {
     if (is_stationary() || resists_dislodge("being knocked back"))
         return false;
+    // Strength and Athletics hold a crawler's ground.
+    if (is_player() && dce_resist_displacement())
+    {
+        mpr("You brace and hold your ground.");
+        return false;
+    }
 
     const coord_def source = source_pos.origin() ? cause.pos() : source_pos;
     const coord_def oldpos = pos();

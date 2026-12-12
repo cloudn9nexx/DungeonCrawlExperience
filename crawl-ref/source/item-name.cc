@@ -1055,6 +1055,7 @@ static string misc_type_name(int type)
     case MISC_BONDING_TREAT:             return "bonding treat";
     case MISC_COMPANION_CARRIER:         return "companion carrier";
     case MISC_TRAP_KIT:                  return "spike trap kit";
+    case MISC_SUPPLY:                    return "supplies";
 
     default:
         return "buggy miscellaneous item";
@@ -1561,7 +1562,11 @@ string item_def::name_aux(description_level_type desc, bool terse, bool ident,
 
     // Crawler items with their own names (ring of the Brawler, tomes).
     if (identified && !dbname && !basename && props.exists("dce_name"))
+    {
+        if (quantity > 1 && need_plural && props.exists("dce_name_plural"))
+            return props["dce_name_plural"].get_string();
         return props["dce_name"].get_string();
+    }
 
     ostringstream buff;
 
@@ -1819,7 +1824,8 @@ string item_def::name_aux(description_level_type desc, bool terse, bool ident,
             buff << dsys_box_name(*this);
         else if ((item_typ == MISC_COMPANION_CARRIER
                   || item_typ == MISC_BONDING_TREAT
-                  || item_typ == MISC_TRAP_KIT) && !dbname)
+                  || item_typ == MISC_TRAP_KIT
+                  || item_typ == MISC_SUPPLY) && !dbname)
         {
             buff << dce_item_name_extra(*this, "misc");
         }

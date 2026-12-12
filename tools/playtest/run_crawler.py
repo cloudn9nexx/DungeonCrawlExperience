@@ -637,7 +637,10 @@ def _block(g, code, token):
     """Run Lua that prints "PT: <token> ..." lines; return the newest block."""
     g.lua('crawl.mpr("PT: BEGIN")'); g.lua(code)
     h = g.history()
-    h = h[h.rfind('PT: BEGIN'):]
+    at = h.rfind('PT: BEGIN')
+    if at < 0:
+        raise RuntimeError('PT block for %s scrolled out of the message history' % token)
+    h = h[at:]
     return [x.strip() for x in re.findall(r'PT: %s ([^;\n]*)' % token, h)]
 
 
@@ -652,6 +655,11 @@ def world_graph(g):
         elif p[0] == 'H':
             here = int(p[1])
     return maps, links, here
+
+
+def map_here(g):
+    r = _block(g, 'pt_here()', 'W')
+    return int(r[-1].split()[1]) if r else None
 
 
 def links_here(g):
@@ -721,7 +729,7 @@ def scen_world():
                     g.lua('pt_moveto(%d, %d)' % pos)
                     mk = g.mark()
                     g.keys('>'); g.settle(0.6)
-                    _, _, now = world_graph(g)
+                    now = map_here(g)
                     sealed.append(now == m and g.seen(r'sealed', mk))
             for key, pos in sorted(here_links.items()):
                 if key[0] != 'L':
@@ -732,14 +740,16 @@ def scen_world():
                     continue
                 visited.add(other)
                 take(key, pos)
-                _, _, now = world_graph(g)
+                now = map_here(g)
                 arrive = links_here(g).get(key)
                 if now != other or player_pos(g) != arrive:
                     errors.append('%s: map %s not %d, pos %s vs %s' % (key, now, other, player_pos(g), arrive))
                     return
                 visit(other, depth + 1)
+                if errors:
+                    return
                 take(key, links_here(g)[key])
-                _, _, back = world_graph(g)
+                back = map_here(g)
                 if back != m or player_pos(g) != pos:
                     bad_return.append('%s back to %s at %s, wanted %d at %s' % (key, back, player_pos(g), m, pos))
         visit(0)

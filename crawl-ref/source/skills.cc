@@ -760,6 +760,15 @@ int calc_skill_cost_level(int xp, int start)
  */
 void init_training()
 {
+    // Survivors learn by doing (dce-skills.cc): no experience queues, and
+    // a survivor can start with no native skill at all.
+    if (dce_use_based_skills())
+    {
+        you.exercises.clear();
+        you.exercises_all.clear();
+        reset_training();
+        return;
+    }
     FixedVector<unsigned int, NUM_SKILLS> skills;
     skills.init(0);
     for (int i = 0; i < NUM_SKILLS; ++i)

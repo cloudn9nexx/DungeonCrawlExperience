@@ -6,6 +6,8 @@
 
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "exercise.h"
 
 #include <algorithm>
@@ -20,6 +22,20 @@
 /// Skill training for when the player casts or miscasts a spell.
 void practise_casting(spell_type spell, bool success)
 {
+    // Survivors: a successful cast practises each of its schools,
+    // Spellcasting and the spell itself, once.
+    if (dce_use_based_skills())
+    {
+        if (!success)
+            return;
+        for (const auto bit : spschools_type::range())
+            if (spell_typematch(spell, bit))
+                exercise(spell_type2skill(bit), 1);
+        exercise(SK_SPELLCASTING, 1);
+        dce_spell_practice(spell);
+        return;
+    }
+
     // (!success) reduces skill increase for miscast spells
     int workout = 0;
 
@@ -125,6 +141,10 @@ void practise_sneaking()
 /// Skill training while doing nothing in particular.
 void practise_waiting()
 {
+    // Survivors learn from doing, not from standing about.
+    if (dce_use_based_skills())
+        return;
+
     if (one_chance_in(6) && _check_train_armour(1))
         return; // Armour trained in check_train_armour
 

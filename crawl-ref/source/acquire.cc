@@ -1507,6 +1507,9 @@ AcquireMenu::AcquireMenu(CrawlVector &aitems, string ikey,
         set_title("Choose an item to acquire.");
 }
 
+// Props key for a System reward box's offer (see choose_from_item_list()).
+static const string BOX_CHOICE_KEY = "dsys_box_choice";
+
 static void _create_acquirement_item(item_def &item, string items_key,
                                      bool is_gizmo = false)
 {
@@ -1546,6 +1549,18 @@ static void _create_acquirement_item(item_def &item, string items_key,
                 equip_item(SLOT_GIZMO, i, false);
                 break;
             }
+        }
+    }
+    else if (items_key == BOX_CHOICE_KEY)
+    {
+        // Reward box: straight into the pack, like the box itself.
+        mprf("You take %s from the box.", item.name(DESC_A).c_str());
+        // Learn the item type first, so the pickup doesn't announce it again.
+        seen_item(item);
+        if (!move_item_to_inv(item)
+            && copy_item_to_grid(item, you.pos()) != NON_ITEM)
+        {
+            mpr("It lands at your feet.");
         }
     }
     else
@@ -1602,7 +1617,8 @@ string AcquireMenu::get_keyhelp(bool) const
         help = make_stringf(
                "<%s>%s %s? (%s/N)</%s>\n",
                col.c_str(),
-               is_gizmo ? "Assemble" : "Acquire",
+               is_gizmo ? "Assemble"
+               : items_key == BOX_CHOICE_KEY ? "Take" : "Acquire",
                entry.text.c_str(),
                Options.easy_confirm == easy_confirm_type::none ? "Y" : "y",
                col.c_str());
@@ -1632,11 +1648,16 @@ string AcquireMenu::get_keyhelp(bool) const
             //[Esc/R-Click] exit
             "<lightgrey>%s%s  %s %s</lightgrey>",
             menu_keyhelp_cmd(CMD_MENU_CYCLE_MODE).c_str(),
-            menu_action == ACT_EXECUTE ? " <w>acquire</w>|examine items" :
-                                        " acquire|<w>examine</w> items",
+            items_key == BOX_CHOICE_KEY
+                ? (menu_action == ACT_EXECUTE ? " <w>take</w>|examine items"
+                                              : " take|<w>examine</w> items")
+                : (menu_action == ACT_EXECUTE ? " <w>acquire</w>|examine items"
+                                              : " acquire|<w>examine</w> items"),
             hyphenated_hotkey_letters(item_count(), 'a').c_str(),
-            menu_action == ACT_EXECUTE ? "select item for acquirement"
-                                    : "examine item");
+            menu_action == ACT_EXECUTE
+                ? (items_key == BOX_CHOICE_KEY ? "choose one"
+                                               : "select item for acquirement")
+                : "examine item");
     }
     return pad_more_with_esc(help);
 }
@@ -1694,7 +1715,7 @@ item_def acquirement_item_def(object_class_type item_type)
  */
 bool choose_from_item_list(const CrawlVector &choices, const string &title)
 {
-    const string key = "dsys_box_choice";
+    const string &key = BOX_CHOICE_KEY;
     you.props[key].new_vector(SV_ITEM);
     CrawlVector &items = you.props[key].get_vector();
     for (const auto &it : choices)

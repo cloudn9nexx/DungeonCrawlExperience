@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from console import Game
 
 CRAWL = sys.argv[1]
-OUT = os.environ.get('PT_OUT', 'pt-out')
+OUT = os.path.abspath(os.environ.get('PT_OUT', 'pt-out'))
 HELPERS = os.path.abspath(os.path.join(os.path.dirname(__file__), 'helpers.lua'))
 results = []
 
@@ -105,16 +105,17 @@ def scen_achievements_boxes():
         g.keys('f'); g.keys('f')
         if g.seen(r'ACHIEVEMENT', m):
             break
-    check('first kill awards an achievement', g.seen(r'ACHIEVEMENT: First Blood', m))
-    check('firearm kill achievement', g.seen(r'ACHIEVEMENT: Trigger Discipline', m))
-    check('box drops', g.seen(r'box drops out of thin air', m))
+    hist = g.history()
+    check('first kill awards an achievement', 'ACHIEVEMENT: First Blood' in hist)
+    check('firearm kill achievement', 'ACHIEVEMENT: Trigger Discipline' in hist)
+    check('box drops into the pack', re.search(r'box drops out of thin air.*\n.*[a-zA-Z] - an? \w+ box', hist) is not None)
     g.pickup_all()
     box = box_letter(g)
     check('box in inventory', bool(box))
     before = box_count(g)
     g.keys('V' + (box or 'a'))
     first = g.text()
-    check('box menu offers a choice', 'offers you a choice' in first)
+    check('box menu offers a choice', 'box: take one' in first)
     g.esc()
     m = g.mark()
     g.settle()
@@ -131,7 +132,7 @@ def scen_achievements_boxes():
     m2 = g.mark()
     g.keys('a'); g.keys('y'); g.settle()
     choice = g.text()
-    check('chosen item delivered', g.seen(r'Something appears at your feet', m2))
+    check('chosen item goes into the pack', g.seen(r'You take .* from the box', m2))
     check('box consumed after choosing', box_count(g) == before - 1)
     # Another kill: First Blood must not be awarded again.
     g.lua('pt_floor_line(1, 0, 4); pt_mons(2, 0, "rat hp:1")')

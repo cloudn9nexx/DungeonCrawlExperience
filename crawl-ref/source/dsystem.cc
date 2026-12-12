@@ -437,11 +437,14 @@ void dsys_give_box(int tier, const string &reason)
     if (!in_bounds(you.pos()))
         return;
     item_def box = dsys_make_box_item(tier, reason);
+    // Straight into the pack, so it can be opened from the bag at once; the
+    // floor is the fallback when the pack is full.
+    mprf(MSGCH_GOD, "A %s box drops out of thin air.",
+         dsys_box_tier_name(box.plus));
+    if (inv_count() < ENDOFPACK && move_item_to_inv(box))
+        return;
     if (copy_item_to_grid(box, you.pos()) != NON_ITEM)
-    {
-        mprf(MSGCH_GOD, "A %s box drops out of thin air at your feet.",
-             dsys_box_tier_name(box.plus));
-    }
+        mpr("Your pack is full, so it lands at your feet.");
 }
 
 bool dsys_open_box(item_def &box)
@@ -453,8 +456,9 @@ bool dsys_open_box(item_def &box)
         _roll_box_contents(box.props[BOX_ITEMS_KEY].get_vector(), box.plus);
     }
     const CrawlVector &contents = box.props[BOX_ITEMS_KEY].get_vector();
-    const string title = make_stringf("The %s box offers you a choice. Take one:",
-                                      dsys_box_tier_name(box.plus));
+    // Short enough for a phone-width popup.
+    const string title = uppercase_first(make_stringf("%s box: take one",
+                                         dsys_box_tier_name(box.plus)));
     if (!choose_from_item_list(contents, title))
     {
         mpr("You close the lid again. The contents will wait.");

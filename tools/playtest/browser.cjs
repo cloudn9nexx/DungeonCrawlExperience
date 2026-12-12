@@ -58,27 +58,69 @@ async function until(page, fn, timeout, label) {
   check('character created and on the map', true);
   await shot('start');
 
-  const seen = { system: 0, ach: new Set(), regions: new Set(), mons: new Set(), boxes: 0 };
+  const seen = { sys: new Set(), ach: new Set(), regions: new Set(), mons: new Set(), boxes: 0 };
   const NEW = ['scrap drone', 'sentry turret', 'desperate crawler', 'raider chief', 'mutant hulk',
                'glowing mutant', 'shredder bot', 'settler', 'captive crawler'];
   let text = '', depth = 1, dead = false, steps = 0;
   const scan = (t) => {
     for (const m of t.matchAll(/ACHIEVEMENT: ([^*\n]+?) \*\*\*/g)) seen.ach.add(m[1]);
     for (const m of t.matchAll(/Region discovered: ([^\n]+)/g)) seen.regions.add(m[1].trim());
-    seen.system += (t.match(/System:/g) || []).length;
+    for (const m of t.matchAll(/System: ([^\n]+)/g)) seen.sys.add(m[1].trim());
     for (const n of NEW) if (t.includes(n) && !seen.mons.has(n)) { seen.mons.add(n); fresh.push(n); }
   };
   const fresh = [];
+  // Hero panel lists System achievements; open a reward box from its bag card. Runs as soon as the
+  // first achievement lands (bots often die before the end).
+  let uiChecked = false;
+  const uiCheck = async () => {
+    uiChecked = true;
+    for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
+    s = await dbg(page);
+    if (s.context === 'map') {
+      await tap(page.locator('.rpg-nav [data-sheet="hero"]'));
+      await page.waitForTimeout(600);
+      const n = await page.locator('.rpg-achievement').count();
+      await shot('hero');
+      check('hero panel lists achievements', n >= 1 && n === (s.ui?.achievements?.length ?? -1), `rows ${n}, ui ${s.ui?.achievements?.length}`);
+      await keys('Escape', 500);
+      // Bag: open a reward box from its item card if we have one.
+      await tap(page.locator('.rpg-nav [data-sheet="bag"]'));
+      await page.waitForTimeout(600);
+      const boxRow = page.locator('.rpg-row[data-item]', { hasText: /box/ }).first();
+      if (await boxRow.count()) {
+        await tap(boxRow);
+        await page.locator('[data-testid="item-card"]').waitFor({ timeout: 4000 });
+        await shot('box-card');
+        const ev = page.locator('[data-testid="item-card"] [data-action]', { hasText: /Evoke|Open|Use/i }).first();
+        check('box card offers an action', (await ev.count()) > 0);
+        if (await ev.count()) {
+          await tap(ev);
+          await page.waitForTimeout(1500);
+          const t = await dbg(page);
+          await shot('box-menu');
+          check('box menu opens from the card', /box: take one/.test(t.text) || t.context === 'menu', t.context);
+          await keys('a', 600); await keys('y', 1200);
+          check('box choice taken into the pack', /You take .* from the box/.test((await dbg(page)).text));
+        }
+      } else console.log('   (no box in the bag this run)');
+      for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
+    }
+  };
   const t0 = Date.now();
   while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && depth < 6 && !dead) {
     s = await dbg(page);
     if (!s) break;
-    if (s.context === 'launcher' || s.context === 'start') { dead = true; break; }
-    if (s.context !== 'map' && /Increase \(S\)trength/.test(s.text.slice(-120))) { await keys('s', 600); continue; }
+    if (s.context === 'launcher' || s.context === 'start') {
+      dead = true;
+      console.log('   last messages before death:\n     ' + text.trim().split('\n').slice(-14).join('\n     '));
+      break;
+    }
+    if (/Increase \(S\)trength, \(I\)ntelligence, or \(D\)exterity\?\s*$/.test(s.text)
+        || (s.context !== 'map' && /Increase \(S\)trength/.test(s.text.slice(-120)))) { await keys('s', 600); continue; }
     if (s.context !== 'map') { await keys('Escape'); continue; }
     if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.8 && !(s.map?.hostiles)) { await keys('5', 2500); steps++; continue; }
-    if (s.map?.hostiles && /too injured to fight recklessly/.test(s.text.slice(-300))) {
-      // Auto-fight refuses below half health: fight or back off by hand.
+    if (s.map?.hostiles && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300))) {
+      // Auto-fight refuses below half health or with no path: fight or move by hand.
       await keys('hjklyubn'[Math.floor(Math.random() * 8)], 250);
     } else if (s.map?.hostiles) await keys('Tab', 250);
     else await keys('o', 500);
@@ -86,6 +128,7 @@ async function until(page, fn, timeout, label) {
     const t = (await dbg(page))?.text ?? '';
     if (t !== text) { scan(t.replace(text, '')); text = t; }
     while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));
+    if (!uiChecked && seen.ach.size && !s.map?.hostiles) { await uiCheck(); text = (await dbg(page))?.text ?? text; continue; }
     if (/Done exploring|explored|Nothing left to explore|Could not explore/.test(t.slice(-400))) {
       await keys('G', 500); await keys('>', 500); await keys('Enter', 2500);
       if ((await dbg(page)).context !== 'map') await keys('Escape');
@@ -98,41 +141,11 @@ async function until(page, fn, timeout, label) {
   }
   console.log(`   played ${steps} steps, reached depth ${depth}, dead=${dead}`);
   console.log(`   achievements: ${[...seen.ach].join(' | ') || '-'}`);
-  console.log(`   regions: ${[...seen.regions].join(' | ') || '-'}; new monsters seen: ${[...seen.mons].join(', ') || '-'}; System lines: ${seen.system}`);
+  console.log(`   regions: ${[...seen.regions].join(' | ') || '-'}; new monsters seen: ${[...seen.mons].join(', ') || '-'}; distinct System lines: ${seen.sys.size}`);
   await shot('played');
   check('descended by ordinary play', depth >= 2, 'depth ' + depth);
 
-  // Hero panel lists System achievements.
-  for (let i = 0; i < 4 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 500);
-  s = await dbg(page);
-  if (s.context === 'map') {
-    await tap(page.locator('.rpg-nav [data-sheet="hero"]'));
-    await page.waitForTimeout(600);
-    const n = await page.locator('.rpg-achievement').count();
-    await shot('hero');
-    check('hero panel lists achievements', n >= 1 && n === (s.ui?.achievements?.length ?? -1), `rows ${n}, ui ${s.ui?.achievements?.length}`);
-    await keys('Escape', 500);
-    // Bag: open a reward box from its item card if we have one.
-    await tap(page.locator('.rpg-nav [data-sheet="bag"]'));
-    await page.waitForTimeout(600);
-    const boxRow = page.locator('.rpg-row[data-item]', { hasText: /box/ }).first();
-    if (await boxRow.count()) {
-      await tap(boxRow);
-      await page.locator('[data-testid="item-card"]').waitFor({ timeout: 4000 });
-      await shot('box-card');
-      const ev = page.locator('[data-testid="item-card"] [data-action]', { hasText: /Evoke|Open|Use/i }).first();
-      check('box card offers an action', (await ev.count()) > 0);
-      if (await ev.count()) {
-        await tap(ev);
-        await page.waitForTimeout(1500);
-        const t = await dbg(page);
-        await shot('box-menu');
-        check('box menu opens from the card', /offers you a choice/.test(t.text) || t.context === 'menu', t.context);
-        await keys('a', 600); await keys('y', 1200);
-        check('box choice taken', /appears at your feet/.test((await dbg(page)).text));
-      }
-    } else console.log('   (no box in the bag this run)');
-  }
+  if (!uiChecked && !dead) await uiCheck();
   check('no page errors', errors.length === 0, errors.join(' / ').slice(0, 300));
   await browser.close();
   const bad = results.filter((r) => !r[1]).length;

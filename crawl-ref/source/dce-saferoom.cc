@@ -187,14 +187,26 @@ static const vector<topic_def> topics =
       "you know can be made at a workbench, and upgrade components fitted "
       "to your gear there." },
     { "companions", "Companions",
-      "Animals can become companions. A bonding treat calms one that isn't "
-      "fighting you - a stray, or one that's asleep or beaten down. A second "
-      "treat bonds a calm one. Companions start at level 1 and grow as they "
-      "fight. Only a companion carrier gets one safely down to the next floor." },
+      "Animals can become companions. A hostile one has to be calmed first: "
+      "a treat works once it's hurt badly enough or scared, and your "
+      "Charisma and Animal Handling make that easier. A calm animal, or a "
+      "friendly stray, can be bonded with another treat if it trusts you. "
+      "People are different: rescued crawlers can be asked along, and some "
+      "will fight for coin. How many you can lead depends on Charisma. "
+      "Only a companion carrier gets an animal safely to another floor." },
     { "skills", "Skills and spells",
-      "A skill potion raises its named skill for good. A tome teaches its "
-      "spell for good; a spell scroll gives one casting and teaches nothing. "
-      "Enchanted gear grants its bonuses and spells only while you wear it." },
+      "Skills grow by doing: real fights, real repairs, real conversations. "
+      "Nothing you do to furniture or friends counts. A skill potion raises "
+      "its named skill by one for good; lessons from a teacher help too. A "
+      "tome teaches its spell for good; a spell scroll gives one casting. "
+      "Enchanted gear grants its bonuses only while you wear it." },
+    { "territory", "Territory and talking",
+      "Not everything down here wants you dead. Clans guard their ground: "
+      "they warn you, then give you a few moments to leave, pay, talk or "
+      "fight. Talk to things that can understand you; the menu tells you "
+      "which skill a reply uses and how likely it is to work. Lying, "
+      "stealing and attacking peaceful folk are remembered, and word spreads "
+      "if a witness gets home." },
     { "traps", "Traps",
       "A spike trap kit is set on the bare floor where you stand. Lure something "
       "over it. The System counts what your traps kill as your work." },
@@ -203,9 +215,8 @@ static const vector<topic_def> topics =
       "Then you can take a harder wave for a better box, or walk away with "
       "what you've earned." },
     { "guild", "The guild",
-      "On Floor 3, the settlement's guild lets you choose a race and a class. "
-      "You choose once. It builds on what you've already learned; it doesn't "
-      "replace it." },
+      "Race and class registration isn't open on this floor. Everything you "
+      "learn and do here is on record for when it is." },
 };
 
 static const topic_def *_topic(const string &id)
@@ -547,6 +558,14 @@ static bool _workbench()
             actions.push_back(string("craft:") + r.id);
             menu.add_entry(me);
         }
+        if (dce_use_based_skills() && dce_material("meat"))
+        {
+            menu.add_entry(new MenuEntry(make_stringf("Cook a ration on the hot "
+                "plate (1 cut of meat): restores 3 health and +%d%% "
+                "regeneration for 100 turns", 10 + 2 * dce_pskill("cooking")),
+                MEL_ITEM, 1, key++));
+            actions.push_back("cook");
+        }
         if (dce_material("weapon_kit"))
         {
             menu.add_entry(new MenuEntry("Fit a weapon upgrade component to "
@@ -589,50 +608,75 @@ static bool _workbench()
             did |= _upgrade_armour();
         else if (act == "harness")
             did |= dce_apply_harness();
+        else if (act == "cook")
+        {
+            dce_add_material("meat", -1);
+            dce_add_practice("cooking", 4);
+            dce_give_supply("ration", 1);
+            mpr("You sear the meat and wrap it up. One cooked ration.");
+            did = true;
+        }
     }
 }
 
+/// Biological processing (Harvesting, DEX) of a corpse, with the crawler's
+/// salvage of a person's gear (Salvaging, INT). Each source is processed
+/// once; each rank adds 5% to the chance of one more of a material.
 bool dce_harvest_corpse(item_def &corpse)
 {
     if (corpse.base_type != OBJ_CORPSES)
         return false;
     const monster_type mt = corpse.mon_type;
-    if (corpse.sub_type == CORPSE_SKELETON)
-    {
-        dce_add_material("bone", 1);
-        mprf("You salvage a bone from %s.", corpse.name(DESC_THE).c_str());
-        destroy_item(corpse.index());
-        you.turn_is_over = true;
-        return true;
-    }
-    vector<pair<string, int>> got;
+    vector<pair<string, int>> bio, mech;
     const mon_holy_type holi = mons_class_holiness(mt);
     const int size = max(1, (int)mons_class_body_size(mt) - 1);
-    if (holi & MH_PLANT)
-        got.emplace_back("spore", size);
+    if (corpse.sub_type == CORPSE_SKELETON)
+        bio.emplace_back("bone", 1);
+    else if (holi & MH_PLANT)
+        bio.emplace_back("spore", size);
     else if (mons_class_flag(mt, M_NO_SKELETON) || mons_genus(mt) == MONS_KILLER_BEE
              || mons_genus(mt) == MONS_SCORPION || mons_genus(mt) == MONS_SPIDER
              || mons_genus(mt) == MONS_BOMBARDIER_BEETLE)
     {
-        got.emplace_back("chitin", size);
+        bio.emplace_back("chitin", size);
     }
     else if (mons_class_intel(mt) >= I_HUMAN)
     {
-        got.emplace_back("bone", 1);
-        got.emplace_back("scrap", 1);
+        bio.emplace_back("bone", 1);
+        mech.emplace_back("scrap", 1);
     }
     else
     {
-        got.emplace_back("hide", size);
-        got.emplace_back("bone", 1);
+        bio.emplace_back("hide", size);
+        bio.emplace_back("bone", 1);
+        // Animals worth eating: natural, not poisonous, not rotten.
+        if ((holi & MH_NATURAL) && !(holi & MH_UNDEAD)
+            && mons_class_intel(mt) <= I_ANIMAL
+            && !mons_class_flag(mt, M_NO_SKELETON))
+        {
+            bio.emplace_back("meat", 1);
+        }
     }
+
     vector<string> desc;
-    for (const auto &g : got)
+    auto take = [&](vector<pair<string, int>> &got, const char *skill)
     {
-        dce_add_material(g.first, g.second);
-        desc.push_back(dce_material_name(g.first, g.second));
-    }
-    mprf("You harvest %s from %s.",
+        if (got.empty())
+            return;
+        const int rank = dce_use_based_skills() ? dce_pskill(skill) : 0;
+        if (rank && x_chance_in_y(5 * rank, 100))
+            got[random2(got.size())].second++;
+        for (const auto &g : got)
+        {
+            dce_add_material(g.first, g.second);
+            desc.push_back(dce_material_name(g.first, g.second));
+        }
+        if (dce_use_based_skills())
+            dce_add_practice(skill, 4);
+    };
+    take(bio, "harvesting");
+    take(mech, "salvaging");
+    mprf("You %s %s from %s.", mech.empty() ? "harvest" : "harvest and salvage",
          comma_separated_line(desc.begin(), desc.end()).c_str(),
          corpse.name(DESC_THE).c_str());
     destroy_item(corpse.index());
@@ -759,7 +803,6 @@ static bool _use_guild()
 
 static bool _talk_to_guide(monster &guide)
 {
-    UNUSED(guide);
     if (!you.props.exists(MET_GUIDE_KEY))
     {
         you.props[MET_GUIDE_KEY] = you.num_turns;
@@ -788,6 +831,22 @@ static bool _talk_to_guide(monster &guide)
                                                       boxes), MEL_ITEM, 1, key++));
             actions.push_back("boxes");
         }
+        static const char *lesson_skills[] = { "medicine", "trap_handling",
+                                               "cooking", "conversation" };
+        if (dce_use_based_skills())
+        {
+            for (const char *sk : lesson_skills)
+            {
+                const string teacher = make_stringf("guide:%d", (int)guide.mid);
+                if (dce_lessons_taken(teacher, sk) >= 2)
+                    continue;
+                menu.add_entry(new MenuEntry(make_stringf(
+                    "Take a lesson in %s <darkgrey>(10 gold, ten turns; %d of 2 "
+                    "taken)</darkgrey>", dce_pskill_name(sk).c_str(),
+                    dce_lessons_taken(teacher, sk)), MEL_ITEM, 1, key++));
+                actions.push_back(string("lesson:") + sk);
+            }
+        }
         for (const auto &t : topics)
         {
             const bool told = you.props.exists(TOPICS_TOLD)
@@ -803,6 +862,23 @@ static bool _talk_to_guide(monster &guide)
         const int idx = sel[0]->hotkeys[0] - 'a';
         if (idx < 0 || idx >= (int)actions.size())
             return did;
+        if (starts_with(actions[idx], "lesson:"))
+        {
+            const string sk = actions[idx].substr(7);
+            if (you.gold < 10)
+            {
+                mpr("The guide says: \"Lessons cost ten gold. I'm paid either "
+                    "way, but not by you, apparently.\"");
+                continue;
+            }
+            you.del_gold(10);
+            const int got = dce_take_lesson(make_stringf("guide:%d", (int)guide.mid), sk);
+            mprf(MSGCH_TALK, "The guide walks you through the basics of %s. "
+                 "(%d practice)", lowercase_string(dce_pskill_name(sk)).c_str(), got);
+            you.turn_is_over = true;
+            you.time_taken = 10 * BASELINE_DELAY;
+            return true;
+        }
         if (actions[idx] == "boxes")
         {
             if (dsys_open_all_boxes())

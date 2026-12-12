@@ -157,7 +157,7 @@ static const vector<district_def> districts =
       DRESS_GRAVES, TILE_FLOOR_CRYPT, TILE_WALL_CATACOMBS,
       { },
       { },
-      { { OBJ_SCROLLS, SCR_SPELL }, { OBJ_POTIONS, POT_HEAL_WOUNDS } } },
+      { { OBJ_SCROLLS, SCR_SPELL }, { OBJ_BOOKS, 0 }, { OBJ_POTIONS, POT_HEAL_WOUNDS } } },
 
     { "drains", "Flooded Drains",
       "Brick channels half full of black water. Something splashes out of sight.",
@@ -286,7 +286,7 @@ static const vector<district_def> districts =
       DRESS_RUINS, TILE_FLOOR_SPROUTING_RUIN, TILE_WALL_STONE_GRAY,
       { MONS_WARG },
       { "crawler_region_overgrown_ruins" },
-      { { OBJ_GOLD, 0 }, { OBJ_SCROLLS, SCR_SPELL } } },
+      { { OBJ_GOLD, 0 }, { OBJ_SCROLLS, SCR_SPELL }, { OBJ_BOOKS, 0 } } },
 
     { "warcamp", "Orc Warcamp",
       "A fortified camp under one banner. Its warlord rules this floor.",
@@ -704,6 +704,24 @@ void dce_district_dress()
                 if (!_open_floor(c))
                     continue;
                 copy_item_to_grid(dce_make_trap_kit(1 + random2(2)), c);
+                break;
+            }
+        }
+        else if (r.first == OBJ_BOOKS)
+        {
+            // An old tome: learned for good by anyone whose maximum mana
+            // can hold it.
+            static const spell_type tome_spells[] =
+            {
+                SPELL_MAGIC_DART, SPELL_FOXFIRE, SPELL_STING, SPELL_SHOCK,
+                SPELL_FREEZE, SPELL_BLINK, SPELL_SANDBLAST,
+            };
+            for (int t = 0; t < 40; ++t)
+            {
+                const coord_def c = random_in_bounds();
+                if (!_open_floor(c))
+                    continue;
+                copy_item_to_grid(dce_make_tome(RANDOM_ELEMENT(tome_spells)), c);
                 break;
             }
         }
@@ -1932,4 +1950,68 @@ string dce_quest_lead()
         }
     }
     return "";
+}
+
+// ---------------------------------------------------------------------------
+// Generated social encounters (Spec 02): a toll sentry on a real passage,
+// a wounded tunnel beast
+// ---------------------------------------------------------------------------
+
+/// After the passages are placed (dce-world.cc): encounters that need them.
+void dce_district_encounters()
+{
+    const level_id here = level_id::current();
+    const district_def *d = _district_for(here);
+    if (!d || !env.properties.exists("dce_links"))
+        return;
+    const string id = d->id;
+
+    // A warren clan's sentry keeps one of the map's passages and asks a toll.
+    monster_type sentry = id == "warrens" ? MONS_HOBGOBLIN
+                        : id == "orchold" || id == "warcamp" ? MONS_ORC
+                        : id == "hunt" ? MONS_GNOLL
+                        : MONS_NO_MONSTER;
+    if (sentry != MONS_NO_MONSTER)
+    {
+        vector<coord_def> doors;
+        for (const auto &e : env.properties["dce_links"].get_table())
+            if (e.first[0] == 'L')
+            {
+                const int code = e.second.get_int();
+                doors.push_back(coord_def(code % GXM, code / GXM));
+            }
+        if (!doors.empty())
+        {
+            const coord_def door = doors[random2(doors.size())];
+            if (monster *m = _place_near(sentry, door, 2, BEH_SEEK, 0))
+            {
+                m->props["dce_guard_pos"] = door;
+                m->props["dce_toll"] = 10;
+                m->props["dce_role"] = "sentry";
+                dce_social_profile(*m);
+            }
+        }
+    }
+
+    // A wounded animal hiding out: assess it, treat it, win it over.
+    if ((id == "burrows" || id == "hunt" || id == "drains" || id == "grotto")
+        && x_chance_in_y(2, 3))
+    {
+        const monster_type beast = id == "hunt" ? MONS_HOUND
+                                 : id == "drains" ? MONS_RIVER_RAT
+                                 : MONS_JACKAL;
+        for (int tries = 0; tries < 50; ++tries)
+        {
+            const coord_def c = random_in_bounds();
+            if (env.grid(c) != DNGN_FLOOR || actor_at(c) || dce_safe_room_at(c))
+                continue;
+            if (monster *m = _place_near(beast, c, 1, BEH_WANDER, 0))
+            {
+                m->hit_points = max(1, m->max_hit_points * 3 / 10);
+                m->props["dce_wounded_beast"] = true;
+                dce_social_profile(*m);
+            }
+            break;
+        }
+    }
 }

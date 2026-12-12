@@ -359,6 +359,7 @@ string dsys_last_cause(const monster &mons)
 /// A social action on a creature: the System notices firsts and clever ones.
 void dsys_social_attempt(monster &mons, const string &skill, bool ok)
 {
+    UNUSED(mons);
     if (!ok)
         return;
     const string k = "dsys_social_first_" + skill;

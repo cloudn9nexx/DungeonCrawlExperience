@@ -591,6 +591,11 @@ int calc_spell_power(spell_type spell)
     if (cap > 0)
         power = min(power, cap);
 
+    // Survivors: per-spell mastery and the power a lending item provides.
+    power = dce_spell_power(spell, power);
+    if (cap > 0)
+        power = min(power, cap);
+
     // Post step-down and post-cap, so the result is more predictable to the player.
     if (you.duration[DUR_DIMINISHED_SPELLS])
         power = power / 2;
@@ -1013,6 +1018,12 @@ spret cast_a_spell(bool check_range, spell_type spell, dist *_target,
         return spret::abort;
     }
 
+    if (!dce_spell_ready(spell))
+    {
+        crawl_state.zero_turns_taken();
+        return spret::abort;
+    }
+
     if (check_range && spell_no_hostile_in_range(spell))
     {
         // Abort if there are no hostiles within range, but flash the range
@@ -1076,6 +1087,7 @@ spret cast_a_spell(bool check_range, spell_type spell, dist *_target,
     _handle_energy_orb(cost, cast_result);
     if (cast_result == spret::success)
     {
+        dce_spell_cast(spell);
         stardust_orb_trigger(cost);
         if (you.unrand_equipped(UNRAND_MAJIN) && one_chance_in(500))
             _majin_speak(spell);

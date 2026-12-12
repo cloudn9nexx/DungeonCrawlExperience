@@ -217,6 +217,7 @@ bool dce_try_dismantle(const coord_def &p);
 struct shop_struct;
 int dce_shop_counter(shop_struct &shop);
 int dce_sale_price(const item_def &item);
+int dce_haggle_percent(const coord_def &shop_pos);
 vector<pair<string, string>> dce_contract_lines();
 
 // ---------------------------------------------------------------------------
@@ -261,6 +262,20 @@ bool dce_read_spell_scroll(const item_def &scroll);
 int dce_equipment_skill_bonus(skill_type sk, int scale);
 void dce_equipment_changed();
 void dce_tome_read(const item_def &book);
+// Survivor magic (dce-advance.cc): known spells, mana-gated learning,
+// loaned spells with cooldowns, per-spell mastery.
+bool dce_survivor_magic();
+int dce_spell_mana_needed(spell_type sp);
+string dce_spell_learn_block(spell_type sp);
+void dce_spellbook_read(const vector<spell_type> &spells);
+bool dce_spell_is_loaned(spell_type sp);
+int dce_spell_cooldown_left(spell_type sp);
+bool dce_spell_ready(spell_type sp);
+void dce_spell_cast(spell_type sp);
+int dce_spell_power(spell_type sp, int power);
+int dce_spell_mana(spell_type sp, int cost);
+int dce_spell_range_bonus(spell_type sp);
+string dce_spell_mastery_text(spell_type sp);
 /// Spike traps set by the crawler.
 bool dce_set_trap(item_def &kit);
 bool dce_player_trap(const coord_def &p);
@@ -435,6 +450,8 @@ int dce_social_chance(const monster &m, const string &skill, int attr,
                       int difficulty, int extra = 0, bool physical = false);
 void dce_social_escalate(monster &m);
 void dce_social_offence(monster &victim, const string &type);
+void dce_mark_owned_goods();
+bool dce_take_item(item_def &it);
 void dce_social_attacked(monster &m);
 void dce_social_died(monster &m, bool by_player);
 void dce_grant_passage(const string &f);
@@ -450,6 +467,7 @@ bool dce_owes_restitution(const string &f);
 int dce_restitution_owed(const string &f);
 void dce_pay_restitution(const string &f);
 string dce_district_boss_hint();
+void dce_district_encounters();
 string dce_quest_lead();
 // Recruitment (dce-companion.cc)
 int dce_companion_count();

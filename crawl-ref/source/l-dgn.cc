@@ -29,6 +29,8 @@
 #include "tileview.h"
 #include "view.h"
 #include "dsystem.h"
+#include "items.h"
+#include "makeitem.h"
 
 static const char *VAULT_PLACEMENT_METATABLE = "crawl.vault-placement";
 
@@ -1815,9 +1817,70 @@ LUAFN(dgn_dce_links_here)
     return 1;
 }
 
+// Crawler skills, for tests: rank, practice text; set a permanent rank
+// (setup only), and faction reputation.
+LUAFN(dgn_dce_pskill)
+{
+    const string key = luaL_checkstring(ls, 1);
+    if (lua_gettop(ls) >= 2)
+        dce_pskill_set(key, luaL_safe_checkint(ls, 2));
+    lua_pushnumber(ls, dce_pskill_rank(key));
+    lua_pushstring(ls, dce_skill_progress_text(key).c_str());
+    return 2;
+}
+
+LUAFN(dgn_dce_social)
+{
+    string out;
+    for (const auto &l : dce_social_notes())
+        out += l.first + ": " + l.second + "\n";
+    lua_pushstring(ls, out.c_str());
+    return 1;
+}
+
+/// Test setup only: put a tome, spell scroll or spell-lending ring at the
+/// player's feet. dgn.dce_give("tome"|"scroll"|"ring", "Spell Name")
+LUAFN(dgn_dce_give)
+{
+    const string kind = luaL_checkstring(ls, 1);
+    const spell_type sp = spell_by_name(luaL_checkstring(ls, 2));
+    if (sp == SPELL_NO_SPELL)
+        return 0;
+    item_def it;
+    if (kind == "tome")
+        it = dce_make_tome(sp);
+    else if (kind == "scroll")
+        it = dce_make_spell_scroll(sp, 1);
+    else if (kind == "ring")
+    {
+        const int i = items(false, OBJ_JEWELLERY, RING_MAGICAL_POWER, 1);
+        if (i == NON_ITEM)
+            return 0;
+        it = env.item[i];
+        destroy_item(i);
+        dce_set_item_granted_spell(it, sp);
+    }
+    else
+        return 0;
+    copy_item_to_grid(it, you.pos());
+    return 0;
+}
+
+/// Test setup only: mark goods near settlers/raiders as theirs.
+LUAFN(dgn_dce_mark_goods)
+{
+    UNUSED(ls);
+    dce_mark_owned_goods();
+    return 0;
+}
+
 const struct luaL_Reg dgn_dlib[] =
 {
+{ "dce_give", dgn_dce_give },
+{ "dce_mark_goods", dgn_dce_mark_goods },
 { "dce_world", dgn_dce_world },
+{ "dce_pskill", dgn_dce_pskill },
+{ "dce_social", dgn_dce_social },
 { "dce_links_here", dgn_dce_links_here },
 { "reset_level", _dgn_reset_level },
 

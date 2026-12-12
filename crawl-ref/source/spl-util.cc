@@ -6,6 +6,7 @@
 #include "AppHdr.h"
 
 #include "spl-util.h"
+#include "dsystem.h"
 
 #include <algorithm>
 #include <cctype>
@@ -567,7 +568,7 @@ int spell_mana(spell_type which_spell, bool real_spell)
         if (you.duration[DUR_BRILLIANCE] || you.unrand_equipped(UNRAND_FOLLY))
             cost = cost/2 + cost%2; // round up
 
-        return cost;
+        return dce_spell_mana(which_spell, cost);
     }
     return level;
 }
@@ -1088,6 +1089,14 @@ int calc_spell_range(spell_type spell, int pow,
     {
         maxrange++;
         minrange++;
+    }
+
+    // Survivor spell mastery (rank 5): one more tile for ranged spells.
+    if (allow_veh_bonus && maxrange > 1)
+    {
+        const int b = dce_spell_range_bonus(spell);
+        maxrange += b;
+        minrange += b;
     }
 
     if (minrange == maxrange)

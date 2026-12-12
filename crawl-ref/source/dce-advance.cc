@@ -101,6 +101,9 @@ void dce_set_item_skill_bonus(item_def &item, skill_type sk, int amount)
 void dce_set_item_granted_spell(item_def &item, spell_type spell)
 {
     item.props[GRANT_KEY] = (int)spell;
+    // Lent spells recharge between casts and cast at the item's own power.
+    item.props["dce_grant_cooldown"] = 3 + 2 * spell_difficulty(spell);
+    item.props["dce_grant_power"] = 25 + 10 * spell_difficulty(spell);
 }
 
 item_def dce_make_trap_kit(int qty)
@@ -223,9 +226,15 @@ string dce_item_description(const item_def &item)
     {
         const spell_type sp
             = static_cast<spell_type>(item.props[GRANT_KEY].get_int());
-        out += make_stringf(" While worn you can cast %s. Take it off and the "
-                            "spell goes with it, unless you've learned it "
-                            "yourself.", spell_title(sp));
+        out += make_stringf(" While worn you can cast %s (power %d, %d-turn "
+                            "recharge). Take it off and the spell goes with "
+                            "it, unless you've learned it yourself; the "
+                            "recharge keeps running either way.",
+                            spell_title(sp),
+                            item.props.exists("dce_grant_power")
+                                ? item.props["dce_grant_power"].get_int() : 0,
+                            item.props.exists("dce_grant_cooldown")
+                                ? item.props["dce_grant_cooldown"].get_int() : 0);
     }
     if (item.is_type(OBJ_MISCELLANY, MISC_TRAP_KIT))
     {
@@ -297,32 +306,218 @@ bool dce_read_spell_scroll(const item_def &scroll)
     return r != spret::abort;
 }
 
+// ---------------------------------------------------------------------------
+// Survivor magic: spells are known, not memorised
+// ---------------------------------------------------------------------------
+// A survivor's spells are permanently known once learned: no spell levels,
+// no memorisation capacity. A tome teaches its spell if the crawler's
+// maximum mana can hold it (spell level x MANA_PER_LEVEL; DCE calibration
+// of the "enough mana to learn it" rule). Equipment lends a spell while it
+// is worn; a loaned spell has its own cooldown, kept across re-equipping.
+
+#define MANA_PER_LEVEL   5
+#define SPELL_CD_KEY     "dce_spell_ready"      // you.props: spell -> ready time
+#define GRANT_CD_KEY     "dce_grant_cooldown"   // item prop: turns between casts
+#define GRANT_POW_KEY    "dce_grant_power"      // item prop: spell power it lends
+
+int dce_spell_mana_needed(spell_type sp)
+{
+    return spell_difficulty(sp) * MANA_PER_LEVEL;
+}
+
+bool dce_survivor_magic()
+{
+    return dce_use_based_skills();
+}
+
+/// Can the crawler take this spell into their head right now?
+/// Returns "" or the reason they can't.
+string dce_spell_learn_block(spell_type sp)
+{
+    if (you.has_spell(sp) && !dce_spell_is_loaned(sp))
+        return make_stringf("You already know %s.", spell_title(sp));
+    if (you.spell_no >= MAX_KNOWN_SPELLS && !you.has_spell(sp))
+        return "Your head is full of spells already.";
+    const int need = dce_spell_mana_needed(sp);
+    if (get_real_mp(false) < need)
+    {
+        return make_stringf("%s needs %d maximum mana to hold; you have %d. "
+                            "Intelligence raises it.", spell_title(sp), need,
+                            get_real_mp(false));
+    }
+    return "";
+}
+
+static void _learn(spell_type sp)
+{
+    // Already lent by equipment: it simply stays when the item comes off.
+    if (you.props.exists(GRANTED_KEY))
+        you.props[GRANTED_KEY].get_table().erase(make_stringf("%d", (int)sp));
+    if (!you.has_spell(sp))
+        add_spell_to_memory(sp);
+    you.props["dce_learned_spells"].get_table()[spell_title(sp)] = true;
+}
+
 void dce_tome_read(const item_def &book)
 {
     const vector<spell_type> spells = spells_in_book(book);
     if (spells.empty())
         return;
     const spell_type sp = spells[0];
-    if (you.has_spell(sp))
+    if (!dce_survivor_magic())
     {
-        mprf("You already know %s.", spell_title(sp));
+        if (!you.has_spell(sp) && you.spell_no < MAX_KNOWN_SPELLS
+            && spell_difficulty(sp) <= player_spell_levels())
+        {
+            add_spell_to_memory(sp);
+        }
         return;
     }
+    const string block = dce_spell_learn_block(sp);
+    if (!block.empty())
+    {
+        mpr(block);
+        if (get_real_mp(false) < dce_spell_mana_needed(sp))
+        {
+            // The tome isn't spent: put it back where it lay.
+            item_def copy = book;
+            copy.quantity = 1;
+            copy_item_to_grid(copy, you.pos());
+            mpr("You set the tome down until you can hold what it teaches.");
+        }
+        return;
+    }
+    _learn(sp);
     mprf(MSGCH_INTRINSIC_GAIN, "The tome crumbles as its knowledge settles "
-         "into you: you have learned %s.", spell_title(sp));
-    if (you.spell_no < MAX_KNOWN_SPELLS
-        && spell_difficulty(sp) <= player_spell_levels()
-        && !spell_is_useless(sp, false, true))
-    {
-        add_spell_to_memory(sp);
-        mprf("%s is ready to cast.", spell_title(sp));
-    }
-    else
-    {
-        mprf("You'll need free spell levels to memorise %s; it stays in your "
-             "library until then.", spell_title(sp));
-    }
+         "into you: you have learned %s. It's yours for good.", spell_title(sp));
+    dsys_note_action("magic");
     dce_guide_topic("skills");
+}
+
+/// Ordinary spellbooks found in the dungeon teach a survivor every spell
+/// they can hold; the rest wait in the library until their mana grows.
+void dce_spellbook_read(const vector<spell_type> &spells)
+{
+    if (!dce_survivor_magic())
+        return;
+    for (spell_type sp : spells)
+    {
+        if (you.has_spell(sp) && !dce_spell_is_loaned(sp))
+            continue;
+        if (!dce_spell_learn_block(sp).empty())
+            continue;
+        _learn(sp);
+        mprf(MSGCH_INTRINSIC_GAIN, "You have learned %s.", spell_title(sp));
+    }
+}
+
+bool dce_spell_is_loaned(spell_type sp)
+{
+    return you.props.exists(GRANTED_KEY)
+           && you.props[GRANTED_KEY].get_table().exists(make_stringf("%d", (int)sp));
+}
+
+static const item_def *_granting_item(spell_type sp)
+{
+    for (const player_equip_entry &e : you.equipment.items)
+    {
+        if (e.melded || e.is_overflow || e.item < 0)
+            continue;
+        const item_def &it = e.get_item();
+        if (it.defined() && it.props.exists(GRANT_KEY)
+            && it.props[GRANT_KEY].get_int() == (int)sp)
+        {
+            return &it;
+        }
+    }
+    return nullptr;
+}
+
+/// Turns until a loaned spell can be cast again (0: ready).
+int dce_spell_cooldown_left(spell_type sp)
+{
+    if (!you.props.exists(SPELL_CD_KEY))
+        return 0;
+    const CrawlHashTable &t = you.props[SPELL_CD_KEY].get_table();
+    const string k = spell_title(sp);
+    if (!t.exists(k))
+        return 0;
+    const int left = t[k].get_int() - you.elapsed_time;
+    return left > 0 ? (left + 9) / 10 : 0;
+}
+
+/// Checked before a cast: false (with a message) while a cooldown runs.
+bool dce_spell_ready(spell_type sp)
+{
+    const int left = dce_spell_cooldown_left(sp);
+    if (!left)
+        return true;
+    mprf("%s is still recharging (%d more turn%s).", spell_title(sp), left,
+         left == 1 ? "" : "s");
+    return false;
+}
+
+/// After a successful cast of a loaned spell: start its item's cooldown.
+void dce_spell_cast(spell_type sp)
+{
+    if (!dce_spell_is_loaned(sp))
+        return;
+    const item_def *it = _granting_item(sp);
+    const int cd = it && it->props.exists(GRANT_CD_KEY)
+                   ? it->props[GRANT_CD_KEY].get_int() : 0;
+    if (cd > 0)
+        you.props[SPELL_CD_KEY].get_table()[spell_title(sp)]
+            = you.elapsed_time + cd * 10;
+}
+
+/// Spell power for survivors: individual spell rank adds 5% a rank; a
+/// loaned spell casts at no less than the power its item lends.
+int dce_spell_power(spell_type sp, int power)
+{
+    if (!dce_survivor_magic())
+        return power;
+    power = power * (100 + 5 * dce_spell_rank(sp)) / 100;
+    if (dce_spell_is_loaned(sp))
+        if (const item_def *it = _granting_item(sp))
+            if (it->props.exists(GRANT_POW_KEY))
+                power = max(power, it->props[GRANT_POW_KEY].get_int());
+    return power;
+}
+
+/// Mastery: rank 5 and rank 10 each cut a spell's mana cost by one.
+int dce_spell_mana(spell_type sp, int cost)
+{
+    if (!dce_survivor_magic() || cost <= 1)
+        return cost;
+    const int r = dce_spell_rank(sp);
+    return max(1, cost - (r >= 5) - (r >= 10));
+}
+
+/// Mastery: rank 5 adds a tile of range to ranged spells.
+int dce_spell_range_bonus(spell_type sp)
+{
+    if (!dce_survivor_magic())
+        return 0;
+    return dce_spell_rank(sp) >= 5 ? 1 : 0;
+}
+
+string dce_spell_mastery_text(spell_type sp)
+{
+    const int r = dce_spell_rank(sp);
+    string s = make_stringf("Rank %d: +%d%% power", r, 5 * r);
+    if (r >= 5)
+        s += make_stringf(", -%d mana, +1 range", r >= 10 ? 2 : 1);
+    else
+        s += "; rank 5: -1 mana, +1 range";
+    if (dce_spell_is_loaned(sp))
+    {
+        const item_def *it = _granting_item(sp);
+        const int cd = it && it->props.exists(GRANT_CD_KEY)
+                       ? it->props[GRANT_CD_KEY].get_int() : 0;
+        s += cd ? make_stringf(". Lent by equipment, %d-turn recharge", cd)
+                : ". Lent by equipment";
+    }
+    return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -372,7 +567,7 @@ void dce_equipment_changed()
             continue;
         drop.push_back(kv.first);
         const spell_type spell = static_cast<spell_type>(sp);
-        if (you.spell_library[spell])
+        if (!dce_survivor_magic() && you.spell_library[spell])
             continue; // learned it for real meanwhile
         if (you.has_spell(spell))
         {
@@ -392,8 +587,7 @@ void dce_equipment_changed()
         if (you.spell_no >= MAX_KNOWN_SPELLS)
             continue;
         loaned[key] = true;
-        // The ring holds the spell; it still takes up spell levels while
-        // it's in your head.
+        // The item holds the spell: it takes no room in a survivor's head.
         add_spell_to_memory(spell);
         mprf(MSGCH_INTRINSIC_GAIN, "While you wear it, you can cast %s.",
              spell_title(spell));

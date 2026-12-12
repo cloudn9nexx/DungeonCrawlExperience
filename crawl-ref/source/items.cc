@@ -1482,6 +1482,13 @@ void pickup(bool partial_quantity)
         while (item_is_stationary(env.item[o]))
             o = env.item[o].link;
         pickup_single_item(o, partial_quantity ? 0 : env.item[o].quantity);
+        // A corpse under it is harvested by the same pick-up.
+        for (stack_iterator si(you.pos()); si; ++si)
+            if (si->base_type == OBJ_CORPSES)
+            {
+                dce_harvest_corpse(*si);
+                break;
+            }
     }
     else if (Options.pickup_menu_limit
              && num_items > (Options.pickup_menu_limit > 0
@@ -1840,6 +1847,10 @@ bool move_item_to_inv(int obj, int quant_got, bool quiet)
     item_def &it = env.item[obj];
     const coord_def old_item_pos = it.pos;
 
+    // Goods that belong to someone watching: asked first, theft if taken.
+    if (in_bounds(old_item_pos) && !dce_take_item(it))
+        return true;
+
     bool actually_went_in = false;
     const bool keep_going = _put_item_in_inv(it, quant_got, quiet, actually_went_in);
 
@@ -1881,6 +1892,8 @@ static void _get_book(item_def& it)
             mpr("Unfortunately, you learned nothing new or useful.");
         if (tome)
             dce_tome_read(it);
+        else
+            dce_spellbook_read(spells_in_book(it));
 
         taken_new_item(it.base_type);
 

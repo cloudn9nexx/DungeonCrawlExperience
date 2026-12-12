@@ -319,7 +319,16 @@ static void _write_crawler()
         tiles.json_open_object();
         tiles.json_write_string("id", ids[i]);
         tiles.json_write_string("name", dce_pskill_name(ids[i]));
-        tiles.json_write_int("l", dce_pskill10(ids[i]));
+        // l: permanent rank in tenths (progress toward the next rank as
+        // the fraction); b: worn-equipment bonus; d: discovered.
+        const int rank = dce_pskill_rank(ids[i]);
+        const string prog = dce_skill_progress_text(ids[i]);
+        const int have = atoi(prog.c_str());
+        tiles.json_write_int("l", rank * 10
+            + min(9, have * 10 / max(1, dce_skill_need(rank))));
+        tiles.json_write_int("b", dce_pskill_bonus(ids[i]));
+        tiles.json_write_bool("d", dce_skill_discovered(ids[i]));
+        tiles.json_write_string("prog", prog);
         if (i < uses.size())
             tiles.json_write_string("use", uses[i].second);
         tiles.json_close_object();
@@ -830,6 +839,34 @@ void dce_ui_send_cell_desc(const coord_def &origin, const coord_def &pos)
             const int rank = dce_boss_rank(*mon);
             if (rank)
                 tiles.json_write_string("boss", dce_boss_rank_name(rank));
+            if (dce_use_based_skills())
+            {
+                // Social state: stance, what the crawler has learnt, and
+                // what could be said (dce-social.cc).
+                monster &m = *const_cast<monster *>(mon);
+                const int att = dce_attitude(m);
+                tiles.json_write_int("stance", att);
+                tiles.json_open_array("known");
+                for (const auto &l : dce_inspect_lines(m))
+                {
+                    tiles.json_open_array();
+                    tiles.json_write_string(l.first);
+                    tiles.json_write_string(l.second);
+                    tiles.json_close_array();
+                }
+                tiles.json_close_array();
+                const auto opts = dce_talk_option_lines(m);
+                tiles.json_write_bool("talk", !opts.empty());
+                tiles.json_open_array("talkopts");
+                for (const auto &o : opts)
+                {
+                    tiles.json_open_array();
+                    tiles.json_write_string(o.first);
+                    tiles.json_write_string(o.second);
+                    tiles.json_close_array();
+                }
+                tiles.json_close_array();
+            }
         }
         describe_info inf;
         bool has_stat_desc = false;

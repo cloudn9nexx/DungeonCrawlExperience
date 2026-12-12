@@ -37,24 +37,35 @@ async function until(page, fn, timeout, label) {
   await launcher.getByLabel('New character').fill(name);
   await launcher.getByRole('button', { name: 'Start' }).click();
   await until(page, (s) => s.context === 'start', 240000, 'start');
-  // Character creation: choose option N of each step (different builds per run).
-  for (let i = 0; i < 12; i++) {
+  // Survivor creation: occupation menu (OCC = row index), attribute screen
+  // (accept the occupation's suggestion with Done), civilian skill picks,
+  // review (y). Taps on phones, clicks on desktop.
+  const menuTitle = () => page.evaluate(() => {
+    const d = document.querySelector('iframe.dcss-client')?.contentDocument;
+    const pops = d?.querySelectorAll('.ui-popup'); return pops?.length ? pops[pops.length - 1].textContent : '';
+  });
+  for (let i = 0; i < 40; i++) {
     const s = await dbg(page);
-    if (s.context === 'map') break;
-    const opts = frame().locator('.ui-popup .newgame-choice .button');
-    const n = await opts.count();
-    if (s.context === 'start' && n) {
-      const want = (process.env.BUILD || '').split(',')[i];
-      let o = opts.nth(Math.min(n - 1, Number(pickIdx) + i * 3) % n);
-      if (want) {
-        const named = opts.filter({ hasText: new RegExp(want) }).first();
-        if (await named.count()) o = named;
-      }
-      if (mode === 'phone') { await o.tap(); await page.waitForTimeout(250); await o.tap(); } else await o.click();
-    }
-    await page.waitForTimeout(1200);
+    if (s?.context === 'map') break;
+    const title = await menuTitle();
+    const rows = frame().locator('.ui-popup .menu_contents li.selectable');
+    if (/Before the dungeon took you/.test(title) && await rows.count()) {
+      const o = rows.nth(Number(process.env.OCC ?? pickIdx) % (await rows.count()));
+      console.log('   occupation: ' + (await o.textContent()).trim().slice(0, 60));
+      await tap(o); await page.waitForTimeout(600);
+      if (/Before the dungeon/.test(await menuTitle())) await tap(o);
+    } else if (/What were you good at/.test(title) && await rows.count()) {
+      await tap(rows.first());
+    } else if (/more attribute points? \(a-e add/.test(title)) {
+      await keys('z', 700);
+    } else if (/Enter or y: begin/.test(title)) {
+      await keys('y', 900);
+    } else if (s?.context === 'more') await keys('Enter', 500);
+    await page.waitForTimeout(900);
   }
   let s = await until(page, (x) => x.context === 'map', 60000, 'map');
+  await page.waitForTimeout(2500);
+  for (let i = 0; i < 3; i++) { const ov = page.locator('[data-testid="wt-broadcast"] button, .wt-broadcast button').first(); if (await ov.count() && await ov.isVisible()) await tap(ov); else break; }
   check('character created and on the map', true);
   await shot('start');
 

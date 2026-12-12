@@ -4530,6 +4530,20 @@ static string _player_spell_desc(spell_type spell)
 
     ostringstream description;
 
+    if (dce_survivor_magic())
+    {
+        description << "Your mastery: " << dce_spell_mastery_text(spell)
+                    << " (" << dce_spell_progress_text(spell) << ").";
+        if (!you.has_spell(spell))
+        {
+            description << " Learning it takes " << dce_spell_mana_needed(spell)
+                        << " maximum mana.";
+        }
+        if (const int cd = dce_spell_cooldown_left(spell))
+            description << " Recharging: " << cd << " more turn" << (cd == 1 ? "" : "s") << ".";
+        description << "\n";
+    }
+
     description << "Miscasting this spell causes magic contamination"
                 << (fail_severity(spell) ?
                     " and also " + _miscast_damage_string(spell) : "")

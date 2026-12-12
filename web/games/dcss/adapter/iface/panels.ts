@@ -608,7 +608,9 @@ export class Panels {
     // Permanent skills.
     const learnt = [
       ...view.ui.skills.filter((skill) => skill.level > 0).map((skill) => `${skill.name} ${tenths(skill.effective)}`),
-      ...(c?.pskills ?? []).filter((skill) => skill.l > 0).map((skill) => `${skill.name} ${tenths(skill.l)}`),
+      ...(c?.pskills ?? [])
+        .filter((skill) => skill.l >= 10)
+        .map((skill) => `${skill.name} ${Math.floor(skill.l / 10)}${skill.b ? ` (+${skill.b} worn)` : ''}`),
     ];
     const skills = h('div', {}, [
       this.#section('Permanent skills', `${learnt.length} learnt`),
@@ -819,15 +821,22 @@ export class Panels {
     );
     const native = view.ui.skills.filter((skill) => skill.level > 0 || skill.shown);
     const level = (tenthsValue: number) => (tenthsValue > 0 ? tenths(tenthsValue) : '—');
-    const row = (name: string, value: number, meta: string, progress: number | null, image: string | null) =>
+    const row = (
+      name: string,
+      value: number,
+      meta: string,
+      progress: number | null,
+      image: string | null,
+      found = value > 0,
+    ) =>
       h(
         'div',
-        { class: 'wt-row', 'data-off': value > 0 ? undefined : 'true', 'data-skill': name, style: 'cursor:default' },
+        { class: 'wt-row', 'data-off': found ? undefined : 'true', 'data-skill': name, style: 'cursor:default' },
         [
           image ? h('img', { src: image, alt: '' }) : h('span', { class: 'wt-box-glyph', text: name.charAt(0) }),
           h('span', { class: 'wt-row__main' }, [
             h('span', { class: 'wt-row__name' }, [name, ' ', h('b', { class: 'wt-num', text: level(value) })]),
-            h('span', { class: 'wt-row__meta', text: value > 0 ? meta : `Undiscovered · ${meta}` }),
+            h('span', { class: 'wt-row__meta', text: found ? meta : `Undiscovered · ${meta}` }),
             progress !== null ? h('span', { class: 'wt-progress', style: `--v:${progress / 100}` }, [h('i')]) : null,
           ]),
         ],
@@ -851,10 +860,22 @@ export class Panels {
     const practical = view.ui.crawler?.pskills ?? [];
     if (practical.length) {
       body.append(
-        this.#section('Practical & social', `${practical.filter((skill) => skill.l > 0).length} discovered`),
+        this.#section('Practical & social', `${practical.filter((skill) => skill.d || skill.l > 0).length} discovered`),
       );
       const plist = h('ul', { class: 'wt-list', 'data-testid': 'wt-skills-practical' });
-      for (const skill of practical) plist.append(h('li', {}, [row(skill.name, skill.l, skill.use ?? '', null, null)]));
+      // Ranks are whole numbers; practice toward the next rank is the bar.
+      for (const skill of practical) {
+        const found = Boolean(skill.d) || skill.l > 0;
+        const rank = Math.floor(skill.l / 10);
+        const meta = [
+          found ? `Rank ${rank}${skill.prog ? ` · ${skill.prog} practice` : ''}` : '',
+          skill.b ? `+${skill.b} from equipment` : '',
+          skill.use ?? '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        plist.append(h('li', {}, [row(skill.name, rank * 10, meta, found ? (skill.l % 10) * 10 : null, null, found)]));
+      }
       body.append(plist);
     }
   }

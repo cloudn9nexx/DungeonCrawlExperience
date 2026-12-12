@@ -627,6 +627,27 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
     {
         c = _ra_handle_item(obj.node);
     }
+    else if (msgtype == "ra_talk"
+             && mouse_control::current_mode() == MOUSE_MODE_COMMAND)
+    {
+        // The interface's Talk action on a creature: the game's own
+        // conversation menu; a committed response takes a turn.
+        JsonWrapper x = json_find_member(obj.node, "x");
+        JsonWrapper y = json_find_member(obj.node, "y");
+        c = CK_REDRAW;
+        if (x.node && x->tag == JSON_NUMBER && y.node && y->tag == JSON_NUMBER)
+        {
+            const coord_def p = coord_def((int) x->number_, (int) y->number_)
+                                + m_origin;
+            monster *m = in_bounds(p) ? monster_at(p) : nullptr;
+            if (m && you.can_see(*m))
+            {
+                if (dce_talk_to(*m))
+                    you.turn_is_over = true;
+                c = CK_MOUSE_CMD;
+            }
+        }
+    }
     else if (msgtype == "ra_describe")
     {
         // The interface's inspection panels: a description, no game time.

@@ -1,6 +1,6 @@
 # STATE
 
-_Last updated: 2026-12-12 (branch `ccr-0600f8b0-anwqul`: districts, graded reward boxes, safe rooms, advancement
+_Last updated: 2026-12-12 (branch `ccr-0600f8b0-anwqul`: Floor 1 rework — world graph, survivor creation, use-based skills, social system, survivor magic, crawler interface; earlier: districts, graded reward boxes, safe rooms, advancement
 items, companions, event-driven System; built on `ccr-39aaadc0-8y0edn` 2eba93a; not merged)_
 
 ## Implementation
@@ -32,48 +32,48 @@ items, companions, event-driven System; built on `ccr-39aaadc0-8y0edn` 2eba93a; 
 - Sessions reach the site through personal cloud environment `dungeoncrawlexperience` (exact-host allowlist;
   add each new preview host before testing it).
 
-## Crawler interface (branch `worktree-agent-a022642c86bca9f4b`, on 0df468e; not pushed, not merged)
-Replaces the WebTiles sidebar, message pane, old HUD/RPG sheets (`adapter/hud.ts`, `adapter/rpg.ts` removed) and
-the shell's header/rails/dock with an interface drawn by the adapter (`web/games/dcss/adapter/iface/`).
-- Engine data: `crawl-ref/source/dce-ui.cc` (new; read-only accessors, nothing written to saves) adds to the
-  `ui` message: crawler (occupation, race, class, five attributes, banked points, floor, district, safe room,
-  practical/social skills), visited/known district graph, companions, contracts, item rarity/slots/box grade;
-  `ra_events` (damage/heal/death/boss/trap and terrain changes/box openings) from monster health and map diffs;
-  `ra_describe` replies (item and creature descriptions from the game's own describe code; no game time).
-  `tileweb.cc` calls it. No hooks in gameplay files.
-- Desktop: top bar (level, floor, district, XP, panel tabs), left (portrait, HP/MP, attributes, statuses,
-  points), centre dungeon, right (district map, objectives, companions, in view), bottom (feed, contextual
-  actions, 8 quick slots). Phone: compact HUD, ticker, dungeon, actions, 6 quick slots, Bag/Hero/Powers/Map/More.
-  Panels (bag, underfoot, hero, skills, powers, map, feats, comms, more) take no game time. Creature/cell
-  inspection by tap or the In view list. Three announcement levels (feed, banners, broadcast/box overlays).
-  Effects from engine events; animations setting full/reduced/off (+ prefers-reduced-motion).
-- Fonts: Barlow Condensed (OFL, @fontsource) for headings.
-- Verified locally (Playwright Chromium, `pnpm preview`, desktop 1440x900, phone 390x844 and 360x740 with touch):
-  creation menus, panels, inspection, achievement broadcast, banners. Bots died before reaching a safe room with
-  a box: the box overlay was only seen with a synthetic event (`debug.presentEvents`), not opened in play.
-  `web/e2e/*.spec.ts` still target the old dock/HUD (stale; not run in CI).
+## Floor 1 rework on `ccr-0600f8b0-anwqul` (from 9b5be2c; Floor 2+ paused by owner; not merged)
+Scope: Floor 1 only. Later floors are sealed (stairwells down refuse). Save minor `TAG_MINOR_DCE_FLOOR1`.
+Implemented (engine `crawl-ref/source/dce-*.cc`, hooks in native files; interface `web/games/dcss/adapter/iface/`):
+- World (`dce-world.cc`): Floor 1 = 6 districts incl. Crawler Settlement and Scrapyard, 12+ maps, spanning tree +
+  at least two independent loops, two optional side locations (one tier 3), two sealed stairwells down,
+  arrival shaft. Passages return to their own entrance. Levels persist (DCSS level saves).
+- Survivor creation (`dce-crawler.cc`, `survivor.yaml`): 14 occupations (Spec 01 attributes, skills,
+  possessions), 50-point split (6-14), civilian picks two rank-2 skills, review screen. Human, class Unassigned.
+  Five attributes with base/equipment/temporary/effective values; Spec 01 formulas (CON HP/regen/poison, INT =
+  base mana, DEX ranged delay, STR displacement, CHA prices/social/companion capacity). 3 banked points/level.
+- Skills (`dce-skills.cc`): use-based practice for survivors (no kill-XP allocation), 12+8R+2R² curve, cap 15,
+  per-foe caps (12/36), practical/social roster, discovery, potions keep proportional progress, equipment bonus
+  separate from permanent rank, practical check 70+5(attr-10)+6·rank-difficulty clamped 5-95.
+- Practical (`dce-actions.cc`, `dce-supplies.cc`, `dce-saferoom.cc`): field dressing (20/30 aut, interrupted
+  by damage), antidote, repair (2 scrap, 30 aut), electronic bypass (30 aut, Difficult, no unchanged retry),
+  trap disarm/recovery, remote detonation, harvesting/salvaging (+5%/rank, meat), cooking at a workbench
+  (ration: 3 HP, regen buff), athletics/break free, performance distract/encourage, guide lessons (12 practice,
+  max 2 per teacher and skill), rank-5 milestones (Stunning Strike, Braced Thrust, Shield Bash, Feint,
+  Demoralize, Read Intent, Counteroffer, Enhanced Field Treatment, Intact Trap Recovery, Remote Detonation).
+- Social (`dce-social.cc`, Spec 02): intelligence classes, attitudes (hostile/wary/neutral/friendly/allied/
+  surrendered), relationships -100..100, faction instances per district, territory warnings (3-turn window),
+  Talk menu (skill, likelihood words, cost, range; opening is free), parley, information about real places,
+  tolls, passage, deception, intimidation, surrender (XP once), recruitment, restitution, witnesses and reports,
+  owned goods and theft (asked first; theft offence and 25 + value debt), no unchanged retries. Generated
+  encounters: warren/orc/gnoll toll sentry on a real passage, wounded beast, locked lab (bypass/terminal).
+- Companions (`dce-companion.cc`): CHA capacity, calm (Standard) then bond (Difficult) per Spec 02 threshold,
+  strays skip calming, survivor/mercenary/surrendered recruitment, mercenary contract (30 gold) ends with the
+  floor. Existing advancement, carrier and feeding unchanged.
+- Magic (`dce-advance.cc`): survivors' spells take no spell levels; a tome teaches if maximum mana >= spell
+  level x 5 (DCE calibration), otherwise it stays on the floor; dungeon spellbooks teach what fits; spell
+  scrolls give one cast; equipment lends a spell only while worn, with its own power and recharge (kept across
+  re-equipping); individual spell rank by casting at real foes: +5% power/rank, rank 5: -1 mana and +1 range,
+  rank 10: another -1 mana. Old tomes lie in the Bone Yard and Sunken Ruins.
+- Interface: desktop (top bar, left attributes, centre dungeon, right district map/objectives/companions,
+  feed/actions/8 slots) and phone (HUD, 6 slots, Bag/Hero/Powers/Map/More) drawn by the adapter; creature
+  inspection with attitude, known facts and a Talk button (`ra_talk`); skills panel shows ranks, practice and
+  equipment bonus; Barlow Condensed (OFL). Panels take no game time.
+Verified: see "Floor 1 verification" below. Not done: companion rescale/species growth (awaiting the companion
+specification), Instruction by teaching NPCs/companions, character name/appearance step beyond the launcher
+name, cooking/terminal/supply artwork (workbench and statue tiles stand in), web `e2e/*.spec.ts` (stale).
 
-## Work in progress on `ccr-0600f8b0-anwqul` (rework from 141260e; PAUSED by owner 2026-12-12)
-Owner stopped Floor 2+ work to refocus on Floor 1; no further implementation until the new Floor 1 direction.
-Committed unfinished; native console build links; NOT run, NOT browser-built, NOT verified; console suite and
-browser bot not updated for it (they still expect the old depth structure and species/background start).
-- `dce-world.cc`: per-game floor graph in `you.props["dce_world"]`: districts on a 3x3 grid, 1-3 maps each,
-  spanning tree + loops, optional dead ends, tunnel/road/waterway/crawlway/street links, two descents per floor,
-  landings, boss/borough/city/province/pit/guild map flags. D-branch levels are storage only (`brdepth[D]` = map
-  count, MAX_BRANCH_DEPTH 60); monster/vault depth translated from floor + BFS tier (`dce_gen_place`, mon-pick,
-  mapdef, dungeon/tags absdepth). Passages placed on builder stairs (`dce_world_place_links`), traversed via
-  stairs.cc/files.cc/main.cc hooks to the matching entrance; descending deletes the previous floor's levels.
-- `dce-district.cc`: old linear plan removed; boss encounters by family (leader rally, pack howl, fungal
-  heal/spores, mech shield/water/electric weakness, undead raising, hive spawning), retinue collapse on death,
-  city boss reveals the floor's major bosses.
-- `dce-crawler.cc` + `dat/jobs/survivor.yaml` (JOB_SURVIVOR) + newgame.cc: human survivor start with 10
-  occupations; CON/CHA added to STR/DEX/INT; 3 banked points per level (ABIL_DCE_ALLOCATE, locked until guild);
-  attribute effects in player.cc/player-act.cc (HP, INT mana, regen, poison, ranged speed, AC%); guild options
-  built from skills/deeds (brawler, sapper, trader + native jobs); shop selling, trader prices, courier contracts.
-- Save minor `TAG_MINOR_DCE_WORLD` added. Not started: magic rework, companion rescale, Floor 3 quests.
-- Known open issue: the occupation menu did not accept the first keypress in the console harness (uninvestigated).
-
-## Dungeon structure branch `ccr-0600f8b0-anwqul` (not merged; preview `site-ccr-0600f8b0-anwqul`)
+## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,
 `dat/mons/safe-room-guide.yaml`. Save minor `TAG_MINOR_DCE_DISTRICTS` (enums appended).
 Implemented:

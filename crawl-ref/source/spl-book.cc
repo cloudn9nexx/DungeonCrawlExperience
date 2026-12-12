@@ -7,6 +7,7 @@
 
 #include "options.h"
 #include "spl-book.h"
+#include "dsystem.h"
 #include "book-data.h"
 
 #include <algorithm>
@@ -1043,7 +1044,16 @@ static bool _learn_spell_checks(spell_type specspell, bool wizard = false)
         return false;
     }
 
-    if (you.experience_level < spell_difficulty(specspell) && !wizard)
+    if (dce_survivor_magic() && !wizard)
+    {
+        const string block = dce_spell_learn_block(specspell);
+        if (!block.empty())
+        {
+            mpr(block);
+            return false;
+        }
+    }
+    else if (you.experience_level < spell_difficulty(specspell) && !wizard)
     {
         mpr("You're too inexperienced to learn that spell!");
         return false;

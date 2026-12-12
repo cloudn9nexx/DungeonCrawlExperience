@@ -94,9 +94,11 @@ item_def dce_make_supply(const string &kind, int n)
 
 void dce_give_supply(const string &kind, int n)
 {
-    if (n > 0)
-        dce_merge_into_pack(dce_make_supply(kind, n), true)
-        || move_item_to_grid(nullptr, you.pos());
+    if (n <= 0)
+        return;
+    item_def it = dce_make_supply(kind, n);
+    if (!dce_merge_into_pack(it, true) && !move_item_to_inv(it, true))
+        copy_item_to_grid(it, you.pos());
 }
 
 int dce_supply_count(const string &kind)

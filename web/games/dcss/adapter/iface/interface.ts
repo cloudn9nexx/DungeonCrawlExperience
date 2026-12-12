@@ -1199,6 +1199,7 @@ export class CrawlerInterface {
           fireAt: (x, y) => void this.#fireAt(x, y),
           treat: treat && treatKey ? () => this.#host.send('ra_item', { slot: treat.slot, key: treatKey }) : null,
           command: () => this.#host.command('key:t'),
+          talk: (x, y) => this.#host.send('ra_talk', { x, y }),
           canFire: !!view.player.quiver_available,
           close: () => this.#closeInspect(),
         },

@@ -799,7 +799,9 @@ void dce_occupation_first_turn()
     if (you.props.exists("dce_occ_treats"))
     {
         you.props.erase("dce_occ_treats");
-        dce_merge_into_pack(dce_make_treat(3), true);
+        item_def treats = dce_make_treat(3);
+        if (!dce_merge_into_pack(treats, true) && !move_item_to_inv(treats, true))
+            copy_item_to_grid(treats, you.pos());
     }
     if (you.props.exists("dce_occ_materials"))
     {
@@ -1452,7 +1454,11 @@ bool dce_try_dismantle(const coord_def &p)
          name.c_str());
     if (coinflip())
     {
-        dce_merge_into_pack(dce_make_trap_kit(1), false);
+        {
+            item_def kit = dce_make_trap_kit(1);
+            if (!dce_merge_into_pack(kit, false) && !move_item_to_inv(kit, true))
+                copy_item_to_grid(kit, you.pos());
+        }
         mpr("Its trigger still works: you have a spike trap kit.");
     }
     you.turn_is_over = true;
@@ -1471,10 +1477,21 @@ bool dce_try_dismantle(const coord_def &p)
 /// What a merchant pays for an item: under a third of its value (Charisma
 /// and a trader's knack raise that), and never more than half of what was
 /// paid for it, so buying to resell never pays.
+/// A merchant's negotiated discount (and sale bonus), percent; 0 if none.
+int dce_haggle_percent(const coord_def &shop_pos)
+{
+    const string k = make_stringf("%d,%d", shop_pos.x, shop_pos.y);
+    return env.properties.exists("dce_haggle")
+           && env.properties["dce_haggle"].get_table().exists(k)
+           ? env.properties["dce_haggle"].get_table()[k].get_int() : 0;
+}
+
 int dce_sale_price(const item_def &item)
 {
     const int value = item_value(item, item.is_identified());
     int price = value * 30 / 100 * dce_price_percent(false) / 100;
+    if (const shop_struct *sh = shop_at(you.pos()))
+        price = price * (100 + dce_haggle_percent(sh->pos)) / 100;
     if (item.props.exists("dce_paid"))
         price = min(price, item.props["dce_paid"].get_int() / 2);
     return max(0, price);
@@ -1621,7 +1638,19 @@ int dce_shop_counter(shop_struct &shop)
     acts.push_back("buy");
     menu.add_entry(new MenuEntry("Sell", MEL_ITEM, 1, key++));
     acts.push_back("sell");
-    if (dce_class() == "trader")
+    if (dce_use_based_skills() && !dce_haggle_percent(shop.pos))
+    {
+        const string ctx = make_stringf("haggle:%d,%d", shop.pos.x, shop.pos.y);
+        const int chance = dce_check_chance("negotiation", DIFF_STANDARD, -5, DCE_CHA);
+        menu.add_entry(new MenuEntry(make_stringf(
+            "Haggle for better prices <darkgrey>[Negotiation, %s; one action; "
+            "%d%% off buying and on top of selling if it works]</darkgrey>%s",
+            dce_likelihood(chance), min(20, 5 + dce_pskill("negotiation")),
+            dce_check_blocked(ctx, "negotiation", -5, DCE_CHA)
+                ? " <red>(already refused)</red>" : ""), MEL_ITEM, 1, key++));
+        acts.push_back("haggle");
+    }
+    if (dce_class() == "trader" || dce_use_based_skills())
     {
         menu.add_entry(new MenuEntry("Courier contracts", MEL_ITEM, 1, key++));
         acts.push_back("contract");
@@ -1632,6 +1661,51 @@ int dce_shop_counter(shop_struct &shop)
     const int idx = sel[0]->hotkeys[0] - 'a';
     if (idx < 0 || idx >= (int)acts.size() || acts[idx] == "buy")
         return 0;
+    if (acts[idx] == "haggle")
+    {
+        const string ctx = make_stringf("haggle:%d,%d", shop.pos.x, shop.pos.y);
+        if (dce_check_blocked(ctx, "negotiation", -5, DCE_CHA))
+        {
+            mpr("The merchant already said no, and nothing has changed.");
+            return 0;
+        }
+        you.turn_is_over = true;
+        if (dce_check("negotiation", DIFF_STANDARD, -5, ctx, true, DCE_CHA))
+        {
+            const int pct = min(20, 5 + dce_pskill("negotiation"));
+            env.properties["dce_haggle"].get_table()[
+                make_stringf("%d,%d", shop.pos.x, shop.pos.y)] = pct;
+            mprf("The merchant sighs. \"Fine. %d%% for you, and don't tell "
+                 "anyone.\"", pct);
+        }
+        else
+        {
+            mpr("The merchant folds their arms. \"Prices are prices.\"");
+            // Counteroffer (Negotiation 5): one revised offer, sweetened with
+            // real goods. Not a free reroll: it costs, and it's once.
+            const string cctx = ctx + ":counter";
+            if (dce_pskill_rank("negotiation") >= 5 && you.gold >= 15
+                && !you.props["dce_counteroffers"].get_table().exists(cctx)
+                && yesno(make_stringf("Counteroffer: put 15 gold on the table "
+                         "up front for the same deal? (Negotiation, %s)",
+                         dce_likelihood(dce_check_chance("negotiation",
+                             DIFF_STANDARD, 15, DCE_CHA))).c_str(), true, 'n'))
+            {
+                you.props["dce_counteroffers"].get_table()[cctx] = true;
+                you.del_gold(15);
+                if (dce_check("negotiation", DIFF_STANDARD, 15, cctx, true, DCE_CHA))
+                {
+                    const int pct = min(20, 5 + dce_pskill("negotiation"));
+                    env.properties["dce_haggle"].get_table()[
+                        make_stringf("%d,%d", shop.pos.x, shop.pos.y)] = pct;
+                    mprf("The merchant pockets the gold. \"%d%% it is.\"", pct);
+                }
+                else
+                    mpr("The merchant pockets the gold anyway. \"Thanks.\"");
+            }
+        }
+        return 0;
+    }
     if (acts[idx] == "sell")
         _sell_items(shop);
     else

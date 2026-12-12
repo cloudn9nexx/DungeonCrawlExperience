@@ -83,7 +83,10 @@ static int _shop_get_item_value(const item_def& item, int greed, bool id)
 
 int item_price(const item_def& item, const shop_struct& shop)
 {
-    return _shop_get_item_value(item, shop.greed, shoptype_identifies_stock(shop.type));
+    const int base = _shop_get_item_value(item, shop.greed,
+                                          shoptype_identifies_stock(shop.type));
+    // A price negotiated with this merchant (Negotiation).
+    return max(1, base * (100 - dce_haggle_percent(shop.pos)) / 100);
 }
 
 // This probably still needs some work. Rings used to be the only

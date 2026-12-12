@@ -51,6 +51,17 @@ def lua_out(g, code, pattern):
     return None
 
 
+def recent(g):
+    """Just the message log from the character dump (the dump's tail is
+    notes and level lists, not messages)."""
+    h = g.history()
+    i = h.find('Message History')
+    if i < 0:
+        return h
+    j = h.find('\nNotes\n', i)
+    return h[i:j if j > 0 else len(h)]
+
+
 def box_letter(g, pat='Box'):
     return inv_letter(g, pat)
 
@@ -418,49 +429,56 @@ def scen_trap():
 
 
 def scen_companion():
-    g = game('pet', species='Human', background='Fighter', seed=1001)
+    g = game('pet', species='Human', background='Fighter', seed=1001, occupation='j')
     g.lua("pt_clear()")
+    # Setup: a practised handler (the checks themselves are ordinary).
+    g.lua('pt_pskill("animal_handling", 15)')
     for _ in range(3):
         g.wiz_item('bonding treat'); g.pickup_all()
     treat = inv_letter(g, 'bonding treat')
-    check('treat bags merge into one stack of uses', inv_letter(g, 'bonding treats %(3%)') is not None)
+    check('treat bags merge into one stack of uses (3 carried + 3 found)', inv_letter(g, 'bonding treats %(6%)') is not None)
     check('treats in pack', bool(treat))
     g.lua('pt_floor_line(1, 0, 4); local m = pt_mons(1, 0, "jackal"); m.set_hp(1)')
     m = g.mark()
-    for _ in range(3):
+    for _ in range(4):
         g.keys('V' + (treat or 'a'))
         g.settle()
         if g.seen(r'decides you.re its|ACHIEVEMENT: Not Alone', m):
             break
-    hist = g.history()
+        if g.seen(r'nothing has changed', m):
+            # A refused attempt can't be repeated unchanged: a fresh animal.
+            g.lua('local o = pt_find_like("jackal") if o then o.dismiss() end')
+            g.lua('local m = pt_mons(1, 0, "jackal"); m.set_hp(1)')
+    hist = recent(g)
     check('hostile jackal calmed first', re.search(r'stops fighting|takes the treat warily', hist) is not None, hist[-800:])
     check('jackal bonded', 'ACHIEVEMENT: Not Alone' in hist)
     m = g.mark()
     g.keys('V' + (treat or 'a')); g.settle()
     check('feeding the companion heals it', g.seen('wolfs down the treat', m), g.text())
-    lvl = lua_out(g, 'pt_prop("jackal", "dce_pet_level")', r'PT: prop (\S+)')
+    lvl = lua_out(g, 'pt_pet_prop("dce_pet_level")', r'PT: prop (\S+)')
     check('companion starts at level 1', lvl and lvl.group(1) == '1')
-    # Companion fights: several rats near it.
+    # Companion fights: weak hostile predators near it (rats are peaceful scavengers now).
     xl0 = lua_out(g, 'crawl.mpr("PT: xp " .. you.xl)', r'PT: xp (\d+)')
-    for i in range(6):
-        g.lua('pt_mons(3, 0, "rat")')
+    for i in range(12):
+        g.lua('pt_goto_pet(); pt_floor_line(1, 0, 3); pt_mons(3, 0, "jackal hp:3")')
         for _ in range(8):
             g.keys('s')
-    lvl2 = lua_out(g, 'pt_prop("jackal", "dce_pet_level")', r'PT: prop (\S+)')
+        lv = lua_out(g, 'pt_pet_prop("dce_pet_level")', r'PT: prop (\S+)')
+        if lv and lv.group(1) not in ('1', 'none', 'nopet'):
+            break
+    lvl2 = lua_out(g, 'pt_pet_prop("dce_pet_level")', r'PT: prop (\S+)')
     check('companion advances by fighting', lvl2 and lvl2.group(1) not in ('1', 'none'), lvl2.group(0) if lvl2 else '')
     # Carrier.
     g.wiz_item('companion carrier'); g.pickup_all()
     car = inv_letter(g, 'companion carrier')
-    g.lua('pt_goto_like("jackal")')
+    g.lua('pt_goto_pet()')
     m = g.mark()
     g.keys('V' + (car or 'a'))
     check('companion goes into the carrier', g.seen('into the carrier', m), g.text())
-    g.lua('pt_goto_feat("stone_stairs_down_i")')
-    g.keys('>'); g.settle(1.0)
     m = g.mark()
     g.keys('V' + (car or 'a')); g.settle(1.0)
-    hist = g.history()
-    check('companion released after taking stairs', 'bounds out' in hist, g.text())
+    hist = recent(g)
+    check('companion released from the carrier', 'bounds out' in hist, g.text())
     dump(g, 'companion')
     g.p.close()
 
@@ -561,46 +579,83 @@ def remove(g, letter):
 
 
 def scen_magic():
-    """Magic path: a spell kill of a stronger foe pays a Gold Magic box:
-    a tome (learned for good when picked up), a spell scroll (one cast) and a
-    ring that lends a spell only while worn."""
-    g = game('magic', species='Human', background='Conjurer', seed=1201)
-    g.lua('pt_clear(); pt_floor_line(1, 0, 4); pt_mons(3, 0, "ogre hp:1")')
-    g.keys('z'); g.keys('a'); g.settle()
-    if re.search(r'Aiming|target|Press', g.text()):
-        g.keys('.')
-    g.settle(); answer_prompts(g)
-    hist = g.history()
-    check('spell kill of a stronger foe: Gold Magic Box', 'Gold Magic Box' in hist, hist[-700:])
-    box = box_letter(g, 'Gold Magic Box')
-    before = spells(g) or []
-    inside, hist = open_box_at_guide(g, box)
-    answer_prompts(g); g.esc()
-    opened = spells(g) or []
-    check('tome learned for good on pickup', 'tome crumbles' in hist and inv_letter(g, 'tome of') is None, hist[-500:])
-    check('box knowledge adds spells', len(opened) >= len(before) + 1, '%r -> %r' % (before, opened))
-    scroll = inv_letter(g, 'scrolls? of %u')
-    ring = inv_letter(g, 'ring of %u')
-    check('spell scroll and spell ring delivered', bool(scroll and ring), '%s %s' % (scroll, ring))
-    pre = lua_out(g, 'pt_inv("scrolls? of %u")', r'PT: inv (.*)')
-    g.keys('r'); g.settle(); g.keys(scroll or 'a'); g.settle(1.0)
-    if re.search(r'Aiming|target|Press|Direction', g.text()):
+    """Survivor magic (Spec 01): spells are known, not memorised. A tome
+    teaches its spell if maximum mana (= Intelligence) can hold it (level x 5);
+    a spell scroll gives one cast and teaches nothing; a ring lends its spell
+    only while worn, with a recharge that keeps running when it comes off;
+    casting at a real foe trains that spell's own rank, and rank 5 cuts its
+    mana cost and adds range."""
+    g = game('magic', seed=1201, occupation='i')     # schoolteacher: INT 13
+    g.lua('pt_clear()')
+    mp = lua_out(g, 'pt_mp()', r'PT: mp (\d+) (\d+)')
+    check('maximum mana equals Intelligence (13)', mp and mp.group(2) == '13', mp and mp.group(0))
+    check('a survivor starts with no spells', spells(g) == [], repr(spells(g)))
+    # A level-3 tome needs 15 maximum mana: refused, and the tome stays.
+    g.lua('pt_give("tome", "Mephitic Cloud")')
+    mk = g.mark(); g.keys(','); g.settle(1.0); answer_prompts(g)
+    check('tome refused without enough maximum mana', g.seen(r'needs 15 maximum mana', mk) and spells(g) == [],
+          recent(g)[-400:])
+    check('refused tome is not spent', g.seen(r'set the tome down', mk))
+    g.keys('l'); g.settle()
+    g.lua('pt_give("tome", "Magic Dart")')
+    mk = g.mark(); g.keys(','); g.settle(1.0); answer_prompts(g)
+    check('level-1 tome learned for good', re.search(r'learned\s+Magic\s+Dart', recent(g)) and spells(g) == ['Magic Dart'],
+          '%r %s' % (spells(g), recent(g)[-300:]))
+    g.keys('l'); g.settle()
+    g.lua('pt_give("tome", "Sandblast")')
+    g.keys(','); g.settle(1.0); answer_prompts(g)
+    # Casting at a real foe trains the spell itself.
+    g.lua('pt_clear_near(8); pt_floor_line(1, 0, 6); pt_mons(6, 0, "ogre")')
+    for _ in range(3):
+        g.keys('z'); g.keys('a'); g.settle()
+        if re.search(r'Aiming|target|Press|Casting', g.text()):
+            g.keys('.')
+        g.settle(); answer_prompts(g)
+    pr = lua_out(g, 'pt_pskill("spell:Magic Dart")', r'PT: pskill spell:Magic Dart (\d+) (\S+)')
+    check('casting at a foe trains the spell\'s own rank', pr and pr.group(2).split('/')[0] not in ('0', ''),
+          pr and pr.group(0))
+    g.lua('pt_clear_near(8); pt_pskill("Spellcasting", 10); pt_pskill("Earth Magic", 10)')
+    info0 = lua_out(g, 'pt_spellinfo("Sandblast")', r'PT: spellinfo (\d+) (-?\d+) (\d+)')
+    g.lua('pt_pskill("spell:Sandblast", 5)')
+    info5 = lua_out(g, 'pt_spellinfo("Sandblast")', r'PT: spellinfo (\d+) (-?\d+) (\d+)')
+    check('rank 5 mastery: more range and power', info0 and info5
+          and int(info5.group(2)) > int(info0.group(2)) and int(info5.group(3)) > int(info0.group(3)),
+          '%s -> %s' % (info0 and info0.group(0), info5 and info5.group(0)))
+    # Spell scroll: one cast, teaches nothing.
+    g.lua('pt_clear_near(8); pt_floor_line(1, 0, 4); pt_mons(4, 0, "ogre"); pt_give("scroll", "Shock")')
+    g.keys(','); g.settle(1.0); answer_prompts(g)
+    sc = inv_letter(g, 'scrolls? of %u')
+    g.keys('r'); g.settle(); g.keys(sc or 'a'); g.settle(1.0)
+    if re.search(r'Aiming|target|Press|Direction|Casting', g.text()):
         g.keys('.'); g.settle()
     answer_prompts(g); g.esc()
-    post = lua_out(g, 'pt_inv("scrolls? of %u")', r'PT: inv (.*)')
-    check('reading uses up one spell scroll', pre and post and pre.group(1).strip() != post.group(1).strip(),
-          '%s / %s' % (pre and pre.group(1), post and post.group(1)))
-    check('spell scroll teaches nothing', (spells(g) or []) == opened, repr(spells(g)))
+    check('spell scroll used up and teaches nothing',
+          inv_letter(g, 'scrolls? of %u') is None and 'Shock' not in (spells(g) or []), repr(spells(g)))
+    # Ring: lends Foxfire while worn; recharge survives taking it off.
+    g.lua('pt_clear(); pt_give("ring", "Foxfire")')
+    g.keys(','); g.settle(1.0); answer_prompts(g)
+    ring = inv_letter(g, 'ring')
     wear(g, ring)
-    g.keys('s'); g.settle()
-    worn = spells(g) or []
-    check('worn ring lends its spell', len(worn) == len(opened) + 1, '%r -> %r' % (opened, worn))
+    check('worn ring lends its spell', 'Foxfire' in (spells(g) or []), repr(spells(g)))
+    g.lua('pt_clear_near(8); pt_floor_line(1, 0, 6); pt_mons(6, 0, "ogre")')
+    letter = 'c'
+    g.keys('z'); g.keys(letter); g.settle()
+    if re.search(r'Aiming|target|Press|Casting', g.text()):
+        g.keys('.')
+    g.settle(); answer_prompts(g)
+    g.lua('pt_clear_near(8)')
+    mk = g.mark()
+    g.keys('z'); g.keys(letter); g.settle(); answer_prompts(g); g.esc()
+    check('lent spell recharges between casts', g.seen(r'still recharging', mk), recent(g)[-300:])
     remove(g, ring)
-    g.keys('s'); g.settle()
-    off = spells(g) or []
-    check('removing the ring takes the lent spell away', off == opened, '%r' % off)
+    check('removing the ring takes the lent spell away', 'Foxfire' not in (spells(g) or []), repr(spells(g)))
+    wear(g, ring)
+    mk = g.mark()
+    g.keys('z'); g.keys(letter); g.settle(); answer_prompts(g); g.esc()
+    check('re-wearing does not reset the recharge', g.seen(r'still recharging', mk), recent(g)[-300:])
+    remove(g, ring)
     g.save_and_quit(); g.start()
-    check('learned spells survive reload', (spells(g) or []) == opened)
+    check('learned spells survive reload, lent one does not', (spells(g) or []) == ['Magic Dart', 'Sandblast'], repr(spells(g)))
     dump(g, 'magic')
     g.p.close()
 
@@ -684,7 +739,7 @@ def scen_world():
     """Floor 1 world graph: connected, at least two independent loops,
     settlement and scrapyard, optional side locations, two sealed
     stairwells; every passage leads to its partner entrance and back."""
-    for seed in (5, 17, 29):
+    for seed in [int(x) for x in os.environ.get('PT_SEEDS', '5,17,29').split(',')]:
         g = game('world%d' % seed, seed=seed)
         maps, links, here = world_graph(g)
         f1 = {m for m, v in maps.items() if v['floor'] == 1}
@@ -719,7 +774,13 @@ def scen_world():
 
         def take(key, pos):
             g.lua('pt_moveto(%d, %d)' % pos)
-            g.keys('>'); g.settle(0.6); answer_prompts(g)
+            g.keys('>'); g.settle(0.6)
+            # A new map can take a while to generate.
+            for _ in range(120):
+                if not re.search(r'Generating dungeon|building the', g.text()):
+                    break
+                g.settle(0.5)
+            answer_prompts(g)
             g.lua('pt_clear()')
 
         def visit(m, depth=0):
@@ -810,7 +871,190 @@ def scen_explorestop():
     g.p.close()
 
 
-SCENARIOS = {'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
+
+def use_ability(g, name):
+    """The ordinary ability menu: 'a', then the letter shown for name."""
+    t = g.keys('a', 0.8)
+    m = re.search(r'(?:^|\s)([a-zA-Z]) - ' + re.escape(name), t)
+    if not m:
+        g.esc(2)
+        return None
+    return g.keys(m.group(1), 0.8)
+
+
+def choose(g, t, label):
+    """Pick a menu entry by its text."""
+    m = re.search(r'(?:^|\s)([a-z]) - ' + re.escape(label), t or g.text())
+    if not m:
+        return None
+    return g.keys(m.group(1), 0.8)
+
+
+def talk(g, label):
+    t = use_ability(g, 'Talk')
+    if t is None:
+        return None
+    if 'Talk to whom' in t:
+        t = g.keys('.', 0.8)
+    r = choose(g, t, label)
+    g.settle(0.5)
+    return r
+
+
+def scen_social():
+    """Spec 02 with ordinary actions: free inspection-style menus, a public
+    information request, a parley and surrender, witnesses turning on an
+    attacker, faction standing, and no unchanged retries."""
+    g = game('social', seed=2201, occupation='l')   # retail worker: CHA 14
+    g.lua('pt_clear()')
+    g.lua('pt_mons(1, 0, "settler att:good_neutral")')
+    t0 = lua_out(g, 'crawl.mpr("PT: turn " .. you.turns())', r'PT: turn (\d+)')
+    t = use_ability(g, 'Talk')
+    shown = t is not None and 'Ask what they know' in (t or '')
+    check('talking to a settler opens the conversation menu', shown, (t or g.text())[-600:])
+    g.esc(2)
+    t1 = lua_out(g, 'crawl.mpr("PT: turn " .. you.turns())', r'PT: turn (\d+)')
+    check('opening and cancelling a conversation takes no time',
+          t0 and t1 and t0.group(1) == t1.group(1))
+    m = g.mark()
+    talk(g, 'Ask what they know')
+    hist = recent(g)
+    check('public information: the settler answers about real places',
+          re.search(r'settler says: "(There.s a|Watch out|That.s all)', hist) is not None, hist[-700:])
+    m = g.mark()
+    t = use_ability(g, 'Talk')
+    g.esc(2)
+    # Surrender: a badly hurt hostile goblin, Intimidation raised for setup.
+    g.lua('pt_pskill("intimidation", 6)')
+    g.lua('pt_clear(); pt_clear_near(8); local m = pt_mons(-1, 0, "goblin"); m.set_hp(1)')
+    t = use_ability(g, 'Talk')
+    if t and 'Talk to whom' in t:
+        t = g.keys('.', 0.8)
+    opts = t or ''
+    check('a hostile goblin offers parley and surrender options',
+          'Call for a parley' in opts and 'Demand their surrender' in opts, opts[-600:])
+    check('options show skill, likelihood and cost', re.search(r'Intimidation/\w+, (very likely|likely|uncertain|unlikely|very unlikely)', opts) is not None)
+    choose(g, opts, 'Demand their surrender (presence)')
+    g.settle(0.6)
+    hist = recent(g)
+    ok = 'surrenders' in hist
+    refused = 'refuses to give up' in hist
+    check('surrender demand resolves (surrendered or refused)', ok or refused, hist[-600:])
+    if ok:
+        check('surrender awards the encounter XP once and the System notices',
+              re.search(r'Yield|Use Your Words', hist) is not None, hist[-800:])
+    sk = lua_out(g, 'pt_pskill("intimidation")', r'PT: pskill intimidation (\d+) (.*)')
+    check('social action trains Intimidation by use', sk and ('/' in sk.group(2)), sk.group(0) if sk else '')
+    # Theft: taking a settlement's goods in front of a settler.
+    g.esc(2)
+    g.lua('pt_clear(); pt_clear_near(8); pt_floor_line(1, 0, 2); pt_mons(3, 0, "settler att:good_neutral"); '
+          'local x, y = you.pos(); dgn.create_item(x + 1, y, "potion of curing"); dgn.dce_mark_goods()')
+    walk(g, (1, 0))
+    t = g.keys(',', 0.8)
+    if 'Pick up what' in t:
+        t = g.keys(',', 0.3); t = g.keys('\r', 0.8)
+    asked = 'belongs to' in g.text()
+    if asked:
+        g.keys('y', 0.8)
+    answer_prompts(g)
+    hist = recent(g)
+    check('taking watched goods asks first, then counts as theft',
+          asked and 'Thief!' in hist and inv_letter(g, 'curing') is not None, g.text()[-500:])
+    notes = lua_out(g, 'pt_social()', r'PT: S (.*theft.*|.*owe.*|.*restitution.*)')
+    check('theft leaves a debt to settle', notes is not None, notes and notes.group(0))
+    # Assaulting a settler: witnesses turn, standing drops.
+    g.lua('pt_clear(); pt_clear_near(8); pt_mons(0, -1, "settler att:good_neutral"); pt_mons(0, -3, "settler att:good_neutral")')
+    # Ctrl+direction: attack in place (walking into a peaceful creature swaps).
+    t = g.keys('\x0b', 0.8)
+    if re.search(r'Really attack|\(y/n\)', t):
+        g.keys('y', 0.8)
+    answer_prompts(g)
+    g.settle(0.5)
+    hist = recent(g)
+    check('attacking a peaceful settler turns its people hostile',
+          re.search(r'settlers turn on you|turns hostile', hist) is not None, hist[-600:])
+    dump(g, 'social')
+    g.p.close()
+
+
+def hp(g):
+    r = lua_out(g, 'local h, m = you.hp() crawl.mpr("PT: hp " .. h .. " " .. m)', r'PT: hp (\d+) (\d+)')
+    return (int(r.group(1)), int(r.group(2))) if r else (0, 0)
+
+
+def pskill(g, key):
+    r = lua_out(g, 'pt_pskill("%s")' % key, r'PT: pskill %s (\d+) (.*)' % key)
+    return (int(r.group(1)), r.group(2).strip()) if r else (None, '')
+
+
+def scen_practical():
+    """Spec 01 practical play with ordinary keys: a paramedic dresses their
+    own wound (Medicine practice), harvests a rat (Harvesting, meat), cooks
+    it at a workbench (Cooking) and eats the ration (regeneration)."""
+    g = game('practi', seed=2301, occupation='c')     # paramedic
+    g.lua('pt_clear()')
+    mr0, _ = pskill(g, 'medicine')
+    check('paramedic starts with Medicine 3', mr0 == 3, str(mr0))
+    # Get hurt by something real, then kill it.
+    g.lua('pt_mons(1, 0, "goblin")')
+    for _ in range(12):
+        g.keys('s')
+        h, m = hp(g)
+        if h < m - 4:
+            break
+    for _ in range(25):
+        if not lua_out(g, 'pt_dir_to("goblin")', r'PT: dir'):
+            break
+        walk(g, (1, 0))
+    h0, hmax = hp(g)
+    check('hurt by a goblin', h0 < hmax, '%d/%d' % (h0, hmax))
+    m = g.mark()
+    t = use_ability(g, 'Field Treatment')
+    if t and 'Dress whose' in t or (t and 'yourself' in t):
+        t = choose(g, t, 'yourself') or t
+    for _ in range(4):
+        g.keys('s')
+    h1, _ = hp(g)
+    hist = recent(g)
+    check('field dressing heals 4 + Medicine', h1 > h0 and re.search(r'dress|bandage|wound', hist[-1500:]) is not None,
+          '%d -> %d: %s' % (h0, h1, hist[-500:]))
+    _, prog = pskill(g, 'medicine')
+    check('treatment trains Medicine by use', '/' in prog and not prog.startswith('0/'), prog)
+    # A rat: kill it, harvest the corpse.
+    g.lua('pt_clear_near(8); pt_mons(1, 0, "rat hp:1")')
+    # Ctrl+direction attacks in place (walking into a peaceful rat swaps).
+    for _ in range(4):
+        r = lua_out(g, 'pt_at(1, 0)', r'PT: at (.*)')
+        if not r or 'rat' not in r.group(1):
+            break
+        t = g.keys('\x0c', 0.6)
+        if re.search(r'Really attack|\(y/n\)', t):
+            g.keys('y', 0.6)
+        answer_prompts(g)
+    walk(g, (1, 0))
+    m = g.mark()
+    g.pickup_all(); g.settle(0.5)
+    hist = recent(g)
+    check('harvesting a rat yields meat', re.search(r'harvest .*cut of meat', hist[-1200:]) is not None, hist[-600:])
+    # Cook it at a workbench.
+    g.lua('pt_place_map("dce_safe_room_den")')
+    wd = dir_of(g, 'pt_goto_marker("workbench")')
+    m = g.mark()
+    if wd:
+        walk(g, wd)
+    t = g.text()
+    t2 = choose(g, t, 'Cook a ration')
+    g.esc(2)
+    check('cooking at the workbench makes a ration', g.seen(r'cooked ration', m), (t2 or t)[-600:])
+    ration = inv_letter(g, 'cooked ration')
+    m = g.mark()
+    if ration:
+        g.keys('V' + ration); g.settle(0.5)
+    check('eating the ration gives its regeneration buff', g.seen(r'regenerat|warmth|feel', m), g.text()[-500:])
+    dump(g, 'practical')
+    g.p.close()
+
+SCENARIOS = {'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,

@@ -1348,6 +1348,9 @@ int player_total_spell_levels()
  */
 int player_spell_levels(bool floored)
 {
+    // Survivors' spells take no room: learning is gated by maximum mana.
+    if (dce_survivor_magic())
+        return 99;
     int sl = min(player_total_spell_levels(), 99);
 
     for (const spell_type spell : you.spells)

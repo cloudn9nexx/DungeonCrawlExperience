@@ -725,6 +725,8 @@ void dce_world_place_links()
         env.grid(chosen[i]) = need[i].second;
         pos[need[i].first] = _pos_code(chosen[i]);
     }
+    dce_district_encounters();
+    dce_mark_owned_goods();
 }
 
 static string _link_at(const coord_def &p)

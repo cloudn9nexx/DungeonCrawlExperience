@@ -465,8 +465,8 @@ bool dce_try_disarm(const coord_def &p)
             kit.props["dce_name"] = "blast charge";
             kit.props["dce_stack_key"] = "blast";
         }
-        if (!dce_merge_into_pack(kit, false))
-            move_item_to_grid(nullptr, you.pos());
+        if (!dce_merge_into_pack(kit, false) && !move_item_to_inv(kit, true))
+            copy_item_to_grid(kit, you.pos());
         mprf("You pick up %s.", name.c_str());
         return true;
     }
@@ -481,7 +481,9 @@ bool dce_try_disarm(const coord_def &p)
         t->destroy();
         if (intact)
         {
-            dce_merge_into_pack(dce_make_trap_kit(1), true);
+            item_def kit = dce_make_trap_kit(1);
+            if (!dce_merge_into_pack(kit, true) && !move_item_to_inv(kit, true))
+                copy_item_to_grid(kit, you.pos());
             mprf("You disarm %s and recover it intact as a trap kit.", name.c_str());
         }
         else
@@ -509,12 +511,24 @@ static spret _detonate()
     return spret::success;
 }
 
+/// A device's current state: changed state on the level, else as built.
+static string _device(const coord_def &p)
+{
+    const string k = make_stringf("%d,%d", p.x, p.y);
+    if (env.properties.exists("dce_devices")
+        && env.properties["dce_devices"].get_table().exists(k))
+    {
+        return env.properties["dce_devices"].get_table()[k].get_string();
+    }
+    return env.markers.property_at(p, MAT_ANY, "dce_device");
+}
+
 /// What an Engineering repair or Electronics bypass can work on beside you.
 static bool _device_adjacent(const string &want, coord_def &where)
 {
     for (adjacent_iterator ai(you.pos()); ai; ++ai)
     {
-        const string dev = env.markers.property_at(*ai, MAT_ANY, "dce_device");
+        const string dev = _device(*ai);
         if (want == "repair" && (env.grid(*ai) == DNGN_BROKEN_DOOR
                                  || dev == "broken_terminal"
                                  || dev == "broken_machine"))
@@ -522,8 +536,8 @@ static bool _device_adjacent(const string &want, coord_def &where)
             where = *ai;
             return true;
         }
-        if (want == "bypass" && (env.grid(*ai) == DNGN_SEALED_DOOR
-                                 && dev == "electric_lock"
+        if (want == "bypass" && (dev == "electric_lock"
+                                 && env.grid(*ai) == DNGN_SEALED_DOOR
                                  || dev == "active_terminal"))
         {
             where = *ai;
@@ -548,7 +562,7 @@ static void _set_device(const coord_def &p, const string &state)
 /// A repaired device does its job again.
 static void dce_device_repaired(const coord_def &p)
 {
-    const string dev = env.markers.property_at(p, MAT_ANY, "dce_device");
+    const string dev = _device(p);
     if (dev == "broken_terminal")
     {
         mpr("The terminal flickers on: a facility floor plan, with the "
@@ -592,11 +606,11 @@ static void dce_device_bypassed(const coord_def &p)
             mons_att_changed(*mi);
             ++off;
         }
-    if (env.markers.property_at(p, MAT_ANY, "dce_device") == "active_terminal")
+    if (_device(p) == "active_terminal")
     {
         for (rectangle_iterator ri(1); ri; ++ri)
             if (env.grid(*ri) == DNGN_SEALED_DOOR
-                && env.markers.property_at(*ri, MAT_ANY, "dce_device") == "electric_lock")
+                && _device(*ri) == "electric_lock")
             {
                 dungeon_terrain_changed(*ri, DNGN_CLOSED_DOOR);
             }
@@ -637,8 +651,9 @@ static spret _repair()
         }
         else
         {
-            _set_device(p, "repaired");
             dce_device_repaired(p);
+            if (_device(p) == "broken_machine")
+                _set_device(p, "repaired");
         }
         dsys_award("repair", ctx);
     }
@@ -672,8 +687,9 @@ static spret _bypass()
             dungeon_terrain_changed(p, DNGN_CLOSED_DOOR);
             mpr("The lock clicks dead. The door is just a door now.");
         }
-        _set_device(p, "bypassed");
+        const bool terminal = _device(p) == "active_terminal";
         dce_device_bypassed(p);
+        _set_device(p, terminal ? "admin_terminal" : "bypassed");
         dsys_award("bypass", ctx);
     }
     else
@@ -780,10 +796,18 @@ bool dce_has_ability(ability_type a, bool include_unusable)
         return _milestone("intimidation");
     case ABIL_DCE_READ_INTENT:
         return _milestone("conversation");
+    // Anyone can try their hands on a device beside them; the skill is
+    // discovered by trying.
     case ABIL_DCE_REPAIR:
-        return dce_skill_discovered("engineering");
+    {
+        coord_def p;
+        return dce_skill_discovered("engineering") || _device_adjacent("repair", p);
+    }
     case ABIL_DCE_BYPASS:
-        return dce_skill_discovered("electronics");
+    {
+        coord_def p;
+        return dce_skill_discovered("electronics") || _device_adjacent("bypass", p);
+    }
     default:
         return false;
     }

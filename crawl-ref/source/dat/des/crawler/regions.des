@@ -186,18 +186,25 @@ KMONS:   T = sentry turret
 KMONS:   B = shredder bot / scrap drone w:5
 KMONS:   U = glowing mutant / mutant hulk w:2
 KFEAT:   m = iron_grate
+KFEAT:   L = sealed_door
+KFEAT:   Q = granite_statue
+MARKER:  L = lua:props_marker { dce_device = "electric_lock" }
+MARKER:  Q = lua:props_marker { dce_device = "broken_terminal", feature_description = "a dead security terminal" }
 KITEM:   P = plasma rifle / auto rifle w:12 / nothing w:6
 KITEM:   * = * / wand of flame / wand of paralysis
 KMASK:   mU = opaque
 SUBST:   ? = +v
+# The armoury is on the security network: its door is electrically sealed.
+# Fix the terminal (Engineering) to see the floor plan and unlock it
+# (Electronics), bypass the lock itself, or squeeze in under the turret.
 MAP
 vvvvvvvvvvvvvvvvvvvvvvvvvvvv
 @....v........B.......v....@
-vv.vvv.vvvvvv+vvvvvv.vvv.vvv
-v..v.....v..........v.....Tv
+vv.vvv.vvvvvv+vvvvvv.vvvLvvv
+v..v.Q...v..........v.....Tv
 v..v..*..v...GG..G..v......v
 v..v.....+..........v..P...v
-v..vvvvvvv...B......vvvvvvvv
+v..vvvvvvv...B......vvvvv.vv
 v.......mmmmm..mmmmm.......v
 v..T....mU.Um..mU.Um....%..v
 v.......mmmmm..mmmmm.......v

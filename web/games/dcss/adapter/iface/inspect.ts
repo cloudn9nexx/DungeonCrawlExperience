@@ -11,10 +11,17 @@
 import { append, capitalise, h, icon } from './dom.ts';
 import { Texture, stripArticle, type CellDescription, type MonsterDescription } from '../ui-data.ts';
 
-export type Disposition = 'hostile' | 'wary' | 'neutral' | 'friendly' | 'allied';
+export type Disposition = 'hostile' | 'wary' | 'neutral' | 'friendly' | 'allied' | 'surrendered';
+
+const STANCES: Disposition[] = ['hostile', 'wary', 'neutral', 'friendly', 'allied', 'surrendered'];
 
 /** mon_attitude_type and the crawler's own knowledge → the five dispositions. */
-export function disposition(mon: Pick<MonsterDescription, 'att' | 'attrs' | 'candidate' | 'companion'>): Disposition {
+export function disposition(
+  mon: Pick<MonsterDescription, 'att' | 'attrs' | 'candidate' | 'companion'> & { stance?: number },
+): Disposition {
+  // Survivors: the engine's social stance is authoritative.
+  const stance = mon.stance !== undefined ? STANCES[mon.stance] : undefined;
+  if (stance) return stance;
   if (mon.att === 4 || mon.att === 5 || mon.companion) return 'allied';
   if (mon.att === 3) return 'friendly';
   // Beaten into submission, or a calm animal that could be won over.
@@ -29,6 +36,7 @@ export const DISPOSITION_LABEL: Record<Disposition, string> = {
   neutral: 'Neutral',
   friendly: 'Friendly',
   allied: 'Allied',
+  surrendered: 'Surrendered',
 };
 
 const THREAT = ['Trivial', 'Easy', 'Tough', 'Nasty'];
@@ -44,6 +52,8 @@ export interface InspectActions {
   treat: (() => void) | null;
   /** Order allies (the game's own command). */
   command(): void;
+  /** Open the game's conversation with the creature at a cell. */
+  talk(x: number, y: number): void;
   canFire: boolean;
   close(): void;
 }
@@ -147,11 +157,39 @@ export function inspectCard(
         : null,
       ],
     );
+    if (mon.known?.length) {
+      card.append(
+        h(
+          'dl',
+          { class: 'wt-kv', 'data-testid': 'wt-known' },
+          mon.known.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: capitalise(v) })]),
+        ),
+      );
+    }
+    if (mon.talkopts?.length) {
+      // What could be said, before anything is committed: skill, likelihood, cost.
+      card.append(
+        h('details', { class: 'wt-details', 'data-testid': 'wt-talkopts' }, [
+          h('summary', { text: 'What you could say' }),
+          h(
+            'ul',
+            { class: 'wt-list' },
+            mon.talkopts.map(([label, detail]) =>
+              h('li', { class: 'wt-row', style: 'min-height:40px;cursor:default;display:block' }, [
+                h('div', { class: 'wt-row__name', text: label }),
+                h('div', { class: 'wt-row__meta', text: detail }),
+              ]),
+            ),
+          ),
+        ]),
+      );
+    }
     if (mon.desc.trim()) {
       card.append(
         h('details', { class: 'wt-details' }, [h('summary', { text: 'What the System knows' }), h('div', { class: 'wt-desc', text: mon.desc.trim() })]),
       );
     }
+    if (mon.talk) add('Talk', () => actions.talk(pos.x, pos.y), d === 'hostile' ? {} : { 'data-primary': 'true' });
     if (d === 'hostile') {
       if (dist <= 1) add('Attack', () => actions.click(pos.x, pos.y), { 'data-danger': 'true', 'data-primary': 'true' });
       else {

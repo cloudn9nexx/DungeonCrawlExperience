@@ -40,6 +40,7 @@
 #include "monster.h"
 #include "player.h"
 #include "prompt.h"
+#include "shopping.h"
 #include "stringutil.h"
 #include "terrain.h"
 #include "view.h"
@@ -187,6 +188,8 @@ string dce_faction_name(const string &f)
     const size_t c = f.rfind(':');
     if (c != string::npos && c + 1 < f.size())
         place = dce_district_display_name(f.substr(c + 1));
+    if (starts_with(place, "the ") || starts_with(place, "The "))
+        place = place.substr(4);
     const char *what = fam == "settlement" ? "settlement"
                      : fam == "warren"     ? "clan"
                      : fam == "raiders"    ? "raider band"
@@ -752,6 +755,92 @@ void dce_social_offence(monster &victim, const string &type)
     }
     if (type == "theft" && _family(f) != "machines")
         you.props[DEBT_KEY].get_table()[f + "|theft|" + inst] = 25;
+}
+
+// ---------------------------------------------------------------------------
+// Owned goods and theft
+// ---------------------------------------------------------------------------
+#define OWNER_KEY      "dce_owner"        // item prop: faction it belongs to
+
+/// Level generation: goods lying near a settlement's or raider band's
+/// people belong to them.
+void dce_mark_owned_goods()
+{
+    vector<monster *> owners;
+    for (monster_iterator mi; mi; ++mi)
+    {
+        _profile(**mi);
+        const string fam = _family(dce_faction_of(**mi));
+        if (fam == "settlement" || fam == "raiders")
+            owners.push_back(*mi);
+    }
+    if (owners.empty())
+        return;
+    for (int i = 0; i < MAX_ITEMS; ++i)
+    {
+        item_def &it = env.item[i];
+        if (!it.defined() || !in_bounds(it.pos) || it.is_type(OBJ_CORPSES, CORPSE_BODY)
+            || it.base_type == OBJ_CORPSES || it.props.exists(OWNER_KEY))
+        {
+            continue;
+        }
+        for (monster *m : owners)
+        {
+            if (grid_distance(m->pos(), it.pos) <= 6)
+            {
+                it.props[OWNER_KEY] = dce_faction_of(*m);
+                break;
+            }
+        }
+    }
+}
+
+/// Picking up an item: goods belonging to a faction are theft if one of
+/// its people sees it. The crawler is asked first. Returns false to leave
+/// the item where it lies.
+bool dce_take_item(item_def &it)
+{
+    if (!it.props.exists(OWNER_KEY) || !dce_use_based_skills())
+        return true;
+    const string f = it.props[OWNER_KEY].get_string();
+    monster *witness = nullptr;
+    for (monster_iterator mi; mi; ++mi)
+    {
+        if (dce_faction_of(**mi) != f || mi->asleep() || !mi->see_cell(you.pos())
+            || dce_attitude(**mi) == DA_HOSTILE || dce_is_companion(**mi))
+        {
+            continue;
+        }
+        if (!witness || grid_distance(mi->pos(), you.pos())
+                        < grid_distance(witness->pos(), you.pos()))
+        {
+            witness = *mi;
+        }
+    }
+    if (witness)
+    {
+        const string q = make_stringf("%s belongs to %s, and %s is watching. "
+            "Take it anyway?", uppercase_first(it.name(DESC_THE)).c_str(),
+            dce_faction_name(f).c_str(), witness->name(DESC_THE).c_str());
+        if (!yesno(q.c_str(), true, 'n'))
+        {
+            canned_msg(MSG_OK);
+            return false;
+        }
+        const int value = item_value(it, true);
+        mprf(MSGCH_TALK, "%s shouts: \"Thief!\"", witness->name(DESC_THE).c_str());
+        dce_social_offence(*witness, "theft");
+        // Restitution: 25 gold plus what it was worth.
+        if (you.props.exists(DEBT_KEY))
+        {
+            CrawlHashTable &debts = you.props[DEBT_KEY].get_table();
+            const string k = f + "|theft|" + make_stringf("%d", (int)witness->mid);
+            if (debts.exists(k))
+                debts[k] = debts[k].get_int() + value;
+        }
+    }
+    it.props.erase(OWNER_KEY);
+    return true;
 }
 
 /// Native hook: the crawler struck a creature (mon-behv.cc).
@@ -1486,7 +1575,7 @@ vector<pair<string, string>> dce_talk_option_lines(monster &m)
                                                o.extra, o.physical));
         out.emplace_back(o.label, make_stringf("%s%s%s; %s; within %d",
             o.skill.empty() ? "" : dce_pskill_name(o.skill).c_str(),
-            o.skill.empty() ? "" : ", ", likely, o.detail.c_str(), o.range));
+            o.skill.empty() ? "" : ", ", likely.c_str(), o.detail.c_str(), o.range));
     }
     return out;
 }
@@ -1642,6 +1731,19 @@ vector<pair<string, string>> dce_social_notes()
     if (you.props.exists(PASSAGE_KEY))
         for (const auto &e : you.props[PASSAGE_KEY].get_table())
             out.emplace_back(dce_faction_name(e.first), "lets you pass");
+    // What the crawler owes, and for what (paid by talking to them).
+    if (you.props.exists(DEBT_KEY))
+    {
+        for (const auto &e : you.props[DEBT_KEY].get_table())
+        {
+            const vector<string> p = split_string("|", e.first);
+            if (p.size() < 2)
+                continue;
+            out.emplace_back(dce_faction_name(p[0]),
+                make_stringf("you owe %d gold restitution (%s)",
+                             e.second.get_int(), p[1].c_str()));
+        }
+    }
     return out;
 }
 

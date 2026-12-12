@@ -150,8 +150,14 @@ export interface CrawlerInfo {
 export interface PracticalSkill {
   id: string;
   name: string;
-  /** Level in tenths (0-270). */
+  /** Permanent rank in tenths: rank * 10 + progress toward the next rank (0-9). */
   l: number;
+  /** Bonus from worn equipment (temporary; not part of the permanent rank). */
+  b?: number;
+  /** Discovered (rank 0 counts once used). */
+  d?: boolean;
+  /** Practice toward the next rank, "have/need". */
+  prog?: string;
   /** What it is used for. */
   use?: string;
 }
@@ -512,6 +518,13 @@ export interface MonsterDescription {
   companion?: boolean;
   candidate?: boolean;
   boss?: string;
+  /** Survivor social stance (dce_att): 0 hostile, 1 wary, 2 neutral, 3 friendly, 4 allied, 5 surrendered. */
+  stance?: number;
+  /** What the crawler has learnt about it: [label, value]. */
+  known?: [string, string][];
+  /** Whether Talk has anything to offer now, and the options (label, skill/likelihood/cost). */
+  talk?: boolean;
+  talkopts?: [string, string][];
   desc: string;
 }
 

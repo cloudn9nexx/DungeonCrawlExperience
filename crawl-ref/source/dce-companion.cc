@@ -454,6 +454,22 @@ void dce_companion_turn()
     for (monster_iterator mi; mi; ++mi)
     {
         monster &pet = **mi;
+        // A mercenary's contract runs out with the floor it was signed on.
+        if (pet.friendly() && pet.props.exists("dce_contract_floor")
+            && pet.props["dce_contract_floor"].get_int() != dce_floor_here())
+        {
+            pet.props.erase("dce_contract_floor");
+            pet.props.erase(RECRUIT_KEY);
+            pet.attitude = ATT_GOOD_NEUTRAL;
+            pet.behaviour = BEH_WANDER;
+            mons_att_changed(&pet);
+            if (you.can_see(pet))
+            {
+                mprf("%s says: \"Contract's up. Good luck down here.\"",
+                     pet.name(DESC_THE).c_str());
+            }
+            continue;
+        }
         if (!dce_is_companion(pet))
             continue;
         const int lvl = _pet_level(pet);

@@ -60,7 +60,11 @@ class Game:
                 else:
                     t = self.keys('z', 0.8)
             elif 'y: begin' in t:
-                t = self.keys('y', 1.0)
+                # One keypress only: a second 'y' would walk the crawler
+                # diagonally once the map is up.
+                self.keys('y', 0.5)
+                t = self.wait(r'Place:', 90)
+                break
             elif 'choice of' in t:
                 t = self.keys('+', 1.0)
             else:

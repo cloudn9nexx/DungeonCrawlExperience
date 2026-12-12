@@ -374,3 +374,40 @@ function pt_world() for l in string.gmatch(dgn.dce_world(), "[^\n]+") do crawl.m
 function pt_here() for l in string.gmatch(dgn.dce_world(), "[^\n]+") do if string.sub(l, 1, 2) == "H " then crawl.mpr("PT: W " .. l) end end end
 function pt_links() for l in string.gmatch(dgn.dce_links_here(), "[^\n]+") do crawl.mpr("PT: K " .. l) end crawl.mpr("PT: K end") end
 function pt_moveto(x, y) you.moveto(x, y) debug.los_changed() crawl.mpr("PT: at " .. x .. " " .. y) end
+function pt_pskill(key, rank) local r, t if rank then r, t = dgn.dce_pskill(key, rank) else r, t = dgn.dce_pskill(key) end crawl.mpr("PT: pskill " .. key .. " " .. string.format("%d", r) .. " " .. t) end
+function pt_social() for l in string.gmatch(dgn.dce_social(), "[^\n]+") do crawl.mpr("PT: S " .. l) end crawl.mpr("PT: S end") end
+function pt_give(kind, spell) dgn.dce_give(kind, spell) crawl.mpr("PT: gave " .. kind) end
+function pt_spellinfo(name) crawl.mpr(string.format("PT: spellinfo %d %d %d", spells.mana_cost(name), spells.range(name), spells.power(name))) end
+function pt_mp() local a, b = you.mp() crawl.mpr(string.format("PT: mp %d %d", a, b)) end
+function pt_clear_near(r)
+  local x, y = you.pos()
+  for m in iter.mons_rect_iterator(dgn.point(x - r, y - r), dgn.point(x + r, y + r)) do
+    m.dismiss()
+  end
+end
+function pt_at(dx, dy) local x, y = you.pos() local m = dgn.mons_at(x + dx, y + dy) crawl.mpr("PT: at " .. (m and m.name or "none")) end
+function pt_pet_prop(key)
+  for m in iter.mons_rect_iterator(dgn.point(1, 1), dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
+    if m.has_prop("dce_pet") then
+      crawl.mpr("PT: prop " .. (m.has_prop(key) and tostring(m.get_prop(key)) or "none"))
+      return
+    end
+  end
+  crawl.mpr("PT: prop nopet")
+end
+function pt_goto_pet()
+  for m in iter.mons_rect_iterator(dgn.point(1, 1), dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
+    if m.has_prop("dce_pet") then
+      for _, d in ipairs({{1,0},{-1,0},{0,1},{0,-1},{1,1},{-1,-1},{1,-1},{-1,1}}) do
+        local x, y = m.x + d[1], m.y + d[2]
+        if not dgn.mons_at(x, y) and dgn.in_bounds(x, y) then
+          dgn.grid(x, y, "floor")
+          you.moveto(x, y)
+          debug.los_changed()
+          crawl.mpr("PT: by pet")
+          return
+        end
+      end
+    end
+  end
+end

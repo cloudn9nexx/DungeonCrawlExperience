@@ -721,7 +721,7 @@ async function until(page, fn, timeout, label) {
     }
     // A spell scroll (one cast of a named spell) at a creature in range: the
     // magic-minded crawler's first spells, before any tome is found.
-    const sscroll = inv.find((it) => /scroll of [A-Z]/.test(it.name));
+    const sscroll = inv.find((it) => /scroll of [A-Z]/.test(it.name) && !/scroll of (Blink|Swiftness|Passwall|Apportation|Disjunction)/.test(it.name));
     if (STYLE === 'magic' && sscroll && hostile.length && hostile[0].d <= 5 && hpFrac > 0.25) {
       const b = s.text; await keys('r', 400); await keys(sscroll.letter, 800);
       if ((await dbg(page)).context !== 'map') await keys('Enter', 700);

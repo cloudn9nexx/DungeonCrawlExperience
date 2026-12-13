@@ -877,8 +877,8 @@ def scen_spawndepth():
         deep = sorted((m for m, v in maps.items() if v['floor'] == 1 and m >= 8 and not v['flags'] & 3), reverse=True)[:3]
         for m in deep:
             g.lua('debug.goto_place("D:%d"); debug.generate_level()' % (m + 1)); g.settle(0.3)
-            r = lua_out(g, 'pt_spawn_census(1000)', r'PT: spawns maxhd (\d+) (.*) over9 (\d+)')
-            check('seed %d map %d (stored D:%d): 1000 spawns, none of 9+ hit dice' % (seed, m, m + 1),
+            r = lua_out(g, 'crawl.mpr("PT: spawns " .. debug.wander_census(1500))', r'PT: spawns maxhd (\d+) (.*) over9 (\d+)')
+            check('seed %d map %d (stored D:%d): 1500 wandering spawns, none of 9+ hit dice' % (seed, m, m + 1),
                   r is not None and int(r.group(3)) == 0, r.group(0) if r else 'none')
         g.p.close()
 

@@ -476,25 +476,3 @@ function pt_ood()
   end
   crawl.mpr("PT: ood end")
 end
-
--- Draw n random monsters on this map as wandering spawns would (generated,
--- tallied, removed): "PT: spawns maxhd <hd> <name> over9 <count>".
-function pt_spawn_census(n)
-  local px, py = you.pos()
-  local best, who, over = 0, "none", 0
-  for i = 1, n do
-    local x, y
-    for t = 1, 50 do
-      x, y = crawl.random2(dgn.GXM - 2) + 1, crawl.random2(dgn.GYM - 2) + 1
-      if not feat.is_solid(dgn.grid(x, y)) and not dgn.mons_at(x, y)
-         and (math.abs(x - px) > 8 or math.abs(y - py) > 8) then break end
-    end
-    local m = dgn.create_monster(x, y, "random")
-    if m then
-      if m.hd >= 9 then over = over + 1 end
-      if m.hd > best then best, who = m.hd, m.name end
-      m.dismiss()
-    end
-  end
-  crawl.mpr("PT: spawns maxhd " .. best .. " " .. who .. " over9 " .. over)
-end

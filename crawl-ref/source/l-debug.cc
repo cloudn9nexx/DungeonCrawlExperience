@@ -20,6 +20,7 @@
 #include "mon-act.h"
 #include "mon-cast.h"
 #include "mon-death.h"
+#include "mon-place.h"
 #include "mon-poly.h"
 #include "ng-setup.h"
 #include "religion.h"
@@ -97,6 +98,45 @@ LUAFN(debug_reset_player_data)
     dgn_reset_player_data();
     init_level_connectivity();
     return 0;
+}
+
+/*** Create n wandering monsters as the level's random spawner would (its
+ * place, depth fuzz and bands), tally them and remove them again.
+ * @tparam int n
+ * @treturn string "maxhd <hd> <name> over9 <count> total <count>"
+ * @function wander_census
+ */
+LUAFN(debug_wander_census)
+{
+    const int n = luaL_safe_checkint(ls, 1);
+    int best = 0, over = 0, total = 0;
+    string who = "none";
+    for (int i = 0; i < n; ++i)
+    {
+        set<mid_t> before;
+        for (monster_iterator mi; mi; ++mi)
+            before.insert(mi->mid);
+        mgen_data mg(WANDERING_MONSTER);
+        mg.proximity = PROX_AWAY_FROM_PLAYER;
+        mons_place(mg);
+        vector<monster*> fresh;
+        for (monster_iterator mi; mi; ++mi)
+            if (!before.count(mi->mid))
+                fresh.push_back(*mi);
+        for (monster *m : fresh)
+        {
+            ++total;
+            const int hd = m->get_hit_dice();
+            if (hd >= 9)
+                ++over;
+            if (hd > best)
+                best = hd, who = m->name(DESC_PLAIN, true);
+            monster_die(*m, KILL_RESET, NON_MONSTER, true);
+        }
+    }
+    lua_pushstring(ls, make_stringf("maxhd %d %s over9 %d total %d", best,
+                                    who.c_str(), over, total).c_str());
+    return 1;
 }
 
 LUAFN(debug_generate_level)
@@ -482,6 +522,7 @@ const struct luaL_Reg debug_dlib[] =
 { "reset_player_data", debug_reset_player_data },
 { "builder_ignore_depth", debug_builder_ignore_depth },
 { "generate_level", debug_generate_level },
+{ "wander_census", debug_wander_census },
 { "reveal_mimics", debug_reveal_mimics },
 { "los_changed", debug_los_changed },
 { "dump_map", debug_dump_map },

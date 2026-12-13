@@ -1224,7 +1224,7 @@ static monster* _place_monster_aux(const mgen_data &mg, const monster *leader,
             mon->props[TUKIMA_WEAPON] = true;
         }
         else
-            give_item(mon, place.absdepth(), mg.is_summoned());
+            give_item(mon, dce_gen_place(place).absdepth(), mg.is_summoned());
 
 
         // Dancing weapons *always* have a weapon. Fail to create them
@@ -1254,10 +1254,10 @@ static monster* _place_monster_aux(const mgen_data &mg, const monster *leader,
     else if (mons_class_itemuse(mg.cls) >= MONUSE_STARTING_EQUIPMENT
              && !mg.props.exists(KIKU_WRETCH_KEY))
     {
-        give_item(mon, place.absdepth(), mg.is_summoned());
+        give_item(mon, dce_gen_place(place).absdepth(), mg.is_summoned());
         // Give these monsters a second weapon. - bwr
         if (mons_class_wields_two_weapons(mg.cls))
-            give_weapon(mon, place.absdepth());
+            give_weapon(mon, dce_gen_place(place).absdepth());
 
         unwind_var<int> save_speedinc(mon->speed_increment);
         mon->wield_melee_weapon(false);
@@ -1691,6 +1691,9 @@ monster_type pick_local_zombifiable_monster(level_id place,
                                             const coord_def& pos,
                                             bool for_wretch)
 {
+    // Crawler world maps pick their undead as for their floor's depth, not
+    // the Dungeon level that stores them.
+    place = dce_gen_place(place);
     const bool really_in_d = place.branch == BRANCH_DUNGEON;
 
     if (place.branch == BRANCH_ZIGGURAT)

@@ -358,8 +358,20 @@ def scen_saferoom():
 
 def scen_skills():
     g = game('skill', species='Human', background='Fighter', seed=707)
+    # Floor 1 hides one skill potion per district on boss ground or in a side
+    # area (never the arrival map): wizard level travel to a boss map. A
+    # component check of placement and effect, not campaign evidence.
+    maps, links, here = world_graph(g)
+    bm = next(m for m, v in sorted(maps.items()) if v['floor'] == 1 and v['flags'] & WMAP_BOSS)
+    g.keys('&~', 0.6); g.keys('D', 0.6); g.keys('%d\r' % (bm + 1), 1.0)
+    for _ in range(120):
+        if not re.search(r'Generating dungeon|building the', g.text()):
+            break
+        g.settle(0.5)
+    answer_prompts(g)
+    g.lua('pt_clear()')
     r = lua_out(g, 'pt_goto_item("potion of %u")', r'PT: on item .*potion of ([A-Z][\w ]+)')
-    check('a skill potion lies somewhere on Floor 1', r is not None)
+    check('a skill potion lies on Floor 1 boss ground (map %d)' % bm, r is not None)
     if r:
         sk = r.group(1).strip()
         b = lua_out(g, 'pt_base("%s")' % sk, r'PT: base ([\d.]+)')
@@ -389,6 +401,9 @@ def scen_killpractice():
     kills = g.history().count('You kill the rat')
     check('one-hit unarmed kills add Unarmed Combat practice (%d kills)' % kills,
           a is not None and b is not None and a > b and kills >= 1, '%s -> %s' % (b, a))
+    # Every kill on its own turn teaches: the per-turn gate must not stick.
+    check('each kill on a new turn adds practice again (%d kills: %s -> %s)' % (kills, b, a),
+          a is not None and b is not None and a - b >= kills >= 2, '%s -> %s' % (b, a))
     dump(g, 'killpractice')
     g.p.close()
 
@@ -614,12 +629,12 @@ def scen_magic():
     check('tome refused without enough maximum mana', g.seen(r'needs 15 maximum mana', mk) and spells(g) == [],
           recent(g)[-400:])
     check('refused tome is not spent', g.seen(r'set the tome down', mk))
-    g.keys('l'); g.settle()
+    g.lua('pt_floor_line(1, 0, 2)'); g.keys('l'); g.settle()   # dry floor: not into the arrival's water
     g.lua('pt_give("tome", "Magic Dart")')
     mk = g.mark(); g.keys(','); g.settle(1.0); answer_prompts(g)
     check('level-1 tome learned for good', re.search(r'learned\s+Magic\s+Dart', recent(g)) and spells(g) == ['Magic Dart'],
           '%r %s' % (spells(g), recent(g)[-300:]))
-    g.keys('l'); g.settle()
+    g.lua('pt_floor_line(1, 0, 2)'); g.keys('l'); g.settle()   # dry floor: not into the arrival's water
     g.lua('pt_give("tome", "Sandblast")')
     g.keys(','); g.settle(1.0); answer_prompts(g)
     # Casting at a real foe trains the spell itself.
@@ -781,6 +796,41 @@ def scen_arrival():
             bad.append((seed, ', '.join(why)))
     check('arrival requirements hold on %d seeds' % len(seeds), not bad, str(bad))
     print('  hostiles on the arrival maps: %d, awake at the start: %d (native sleep state kept)' % (hostile, awake))
+
+
+def scen_territory():
+    """A goblin clan at home warns an intruder once, then gives three turns:
+    withdrawing keeps the peace, lingering turns it hostile. (Wizard level
+    travel to a warrens map and a placed goblin: a component check.)"""
+    g = game('terr', seed=5, occupation='a')
+    maps, links, here = world_graph(g)
+    wm = next((m for m, v in sorted(maps.items()) if v['floor'] == 1 and v['dist'] == 'warrens' and m != 0
+               and not v['flags'] & WMAP_BOSS), None)
+    check('a goblin warren map exists on Floor 1', wm is not None, str({m: v['dist'] for m, v in maps.items() if v['floor'] == 1}))
+    if wm is None:
+        return
+    g.keys('&~', 0.6); g.keys('D', 0.6); g.keys('%d\r' % (wm + 1), 1.0)
+    for _ in range(120):
+        if not re.search(r'Generating dungeon|building the', g.text()):
+            break
+        g.settle(0.5)
+    answer_prompts(g)
+    g.lua('pt_clear(); pt_floor_line(1, 0, 9); pt_floor_line(-1, 0, 4); pt_mons(9, 0, "goblin")')
+    g.keys('s'); g.settle()
+    mk = g.mark()
+    walk(g, (1, 0), 3)
+    warned = g.seen(r"ground\. Turn back", mk)
+    check('stepping onto its ground draws one warning', warned, recent(g)[-300:])
+    walk(g, (-1, 0), 4)
+    for _ in range(4):
+        g.keys('s'); g.settle(0.2)
+    check('withdrawing within three turns keeps the peace', not g.seen(r'had enough of you', mk), recent(g)[-300:])
+    walk(g, (1, 0), 4)
+    for _ in range(6):
+        g.keys('s'); g.settle(0.2)
+    check('lingering on its ground turns the clan hostile', g.seen(r'had enough of you|turns hostile', mk), recent(g)[-300:])
+    dump(g, 'territory')
+    g.p.close()
 
 
 def scen_world():
@@ -1206,7 +1256,7 @@ SCENARIOS = {'social': scen_social, 'practical': scen_practical, 'firearms': sce
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'explorestop': scen_explorestop}
+             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'explorestop': scen_explorestop}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

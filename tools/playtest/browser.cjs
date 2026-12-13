@@ -211,6 +211,7 @@ async function until(page, fn, timeout, label) {
   const triedPots = new Set();
   let scanLines = [];
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
+  let frozeAt = { t: -1, n: 0 }, warned = 0;
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
@@ -249,7 +250,7 @@ async function until(page, fn, timeout, label) {
   };
   // Walk to the next '>' entrance on the level map, read what it is, and
   // take it if it is where the crawler wants to go.
-  const chooseEntrance = async (force) => {
+  const chooseEntrance = async (force, depth = 0) => {
     const place = (await dbg(page)).player.place;
     const st = stairInfo[place] ||= { hop: route % 3, descs: [] };
     st.hop++;
@@ -280,6 +281,9 @@ async function until(page, fn, timeout, label) {
       // Travel refused because something is near: deal with it as a player
       // would (auto-fight goes for the nearest hostile in view).
       if (/is nearby!/.test(travelSaid)) { for (let i = 0; i < 4; i++) await keys('Tab', 300); await backToMap(); }
+      // The level map's stair key also stops at shops and fountains: on to
+      // the next one.
+      else if (depth < 4 && /entrance to [^/]*'s|Shoppe?|Emporium|Store|Boutique|fountain|altar/i.test(travelSaid.slice(-120))) return chooseEntrance(force, depth + 1);
       return;
     }
     if (!st.descs.includes(desc)) st.descs.push(desc);
@@ -314,6 +318,9 @@ async function until(page, fn, timeout, label) {
     s = await dbg(page);
     if (!s) break;
     if (s.player?.hp_max) lastP = s.player;
+    // Time stuck for a long while: say what the screen asks (bot defect hunt).
+    if (s.player?.time === frozeAt.t) { if (++frozeAt.n === 40) { console.log(`   time frozen 40 loops; ctx ${s.context}; menu ${(await menuTitle().catch(() => '')).slice(0, 200)}; text ${(s.text || '').slice(-300).replace(/\n/g, ' / ')}`); await shot('frozen-' + steps); } }
+    else frozeAt = { t: s.player?.time, n: 0 };
     if (Date.now() - lastBeat > 60000) {
       lastBeat = Date.now();
       const tail = (s.text || '').trim().split('\n').slice(-2).join(' / ');
@@ -336,6 +343,8 @@ async function until(page, fn, timeout, label) {
       while (k > 0 && cur.slice(0, k).join('\n') !== scanLines.slice(-k).join('\n')) k--;
       const fresh = cur.slice(k).join('\n');
       if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; }
+      // A territorial warning: three turns to leave. A careful crawler does.
+      if (fresh && /Turn back\.|bares its teeth at you|Toll's \d+ gold/.test(fresh) && (s.player?.xl ?? 1) <= 4) { warned = 5; console.log('   warned off: ' + (/[^\n]*(Turn back|bares its teeth|Toll's)[^\n]*/.exec(fresh) || [''])[0].trim().slice(0, 120)); }
       scanLines = cur;
     }
     const ip = s.text.lastIndexOf('Increase (S)trength');
@@ -352,6 +361,27 @@ async function until(page, fn, timeout, label) {
     const STILL = /fungus|shroom|sporangium|ballistomycete$|plant|lichen|toadstool|mushroom|bush|briar|oklob|turret|statue|totem/i;
     const hostile = (s.map?.monsters || []).filter((m) => m.att === 0 && !STILL.test(m.name));
     const near = hostile.filter((m) => m.d <= 3).sort((a, b) => a.d - b.d)[0];
+    // Withdraw from a warning: away from the creature that gave it, then on
+    // to another way out of this map.
+    if (warned > 0 && !hostile.some((m) => m.d <= 1)) {
+      warned--;
+      const pw = s.player?.pos;
+      const owner = (s.map?.monsters || []).filter((m) => m.att !== 0 && m.d <= 9).sort((a, b) => a.d - b.d)[0];
+      if (warned === 0) { log.avoided.push('territory (withdrew)'); await chooseEntrance(true); continue; }
+      if (pw && owner) {
+        const dirs = { h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
+        const away = Object.keys(dirs).filter((k) => !(s.map?.monsters || []).some((m) => m.x === pw.x + dirs[k][0] && m.y === pw.y + dirs[k][1]))
+          .sort((a, b) => Math.max(Math.abs(pw.x + dirs[b][0] - owner.x), Math.abs(pw.y + dirs[b][1] - owner.y))
+                        - Math.max(Math.abs(pw.x + dirs[a][0] - owner.x), Math.abs(pw.y + dirs[a][1] - owner.y)));
+        let moved = false;
+        for (const k of away.slice(0, 4)) {
+          await keys(k, 250);
+          const pa = (await dbg(page))?.player?.pos;
+          if (pa && (pa.x !== pw.x || pa.y !== pw.y)) { moved = true; break; }
+        }
+        if (moved) { steps++; continue; }
+      }
+    }
     // A step that would bump into a creature attacks it: never when backing
     // off (a sporangium bursts when struck).
     const DIRS = { h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
@@ -389,7 +419,7 @@ async function until(page, fn, timeout, label) {
         await keys('Control+f', 600);
         await page.keyboard.type('weapon'); await keys('Enter', 900);
         ctx = (await dbg(page)).context;
-        if (ctx !== 'map') { if (leg === 0) console.log('   search menu: ' + (await menuTitle()).replace(/\s+/g, ' ').slice(0, 300)); await keys('a', 900); await keys('.', 900); }
+        if (ctx !== 'map') { const mt = (await menuTitle()).replace(/\s+/g, ' '); if (leg === 0) console.log('   search menu: ' + mt.slice(0, 300)); const mm = /(?:^|\s)([a-zA-Z]) - \[[^\]]+\] [^\[]*?\b(club|dagger|knife|hand axe|spear|short sword|whip|mace|falchion|rapier|axe|sword|hammer|flail|quarterstaff|staff|trident|halberd|scythe|morningstar|cutlass|sabre)\b/i.exec(mt); if (!mm) { await backToMap(); break; } await keys(mm[1], 900); await keys('.', 900); }
         await backToMap(); await settleTime();
         const said = await newText(bl);
         if (/You see here|Things that are here|There are several objects here/.test(said.slice(-300)) || ctx === 'map'
@@ -470,11 +500,14 @@ async function until(page, fn, timeout, label) {
     // Just came through a passage and something dangerous is already in view:
     // step straight back through it (the crawler is still standing on it).
     const p0 = s.player?.pos;
-    if (tough && arrivedAt?.back && arrivedAt.place === s.player.place && p0 && arrivedAt.pos
-        && p0.x === arrivedAt.pos.x && p0.y === arrivedAt.pos.y && (s.player.xl ?? 1) <= 4) {
+    const arrivalFoe = (s.player.xl ?? 1) <= 2 ? hostile.find((m) => m.d <= 7) : null;
+    if ((tough || arrivalFoe) && arrivedAt?.back && arrivedAt.place === s.player.place && p0 && arrivedAt.pos
+        && p0.x === arrivedAt.pos.x && p0.y === arrivedAt.pos.y && (s.player.xl ?? 1) <= 4 && !bossWays.has(arrivedAt.via)) {
+      if (!tough) bossWays.add(arrivedAt.via);
       arrivedAt.back = false;
-      console.log(`   ${tough.name} in view on arrival: back through the passage`);
-      log.avoided.push(tough.name + ' (went back)');
+      const seenFoe = tough || arrivalFoe;
+      console.log(`   ${seenFoe.name} in view on arrival: back through the passage`);
+      log.avoided.push(seenFoe.name + ' (went back)');
       const before = (await dbg(page)).text;
       await keys('>', 1500); if ((await dbg(page)).context !== 'map') await keys('y', 1200); await backToMap();
       const pb = (await dbg(page)).player;
@@ -494,16 +527,58 @@ async function until(page, fn, timeout, label) {
       // Still in view after backing off: travel is refused while it watches,
       // so try once, then deal with it like any other foe.
       if (avoided === 7) { await chooseEntrance(true); text = (await dbg(page))?.text ?? ''; continue; }
+      // A named or deadly creature is never taken on early: keep backing off.
+      if (tough.threat >= 3 || /^[A-Z]/.test(tough.name)) {
+        const away = [...'hjklyubn'].filter((k) => !occupied(pos0, k)).sort((a, b) => {
+          const d = { h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
+          const da = Math.max(Math.abs(pos0.x + d[a][0] - tough.x), Math.abs(pos0.y + d[a][1] - tough.y));
+          const db = Math.max(Math.abs(pos0.x + d[b][0] - tough.x), Math.abs(pos0.y + d[b][1] - tough.y));
+          return db - da;
+        });
+        if (away.length) { await keys(away[Math.floor(Math.random() * Math.min(3, away.length))], 250); steps++; if (avoided >= 7) avoided = 5; continue; }
+      }
     }
     if (!tough && avoided && !hostile.length) avoided = 0;
     if (!hostile.length) talkRound = steps;
+    // Outnumbered not far from the passage just used: fall back through it,
+    // as a player would, rather than fight a pack in the open.
+    const crowd = hostile.filter((m) => m.d <= 5).length;
+    const p1 = s.player?.pos;
+    if (arrivedAt && arrivedAt.place === s.player.place && arrivedAt.pos && p1 && (s.player.xl ?? 1) <= 3
+        && (crowd >= 3 || (crowd >= 2 && hpFrac < 0.6)) && (arrivedAt.falls ?? 0) < 14) {
+      const dx = arrivedAt.pos.x - p1.x, dy = arrivedAt.pos.y - p1.y;
+      const dist = Math.max(Math.abs(dx), Math.abs(dy));
+      if (dist === 0) {
+        console.log(`   outnumbered (${crowd}): back through the passage`);
+        await keys('>', 1500); if ((await dbg(page)).context !== 'map') await keys('y', 1200); await backToMap();
+        const pb = (await dbg(page)).player;
+        if (pb.place !== s.player.place) { log.route.push(`${districtOf(s.player.place)} -> fell back to ${districtOf(pb.place)}`); bossWays.add(arrivedAt.via); log.avoided.push(`${crowd} hostiles (fell back)`); arrivedAt = null; }
+        else arrivedAt.falls = 99;
+        steps++; continue;
+      }
+      if (dist <= 10) {
+        arrivedAt.falls = (arrivedAt.falls ?? 0) + 1;
+        const sx = Math.sign(dx), sy = Math.sign(dy);
+        const cand = [[sx, sy], [sx, 0], [0, sy], [sx, sy === 0 ? 1 : 0], [sx, sy === 0 ? -1 : 0], [sx === 0 ? 1 : 0, sy], [sx === 0 ? -1 : 0, sy]]
+          .filter(([a, b]) => a || b).map(([a, b]) => Object.keys(DIRS).find((k) => DIRS[k][0] === a && DIRS[k][1] === b));
+        let moved = false;
+        for (const k of cand) {
+          if (!k || occupied(p1, k)) continue;
+          await keys(k, 250);
+          const pa = (await dbg(page))?.player?.pos;
+          if (pa && (pa.x !== p1.x || pa.y !== p1.y)) { moved = true; break; }
+        }
+        if (moved) { steps++; continue; }
+        arrivedAt.falls = 99;
+      }
+    }
     // Hurt or outmatched with a hostile close: back off.
     const outnumbered = hostile.filter((m) => m.d <= 4).length >= 2 && (s.player.xl ?? 1) <= 2;
     const scary = near && (near.threat >= 2 || outnumbered) && (s.player.xl ?? 1) <= 3;
     const pos = s.player?.pos;
     // Turning away from an adjacent foe only gives it free hits (most are as
     // fast as a crawler): back off while there is still a gap.
-    if (near && pos && near.d >= 2 && (hpFrac < 0.5 || scary) && stall < 2 && !/shallow water/.test(s.text.slice(-200))) {
+    if (near && pos && near.d >= 2 && ((hpFrac < 0.5 && !(crowd <= 1 && (near.threat ?? 0) <= 1)) || scary) && stall < 2 && !/shallow water/.test(s.text.slice(-200))) {
       const sx = Math.sign(pos.x - near.x), sy = Math.sign(pos.y - near.y);
       const key = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${sx},${sy}`];
       if (key && !occupied(pos, key)) {

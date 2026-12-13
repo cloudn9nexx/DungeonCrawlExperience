@@ -43,6 +43,7 @@
 #include "shopping.h"
 #include "stringutil.h"
 #include "terrain.h"
+#include "travel.h"
 #include "view.h"
 
 // Monster props
@@ -969,6 +970,9 @@ static void _territory(monster &m)
         else
             mprf(MSGCH_TALK, "%s bares its teeth at you.", m.name(DESC_THE).c_str());
         m.props[SEEN_KEY].get_table()["warns intruders"] = true;
+        // A warning is a decision point: travel and exploration stop here,
+        // as for a newly seen hostile, so the crawler chooses what to do.
+        stop_running();
         dce_guide_topic("territory");
         return;
     }

@@ -542,7 +542,8 @@ bool dce_practice_against(const string &key, const monster *foe, bool defence)
         || !you.props.exists(GATE_TURN_KEY)
         || you.props[GATE_TURN_KEY].get_int() != you.num_turns)
     {
-        you.props[GATE_KEY].new_table();
+        // new_table() hands back an existing table as it is: empty it.
+        you.props[GATE_KEY].get_table().clear();
         you.props[GATE_TURN_KEY] = you.num_turns;
     }
     CrawlHashTable &seen = you.props[GATE_KEY].get_table();

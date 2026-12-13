@@ -6648,7 +6648,17 @@ static void _place_specific_trap(const coord_def& where, trap_spec* spec,
 {
     trap_type spec_type = spec->tr_type;
 
-    if (spec_type == TRAP_SHAFT && !is_valid_shaft_level())
+    // Crawler-world maps connect only through their own passages: a vault's
+    // shaft becomes some other trap there, quietly (the player never sees
+    // the builder's complaint).
+    if (spec_type == TRAP_SHAFT && dce_world_map(level_id::current()) >= 0)
+    {
+        dprf("%s%s: shaft replaced on a world map",
+             env.placing_vault.empty() ? "Something" : "Vault ",
+             env.placing_vault.c_str());
+        spec_type = TRAP_RANDOM;
+    }
+    else if (spec_type == TRAP_SHAFT && !is_valid_shaft_level())
     {
         mprf(MSGCH_ERROR, "%s%s tried to place a shaft at a branch end.",
                 env.placing_vault.empty() ? "Something" : "Vault ",

@@ -877,8 +877,20 @@ def scen_spawndepth():
         deep = sorted((m for m, v in maps.items() if v['floor'] == 1 and m >= 8 and not v['flags'] & 3), reverse=True)[:3]
         for m in deep:
             g.lua('debug.goto_place("D:%d"); debug.generate_level()' % (m + 1)); g.settle(0.3)
-            r = lua_out(g, 'crawl.mpr("PT: spawns " .. debug.wander_census(1500))', r'PT: spawns maxhd (\d+) (.*) over9 (\d+)')
-            check('seed %d map %d (stored D:%d): 1500 wandering spawns, none of 9+ hit dice' % (seed, m, m + 1),
+            # In batches: each placement prints debug lines, and a long batch
+            # outruns the console's wait.
+            best, over, who, total = 0, 0, '', 0
+            for b in range(30):
+                g.lua('crawl.mpr("PT: spawns%d " .. debug.wander_census(50))' % b); g.settle(1.0)
+                t = re.findall(r'PT: spawns%d maxhd' % b + r' (\d+) (.*?) over9 (\d+) total (\d+)', g.text())
+                if not t:
+                    continue
+                hd, nm, ov, tot = t[-1]
+                over += int(ov); total += int(tot)
+                if int(hd) > best:
+                    best, who = int(hd), nm
+            r = re.match(r'(\d+) (.*) (\d+)$', '%d %s %d' % (best, who, over)) if total else None
+            check('seed %d map %d (stored D:%d): %d wandering spawns, none of 9+ hit dice' % (seed, m, m + 1, total),
                   r is not None and int(r.group(3)) == 0, r.group(0) if r else 'none')
         g.p.close()
 

@@ -125,6 +125,11 @@ Next round (aa85bfe..845b7ca, same branch):
   game's quaff menu (stale letters), weapon search word-boundary fix, travel exclusions round warned ground,
   leaves on lightning/named creatures, keeps off spores and bristling animals, breaks line of sight from distant
   shooters when hurt, crosses boss ground only when boxed in, waits for the phone reward reveal.
+  The bot's Ctrl-F passage search typed `leading|stairwell`, which DCSS matches as plain text (no regex
+  without a leading `/`), so it never matched and every passage choice came from the level-map fallback; it
+  now types `@/leading|stairwell` (current map, regex).
+- Defensive animals (quokkas) counted every turn adjacent, even when the animal followed a crawler walking away;
+  only turns the crawler stands still or closes in now count (`dce-social.cc`; console `territory` 6/6).
 - Browser, about 45 further runs (instructor, guard, civilian, retail worker, mechanic, schoolteacher; desktop
   and phone): best XL 6 / 5 districts / 13 passages (instructor, phone); neighborhood bosses killed in play
   (Robin unarmed, Quillinanak, others); Magic Dart learned from a found tome; skill potion (Throwing) drunk and
@@ -134,7 +139,7 @@ Next round (aa85bfe..845b7ca, same branch):
 - Deaths since then, classified. Balance (for design, not changed): adders (speed 13, EV 15, poison) are the
   commonest killer of XL 1-3 crawlers; neighborhood bosses chase and kill XL 1 crawlers (Rokranak, Fenullda,
   Gastet's spores, Makak's life-drain prayer); native random uniques outside the district populations
-  (Menkaure, Ijyb, Crazy Yiuf, Terence, Natasha) kill XL 3-6 crawlers; Scrapyard/Settlement desperate crawlers
+  (Ijyb, Crazy Yiuf, Terence, Natasha) kill XL 3-6 crawlers (Menkaure was the Bone Yard's own boss); Scrapyard/Settlement desperate crawlers
   carry pistols and shotguns; an untrained civilian's fists do no damage to a quokka (AC 2). Bot strategy:
   trades blows with bosses at melee range, fights in shallow water, enters optional side areas weak.
 

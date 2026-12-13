@@ -840,6 +840,16 @@ def scen_territory():
     g.keys('s'); g.settle(0.3)
     check('a parley on its ground is not cut short by the old warning',
           agreed and not g.seen(r'had enough of you', mk2), recent(g)[-400:])
+    # A defensive animal: a crawler who stays beside it is warned, then bitten.
+    # (in a pocket of its own, so it cannot simply wander off)
+    g.lua('pt_clear(); pt_clear_near(8); local x, y = you.pos(); '
+          'for dx = 1, 2 do for dy = -1, 1 do dgn.grid(x + dx, y + dy, "rock_wall") end end; '
+          'debug.los_changed(); pt_mons(1, 0, "quokka att:good_neutral")')
+    mk = g.mark()
+    for _ in range(4):
+        g.keys('s'); g.settle(0.3)
+    check('standing beside a defensive animal draws a warning, then hostility',
+          g.seen(r'bristles\. Too close', mk) and g.seen(r'quokka turns hostile|quokka bites you', mk), recent(g)[-300:])
     dump(g, 'territory')
     g.p.close()
 

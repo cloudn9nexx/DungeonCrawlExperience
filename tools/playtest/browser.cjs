@@ -327,7 +327,7 @@ async function until(page, fn, timeout, label) {
     // search (Ctrl-F): each passage is listed with where it leads, so a
     // player picks one by name and travels to it.
     {
-      await keys('Control+f', 600); await page.keyboard.type('leading|stairwell'); await keys('Enter', 900);
+      await keys('Control+f', 600); await page.keyboard.type('@/leading|stairwell'); await keys('Enter', 900);
       const rows = (await dbg(page)).context !== 'map' ? await menuRows().catch(() => []) : [];
       const ways = rows.map((r) => /^([a-zA-Z]) - \[([^\]]+)\] (?:an? |the )?(.*)$/.exec(r.replace(/_/g, ' ').trim()))
         .filter(Boolean).map((m) => ({ k: m[1], desc: m[3].trim() })).filter((w) => !/collapsed/i.test(w.desc));

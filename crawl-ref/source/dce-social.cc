@@ -1003,8 +1003,18 @@ static void _defensive(monster &m)
     {
         return;
     }
+    // Where the crawler stood last turn: an animal that wandered up to a
+    // crawler who kept walking away was passed by, not crowded.
+    const coord_def was = m.props.exists("dce_adj_from")
+        ? m.props["dce_adj_from"].get_coord() : you.pos();
+    m.props["dce_adj_from"] = you.pos();
     if (adjacent(m.pos(), you.pos()))
     {
+        if (was != you.pos()
+            && grid_distance(you.pos(), m.pos()) >= grid_distance(was, m.pos()))
+        {
+            return;
+        }
         const int n = m.props.exists(ADJ_KEY) ? m.props[ADJ_KEY].get_int() + 1 : 1;
         m.props[ADJ_KEY] = n;
         if (n == 2 && you.can_see(m))

@@ -387,7 +387,10 @@ async function until(page, fn, timeout, label) {
           // crawler boxed in this long crosses the boss's ground carefully.
           else if (st.hop > 8 && others.some(bossOf)) { pick = rot(others.filter(bossOf)); pick.why = ' (boss ground: every other way is walked)'; }
           else if (fine.length) pick = rot(notBack(fine));
-          else if (force || st.hop > 6) pick = rot(others.filter((w) => !bossOf(w)).length ? others.filter((w) => !bossOf(w)) : others);
+          else if (force || st.hop > 6) {
+            const tiers = [others.filter((w) => !bossOf(w) && !sideOf(w)), others.filter((w) => !bossOf(w)), others];
+            pick = rot(tiers.find((l) => l.length));
+          }
         }
         if (!pick) { await backToMap(); if (st.hop % 5 === 1) console.log(`   no way out suits yet (${ways.map((w) => w.desc).join('; ').slice(0, 200)})`); return; }
         if (process.env.DEBUG_TRAVEL) { await shot('travel-menu-' + st.hop); console.log('   [travel] rows ' + JSON.stringify(rows).slice(0, 300) + ' pick ' + pick.k); }
@@ -495,7 +498,7 @@ async function until(page, fn, timeout, label) {
     if (bossWays.has(`${place0}|${desc}`) && (s.player?.xl ?? 1) < 5 && !force && st.hop <= st.descs.length * 3 + 4) return;
     const unvisited = fresh.has(to.trim()) && !/side area/i.test(desc);
     if (unvisited && !side && !bossWays.has(`${place0}|${desc}`)) { console.log(`   taking ${desc} (an unvisited map, by the district map)`); await takeEntrance(desc); return; }
-    if ((!dists.has(to.trim()) && !side) || (cycled && (!side || st.hop > st.descs.length * 4 + 6)) || (force && !side)) { console.log(`   taking ${desc}`); await takeEntrance(desc); }
+    if ((!dists.has(to.trim()) && !side) || (cycled && (!side || (st.hop > st.descs.length * 4 + 6 && !AVOID.test(desc)))) || (force && !side)) { console.log(`   taking ${desc}`); await takeEntrance(desc); }
     else if (st.hop % 5 === 1) console.log(`   passing ${desc} (to ${to}; seen ${[...dists].join('/')}; side ${side}; hop ${st.hop}/${st.descs.length})`);
   };
 

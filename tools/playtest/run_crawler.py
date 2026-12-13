@@ -847,7 +847,11 @@ def scen_territory():
             break
         g.settle(0.5)
     answer_prompts(g)
-    g.lua('pt_clear(); pt_floor_line(1, 0, 9); pt_floor_line(-1, 0, 4); pt_mons(9, 0, "goblin")')
+    # The goblin's end of the corridor is walled in (it stays in sight of
+    # the crawler rather than wandering off round the map).
+    g.lua('pt_clear(); pt_floor_line(1, 0, 9); pt_floor_line(-1, 0, 4); local x, y = you.pos(); '
+          'for dx = 4, 11 do for dy = -1, 1, 2 do dgn.grid(x + dx, y + dy, "rock_wall") end end; '
+          'dgn.grid(x + 10, y, "rock_wall"); debug.los_changed(); pt_mons(9, 0, "goblin")')
     g.keys('s'); g.settle()
     mk = g.mark()
     walk(g, (1, 0), 3)

@@ -868,7 +868,8 @@ def scen_gendepth():
 def scen_spawndepth():
     """Wandering and replenishing creatures on Floor 1 come from Floor 1's
     depth (district fare, or a native wanderer of that depth now and then),
-    however deep the map is stored: none of 6+ hit dice over many draws on
+    however deep the map is stored: native wanderers may run a few levels
+    deep, as in DCSS, but none of 9+ hit dice (the D:15+ fare) over many draws on
     its ordinary maps (optional side areas and boss ground keep their own)."""
     for seed in [int(x) for x in os.environ.get('PT_SEEDS', '5').split(',')]:
         g = game('sdepth%d' % seed, seed=seed, occupation='a')
@@ -876,8 +877,8 @@ def scen_spawndepth():
         deep = sorted((m for m, v in maps.items() if v['floor'] == 1 and m >= 8 and not v['flags'] & 3), reverse=True)[:3]
         for m in deep:
             g.lua('debug.goto_place("D:%d"); debug.generate_level()' % (m + 1)); g.settle(0.3)
-            r = lua_out(g, 'pt_spawn_census(400)', r'PT: spawns maxhd (\d+) (.*) over6 (\d+)')
-            check('seed %d map %d (stored D:%d): 400 spawns, none of 6+ hit dice' % (seed, m, m + 1),
+            r = lua_out(g, 'pt_spawn_census(1000)', r'PT: spawns maxhd (\d+) (.*) over9 (\d+)')
+            check('seed %d map %d (stored D:%d): 1000 spawns, none of 9+ hit dice' % (seed, m, m + 1),
                   r is not None and int(r.group(3)) == 0, r.group(0) if r else 'none')
         g.p.close()
 

@@ -273,7 +273,7 @@ async function until(page, fn, timeout, label) {
     if (p.place && !places.has(p.place)) { places.add(p.place); await shot('place' + places.size); }
     dists.add(districtOf(p.place));
     passages++;
-    arrivedAt = { place: p.place, pos: p.pos && { ...p.pos }, back: true, via: `${lastPlace}|${desc}` };
+    arrivedAt = { place: p.place, pos: p.pos && { ...p.pos }, back: true, via: `${lastPlace}|${desc}`, from: lastPlace };
     mapSteps = 0;
     return true;
   };
@@ -297,6 +297,57 @@ async function until(page, fn, timeout, label) {
     }
     const st = stairInfo[place] ||= { hop: route % 3, descs: [] };
     st.hop++;
+    // The ways out this crawler has seen on this map, from the game's own
+    // search (Ctrl-F): each passage is listed with where it leads, so a
+    // player picks one by name and travels to it.
+    {
+      await keys('Control+f', 600); await page.keyboard.type('leading|stairwell'); await keys('Enter', 900);
+      const rows = (await dbg(page)).context !== 'map' ? await menuRows().catch(() => []) : [];
+      const ways = rows.map((r) => /^([a-zA-Z]) - \[([^\]]+)\] (?:an? |the )?(.*)$/.exec(r.replace(/_/g, ' ').trim()))
+        .filter(Boolean).map((m) => ({ k: m[1], desc: m[3].trim() })).filter((w) => !/collapsed/i.test(w.desc));
+      if (ways.length) {
+        const xl = s.player?.xl ?? 1;
+        const AVOIDW = new RegExp(process.env.AVOID || 'side area|Crawler Settlement|Scrapyard', 'i');
+        const toOf = (d) => ((/(?:leading to|further into|side area of) (.+)$/.exec(d) || [])[1] || d).replace(/^the /i, '').trim();
+        const here = districtOf(place0);
+        const sideOf = (w) => /side area/i.test(w.desc) || (xl < 4 && AVOIDW.test(w.desc) && toOf(w.desc) !== here);
+        const bossOf = (w) => bossWays.has(`${place0}|${w.desc}`) && xl < 5;
+        const rot = (list) => list[st.hop % list.length];
+        let pick = null;
+        const stair = ways.find((w) => /stairwell down/i.test(w.desc));
+        if (stair && (dists.size >= MIN_DIST || force)) pick = stair;
+        else if (stair && st.hop % 5 === 1) console.log(`   found ${stair.desc}; ${dists.size}/${MIN_DIST} districts seen, exploring on`);
+        const others = ways.filter((w) => !/stairwell/i.test(w.desc));
+        if (!pick) {
+          const unv = others.filter((w) => fresh.has(toOf(w.desc)) && !sideOf(w) && !bossOf(w));
+          const fine = others.filter((w) => !sideOf(w) && !bossOf(w));
+          const newer = fine.filter((w) => !dists.has(toOf(w.desc)));
+          // Not straight back the way the crawler came, while another way exists.
+          const notBack = (l) => { const f = l.filter((w) => !(arrivedAt?.place === place0 && arrivedAt?.from && toOf(w.desc) === districtOf(arrivedAt.from))); return f.length ? f : l; };
+          if (unv.length) { pick = rot(unv); pick.why = ' (an unvisited map, by the district map)'; }
+          else if (newer.length) pick = rot(newer);
+          else if (fine.length) pick = rot(notBack(fine));
+          else if (force || st.hop > 6) pick = rot(others.filter((w) => !bossOf(w)).length ? others.filter((w) => !bossOf(w)) : others);
+        }
+        if (!pick) { await backToMap(); if (st.hop % 5 === 1) console.log(`   no way out suits yet (${ways.map((w) => w.desc).join('; ').slice(0, 200)})`); return; }
+        await keys(pick.k, 900);
+        await backToMap(); await settleTime();
+        const b2 = (await dbg(page)).text;
+        await keys(';', 700); await backToMap();
+        const desc = hereDesc(await newText(b2)) || hereDesc((await dbg(page)).text.slice(-400));
+        if (desc && desc.replace(/^the /i, '') === pick.desc.replace(/^the /i, '')) {
+          console.log(`   taking ${desc}${/stairwell/i.test(desc) ? ` after ${dists.size} districts` : pick.why || ''}`);
+          await takeEntrance(desc);
+        } else {
+          console.log(`   travel to ${pick.desc} stopped short: ${(await newText(b2)).trim().slice(-120).replace(/\n/g, ' / ')}`);
+          lastEntranceFail = (await dbg(page)).text;
+          const said = (await newText(b2));
+          if (/is nearby!/.test(said)) { for (let i = 0; i < 4; i++) await keys('Tab', 300); await backToMap(); }
+        }
+        return;
+      }
+      await backToMap();
+    }
     const tb = (await dbg(page)).text;
     await keys('X', 700);
     for (let i = 0; i < st.hop; i++) await keys('>', 250);
@@ -523,6 +574,7 @@ async function until(page, fn, timeout, label) {
     const occupied = (from, k) => !!from && (s.map?.monsters || []).some((m) => m.x === from.x + DIRS[k][0] && m.y === from.y + DIRS[k][1]);
     const lights = (s.player.status || []).map((x) => x.light || x.text || '').join(' ');
     const hpFrac = s.player.hp / Math.max(1, s.player.hp_max);
+    if (process.env.DEBUG_LEAD && steps === 60) { await keys('Control+f', 600); await page.keyboard.type('leading'); await keys('Enter', 900); console.log('   search leading rows: ' + JSON.stringify(await menuRows())); await backToMap(); steps++; continue; }
     if (process.env.DEBUG_QUAFF && steps === 3) { await keys('q', 600); console.log('   quaff menu rows: ' + JSON.stringify(await menuRows())); await backToMap(); steps++; continue; }
     if (zapped >= 2 && (s.player.xl ?? 1) <= 5 && !hostile.some((m) => m.d <= 1)) {
       zapped = 0; log.avoided.push('lightning (left the map)');

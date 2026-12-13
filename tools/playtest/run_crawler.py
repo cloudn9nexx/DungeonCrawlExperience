@@ -1312,7 +1312,29 @@ def scen_walkout():
         g.save_and_quit()
 
 
-SCENARIOS = {'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
+def scen_watercensus():
+    """Generate each Floor 1 world map in place (wizard) and count the water
+    life it holds: native deep-dungeon fish must not appear on Floor 1."""
+    deep, eels = [], 0
+    for seed in [int(x) for x in os.environ.get('PT_WATER_SEEDS', '5,17,29,41').split(',')]:
+        g = game('water%d' % seed, seed=seed, occupation='a')
+        maps, links, here = world_graph(g)
+        f1 = sorted(m for m, v in maps.items() if v['floor'] == 1)
+        for m in f1:
+            if m:
+                g.lua('debug.goto_place("D:%d"); debug.generate_level()' % (m + 1))
+                g.settle(0.3)
+            names = _block(g, 'pt_mons_list()', 'm')
+            eels += sum(1 for n in names if 'electric eel' in n)
+            for n in names:
+                if re.search(r'marrowcuda|water elemental', n):
+                    deep.append('seed %d map %d: %s' % (seed, m, n))
+        g.save_and_quit()
+    print('   electric eels on Floor 1 maps: %d' % eels)
+    check('no deep-dungeon water life on Floor 1 maps', not deep, ' | '.join(deep)[:500])
+
+
+SCENARIOS = {'watercensus': scen_watercensus, 'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,

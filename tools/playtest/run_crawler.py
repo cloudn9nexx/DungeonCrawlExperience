@@ -1266,11 +1266,25 @@ def scen_practical():
     dump(g, 'practical')
     g.p.close()
 
+def scen_startgear():
+    """Occupation possessions are in use from the first turn: the guard holds
+    the baton and wears the vest, the clothes stay packed."""
+    g = game('startgear', seed=5, occupation='g')
+    w = lua_out(g, 'local i = items.equipped_at("weapon"); crawl.mpr("PT: wpn " .. (i and i.name() or "none"))', r'PT: wpn (.+)')
+    a = lua_out(g, 'local i = items.equipped_at("body armour"); crawl.mpr("PT: arm " .. (i and i.name() or "none"))', r'PT: arm (.+)')
+    check('guard starts wielding the baton', w is not None and 'baton' in w.group(1), w and w.group(1))
+    check('guard starts wearing the protective vest', a is not None and 'vest' in a.group(1), a and a.group(1))
+    c = inv_letter(g, 'clothes')
+    check('everyday clothes are packed, not lost', c is not None)
+    dump(g, 'startgear')
+    g.save_and_quit()
+
+
 SCENARIOS = {'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'explorestop': scen_explorestop}
+             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'explorestop': scen_explorestop, 'startgear': scen_startgear}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

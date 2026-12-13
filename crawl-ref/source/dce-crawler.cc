@@ -41,6 +41,7 @@
 #include "mutation.h"
 #include "ng-setup.h"
 #include "player.h"
+#include "player-equip.h"
 #include "player-stats.h"
 #include "prompt.h"
 #include "scroller.h"
@@ -764,7 +765,15 @@ void dce_apply_occupation()
     else if (id == "guard")
     {
         _named(newgame_make_item(OBJ_WEAPONS, WPN_CLUB), "baton");
-        _named(newgame_make_item(OBJ_ARMOUR, ARM_LEATHER_ARMOUR), "protective vest");
+        item_def *vest = newgame_make_item(OBJ_ARMOUR, ARM_LEATHER_ARMOUR);
+        _named(vest, "protective vest");
+        // On duty when taken: the vest is worn, the everyday clothes packed.
+        item_def *worn = you.body_armour();
+        if (vest && worn && worn != vest)
+        {
+            unequip_item(*worn, false, true);
+            autoequip_item(*vest);
+        }
     }
     else if (id == "pitcher")
     {

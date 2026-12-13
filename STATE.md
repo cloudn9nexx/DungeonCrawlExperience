@@ -73,25 +73,47 @@ Verified: see "Floor 1 verification" below. Not done: companion rescale/species 
 specification), Instruction by teaching NPCs/companions, character name/appearance step beyond the launcher
 name, cooking/terminal/supply artwork (workbench and statue tiles stand in), web `e2e/*.spec.ts` (stale).
 
-### Floor 1 verification (4e0f679; native console harness + local wasm build in Playwright Chromium)
-- Console (`tools/playtest/run_crawler.py`, native wizard build): world seeds 5 and 17 10/10 each (16 maps,
-  6 districts, 3-4 loops, every passage reached and returns to its own entrance, stairwell sealed); seed 29
-  8/10 (passage L12 lands the crawler at (26,63) on map 7 instead of its entrance (53,10); open defect);
-  magic 13/13; social 11/11; practical 7/7; companion 9/9 (calm, bond, feed, level 1 start, levels by
-  fighting, carrier in/out).
-- Browser (`tools/playtest/browser.cjs`, desktop 1440x900 and phone 390x844 touch, 8 runs, 7 occupations):
-  creation through occupation menu, attribute screen and review; hero sheet Human/Unassigned with the five
-  attributes and the occupation; skills panel ranks and practice; district map panel; tapping a creature on
-  the map opens the inspection card with attitude in words (hostile/wary/neutral seen); reward box refused
-  outside a safe room, opened inside with everything delivered; no page errors in any run.
-- Fixed from these runs: tome save crash ("Invalid item: tome of Sting"), hostile locals next to the arrival
-  shaft, "the Changeling" title (now "the Crawler"), hostile quokkas, top-bar label overlap at 1440 px,
-  combat skills shown with DCSS decimals and aptitudes, lent-spell miscast not recharging.
-- Not verified: travel to a second district in the browser (bots die or have not yet used passages), any
-  complete Floor 1 playthrough, export/import, death and restart, real phones.
-- Open: unarmed civilians (12-16 HP) die in the first 30-90 turns to their arrival district's signature
-  threat (adder, caustic sporangium explosion, scrap drone lightning) when they engage it; needs a design call
-  (arrival district choice / opening danger), not a global weakening.
+### Floor 1 verification (7b89b83 and later; native console harness + local wasm build in Playwright Chromium)
+Fixed in this round (engine):
+- Seed-29 L12 passage: root cause was DCSS ambient trap generation placing a malevolent teleport trap under a
+  passage; world maps get no ambient traps (`traps.cc`). Passages now land on their partner on every seed tried.
+- New-game crash on some seeds (`ASSERT(maps <= MAX_BRANCH_DEPTH)`, e.g. seed 9): later floors' map counts are
+  budgeted so the world always fits; 120 consecutive seeds start without a crash.
+- Arrival requirements (`_shape_arrival`, `dce_arrival_report`): no elite/boss/unique and no venomous,
+  explosive or electrical threat within 30 walking steps (or able to cover them, awake); opening group in
+  sight at most two level 1-2 hostiles; a +0 melee weapon reachable and in sight within 30 safe steps; a way
+  round the opening group; mobile signature threats never generated, wandering or replenished on the arrival
+  map; the drop zone (7 tiles) is no creature's territory (toll sentries still guard passages).
+- World layout: the arrival map always has a passage to another district; boss maps are moved off the arrival
+  map's exits where the district allows; Settlement and Scrapyard never border the arrival district; stray
+  native stairs are removed; rooted creatures without attacks no longer block travel.
+- Use-based skills: killing blows train (practice was taken after the target died); the skill menu no longer
+  opens on reload for survivors.
+- Floor 1 population filter counts death bursts (caustic sporangium removed from Floor 1).
+- Later fixes: per-turn practice gate never reset (each combat skill trained once per game); territory
+  warnings stop travel/explore; monster gear and zombie bases use the world map's floor-tier depth; saving on a
+  Floor 2 map stored at a deep native level crashed (`tags.cc` branch-entry check); a parley was cut short by an
+  older warning; the security guard now starts wearing the protective vest (clothes packed). Console
+  `startgear` and `territory` scenarios added.
+Console (`run_crawler.py`, native wizard build): world graph checks on seeds 1-17 (old layout) and 1-8 (new
+layout) all pass; world walk + descent seeds 5/17/29/53/88 pass (every passage reaches and returns to its own
+entrance, reload, no stray stairs); arrival sweep seeds 1-40: no violations; social 11/11 after the settler
+retry; killpractice pass. Final full-suite run on the last binary: see the commit/PR text.
+Browser (desktop 1440x900, phone 390x844 touch; ordinary keys/taps, no wizard mode): about 30 runs over
+martial arts instructor, security guard, civilian, schoolteacher, paramedic, retail worker, mechanic.
+- Worked in play: creation (occupation, attribute split), weapon found and wielded from the arrival area,
+  passages between districts in both directions (up to 3 districts in one run: Bone Yard -> Vermin Burrows ->
+  Mushroom Grotto; Vermin Burrows -> Mushroom Grotto -> Crawler Settlement), going back through a passage on
+  seeing boss ground or danger, parley/bluff by Talk (goblin lowered its weapon; Conversation and Deception
+  discovered), use-based skill practice (Unarmed Combat 3, Fighting 1 practice shown), reward box refused
+  outside / opened inside a safe room, export/import and death/restart (earlier rounds), no page errors.
+- Not achieved: no browser run has reached a Floor 1 stairwell and descended. Best: XL 3-5, three districts.
+- Deaths, classified: player strategy (bot fights two at once at XL 1, melees uniques, no corridor tactics):
+  goblin/kobold/hobgoblin pairs in Goblin Warrens, zombies in Bone Yard, endoplasm freeze + hobgoblin;
+  gameplay balance (flag for design): Crawler Settlement on Floor 1 has hostile armed desperate crawlers and
+  orc warriors (Floor 3 population, filtered only by HD/damage); 12-14 HP non-combat occupations lose most
+  first fights; uniques (Menkaure) roam Bone Yard maps. Bot defects fixed along the way (search travel needed
+  confirmation, shop stops, lethal-poison rest loop, kill counting, boss-ground loops).
 
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,

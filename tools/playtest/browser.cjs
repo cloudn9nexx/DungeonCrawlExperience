@@ -174,6 +174,21 @@ async function until(page, fn, timeout, label) {
   };
   // Tap a creature on the map itself (not a list): the inspection card shows
   // its name and disposition in words.
+  // Read a creature's inspection card (free in game time), as a careful
+  // player does with anything new: the attack table there says whether it
+  // poisons, shocks or bursts.
+  const readKinds = new Set();
+  const readCreature = async (mon) => {
+    const r = await page.evaluate(([x, y]) => window.__rogueArchive?.adapter.debug.cellRect(x, y), [mon.x, mon.y]);
+    if (!r) return '';
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (mode === 'phone') await page.touchscreen.tap(cx, cy); else await page.mouse.click(cx, cy);
+    const card = page.locator('[data-testid="wt-inspect"]');
+    await card.waitFor({ timeout: 3000 }).catch(() => {});
+    const t = (await card.first().textContent().catch(() => '')) || '';
+    await keys('Escape', 400);
+    return t;
+  };
   let inspected = false;
   const inspectCreature = async (mon) => {
     inspected = true;
@@ -211,7 +226,8 @@ async function until(page, fn, timeout, label) {
   const triedPots = new Set();
   let scanLines = [];
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
-  let frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0;
+  const withdrawals = {};
+  let frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
@@ -358,7 +374,18 @@ async function until(page, fn, timeout, label) {
     const ov = page.locator('[data-testid="wt-box-skip"]:visible, [data-testid="wt-box-done"]:visible, [data-testid="wt-cast-close"]:visible').first();
     if (await ov.count()) { overlays++; await tap(ov); await page.waitForTimeout(500); continue; }
     if (!inspected && s.map?.monsters?.length) { await inspectCreature(s.map.monsters[0]); continue; }
-    if (s.player.place !== lastPlace) { lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; }
+    {
+      const unread = (s.player?.xl ?? 1) <= 4 && (s.map?.monsters || []).find((m) => m.att === 0 && m.d <= 8 && m.d >= 2 && !readKinds.has(m.name));
+      if (unread) {
+        readKinds.add(unread.name);
+        const card = await readCreature(unread);
+        if (/\+ (Strong )?poison|\+ Electric|Lightning Bolt|explodes|bursts/i.test(card) && !learnedDanger.has(unread.name)) {
+          learnedDanger.add(unread.name); console.log('   read the card, keeping clear of: ' + unread.name);
+        }
+        continue;
+      }
+    }
+    if (s.player.place !== lastPlace) { lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; armourTries = 0; }
 
     const inv = await items();
     // Stationary growths and fixtures are walked past, not punched: they give
@@ -370,6 +397,14 @@ async function until(page, fn, timeout, label) {
     // to another way out of this map.
     // First, a word: pay a toll or ask for passage, as any player would try
     // before turning back (one try per warning).
+    // A fighter turned back from the same territory twice with no other way
+    // on decides to push through and take what comes (a player's choice).
+    if (warned === 5 && (STYLE === 'martial' || STYLE === 'unarmed') && (withdrawals[districtOf(s.player.place)] || 0) >= 2
+        && s.player.hp >= 0.7 * s.player.hp_max) {
+      warned = 0; console.log('   pushing on through ' + districtOf(s.player.place) + ' despite the warning');
+    }
+    // Words only carry three squares: no talking to a warner further off.
+    if (warned === 5 && !(s.map?.monsters || []).some((m) => m.att !== 0 && m.d <= 3)) warned = 4;
     if (warned === 5 && !hostile.some((m) => m.d <= 1)) {
       warned = 4;
       const tb = (await dbg(page)).text;
@@ -394,7 +429,7 @@ async function until(page, fn, timeout, label) {
       warned--;
       const pw = s.player?.pos;
       const owner = (s.map?.monsters || []).filter((m) => m.att !== 0 && m.d <= 9).sort((a, b) => a.d - b.d)[0];
-      if (warned === 0) { log.avoided.push('territory (withdrew)'); await chooseEntrance(true); continue; }
+      if (warned === 0) { log.avoided.push('territory (withdrew)'); const dk = districtOf(s.player.place); withdrawals[dk] = (withdrawals[dk] || 0) + 1; await chooseEntrance(true); continue; }
       if (pw && owner) {
         const dirs = { h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
         const away = Object.keys(dirs).filter((k) => !(s.map?.monsters || []).some((m) => m.x === pw.x + dirs[k][0] && m.y === pw.y + dirs[k][1]))
@@ -431,7 +466,11 @@ async function until(page, fn, timeout, label) {
       if (/You (cast|can't|don't have enough)/.test(await newText(b))) { steps++; continue; }
     }
     // A weapon, unless the crawler fights bare-handed by choice.
-    const wielding = inv.some((it) => /\((weapon|in hand)\)/.test(it.name));
+    // What is equipped comes from the game's own list (inventory slots), not
+    // from item names: wielding an item already in hand would put it away.
+    const eqLetters = await page.evaluate(() => (window.__rogueArchive?.adapter.debug.ui?.equipped || []).map((i) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'[i])).catch(() => []);
+    const WEAP = /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i;
+    const wielding = inv.some((it) => /\((weapon|in hand)\)/.test(it.name) || (eqLetters.includes(it.letter) && WEAP.test(it.name)));
     if (STYLE !== 'unarmed' && !wielding && !hostile.length && weaponTries < 3 && mapSteps >= [0, 60, 200][weaponTries]) {
       weaponTries++;
       const w = letterOf(inv, /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i);
@@ -468,6 +507,48 @@ async function until(page, fn, timeout, label) {
       const w2 = letterOf(await items(), /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i);
       if (w2) { await keys('w', 400); await keys(w2, 900); await backToMap(); log.weapon = (await items()).find((i) => i.letter === w2)?.name || 'weapon'; }
       continue;
+    }
+    // Armour lying about: a player puts it on (light pieces only; heavy
+    // armour would slow a weak crawler's every swing and spell).
+    const ARM = /\b(leather armour|ring mail|cloak|scarf|helmet|hat|cap|gloves|boots|buckler)\b/i;
+    if (!hostile.length && armourTries < 2 && mapSteps >= [25, 150][armourTries] && hpFrac > 0.6) {
+      armourTries++;
+      const worn = (it) => /\((worn|being worn)\)/.test(it.name) || eqLetters.includes(it.letter);
+      let a = inv.find((it) => ARM.test(it.name) && !worn(it))?.letter;
+      if (!a) {
+        const b0 = (await dbg(page)).text;
+        await keys('Control+f', 600);
+        await page.keyboard.type('armour'); await keys('Enter', 900);
+        if ((await dbg(page)).context !== 'map') {
+          const mt = (await menuTitle()).replace(/\s+/g, ' ');
+          const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => ARM.test(e[2]) && !/shop|emporium|store|boutique|bazaar|antique|market|for sale|\d+ gold/i.test(e[2]));
+          if (mm) { await keys(mm[1], 900); await keys('.', 900); }
+        }
+        await backToMap(); await settleTime();
+        const said = await newText(b0);
+        if (/You see here|Things that are here|There are several objects here/.test(said.slice(-300))) {
+          await keys('g', 700); if ((await dbg(page)).context !== 'map') { await keys(',', 300); await keys('Enter', 700); }
+          await backToMap();
+          a = (await items()).find((it) => ARM.test(it.name) && !worn(it))?.letter;
+        }
+      }
+      if (a) {
+        const bw = (await dbg(page)).text;
+        await keys('W', 500); await keys(a, 900);
+        if (/\?\s*\(?[yY]\/[nN]/.test(((await dbg(page)).text || '').slice(-200))) await keys('Y', 900);
+        await backToMap(); await settleTime();
+        const nm = (await items()).find((it) => it.letter === a)?.name || '';
+        console.log('   put on: ' + nm + ' :: ' + (await newText(bw)).trim().slice(-100).replace(/\n/g, ' / '));
+        log.uses.push('wore ' + nm.replace(/ \(.*$/, ''));
+      }
+      continue;
+    }
+    // Close to death in a fight: drink something (healing is common early;
+    // an unknown potion is a gamble a player takes).
+    if (hpFrac < 0.3 && hostile.some((m) => m.d <= 2)) {
+      const pots = inv.filter((it) => /potion/i.test(it.name) && !triedPots.has(it.letter + '@' + s.player.time));
+      const pot = (pots.find((it) => /heal|curing/i.test(it.name)) || pots.find((it) => !/of [A-Z]/.test(it.name)) || pots[0])?.letter;
+      if (pot) { triedPots.add(pot + '@' + s.player.time); const nm = inv.find((i) => i.letter === pot).name; await keys('q', 400); await keys(pot, 900); await backToMap(); log.uses.push(nm); console.log('   emergency drink: ' + nm); steps++; continue; }
     }
     // Practical/social crawlers talk first: a parley with a speaking hostile
     // close by, then a bluff or a warning to back off (the ordinary Talk
@@ -578,7 +659,7 @@ async function until(page, fn, timeout, label) {
     const crowd = hostile.filter((m) => m.d <= 5).length;
     const p1 = s.player?.pos;
     if (arrivedAt && arrivedAt.place === s.player.place && arrivedAt.pos && p1 && (s.player.xl ?? 1) <= 3
-        && (crowd >= 3 || (crowd >= 2 && hpFrac < 0.6)) && (arrivedAt.falls ?? 0) < 14) {
+        && (crowd >= 3 || (crowd >= 2 && hpFrac < 0.6) || (crowd >= 1 && hpFrac < 0.35)) && (arrivedAt.falls ?? 0) < 14) {
       const dx = arrivedAt.pos.x - p1.x, dy = arrivedAt.pos.y - p1.y;
       const dist = Math.max(Math.abs(dx), Math.abs(dy));
       if (dist === 0) {

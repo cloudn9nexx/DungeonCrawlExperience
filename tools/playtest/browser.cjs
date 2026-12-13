@@ -50,6 +50,20 @@ async function until(page, fn, timeout, label) {
     const pops = d?.querySelectorAll('.ui-popup'); if (!pops?.length) return [];
     return [...pops[pops.length - 1].querySelectorAll('.menu_contents li')].map((li) => (li.textContent || '').replace(/\s+/g, ' ').trim());
   });
+  // Mark ground to keep off on the level map (a travel exclusion, as a
+  // player sets with X then R): auto-explore and travel then go round it.
+  const exclude = async (from, at, r = 6) => {
+    if (!from || !at) return;
+    await keys('X', 500);
+    let dx = at.x - from.x, dy = at.y - from.y;
+    while (dx || dy) {
+      const k = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${Math.sign(dx)},${Math.sign(dy)}`];
+      await keys(k, 60); dx -= Math.sign(dx); dy -= Math.sign(dy);
+    }
+    await keys('R', 200); await keys(String(r), 300);
+    await keys('Escape', 300);
+  };
+  const clearExcludes = async () => { await keys('X', 500); await keys('Control+e', 300); await keys('Escape', 300); };
   let attrDone = false;
   for (let i = 0; i < 40; i++) {
     const s = await dbg(page);
@@ -239,7 +253,7 @@ async function until(page, fn, timeout, label) {
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
   const withdrawals = {}, avoidEpisodes = {};
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
-  let zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
+  let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
@@ -280,6 +294,7 @@ async function until(page, fn, timeout, label) {
   // Walk to the next '>' entrance on the level map, read what it is, and
   // take it if it is where the crawler wants to go.
   const chooseEntrance = async (force, depth = 0) => {
+    if (force && excluded && mapSteps > 600) { await clearExcludes(); excluded = 0; }
     const place0 = (await dbg(page)).player.place;
     // The district map (the Map panel) says which map this is and which known
     // neighbours are still unvisited: what a player reads before choosing.
@@ -476,7 +491,10 @@ async function until(page, fn, timeout, label) {
       // a player gets out of its line rather than stand there.
       if (/bolt of (electricity|lightning) hits you/.test(fresh || '')) zapped++;
       // A territorial warning: three turns to leave. A careful crawler does.
-      if (fresh && /Turn back\.|bares its teeth at you|Toll's \d+ gold/.test(fresh) && (s.player?.xl ?? 1) <= 4) { warned = 5; console.log('   warned off: ' + (/[^\n]*(Turn back|bares its teeth|Toll's)[^\n]*/.exec(fresh) || [''])[0].trim().slice(0, 120)); }
+      if (fresh && /Turn back\.|bares its teeth at you|Toll's \d+ gold/.test(fresh) && (s.player?.xl ?? 1) <= 4) {
+        const ow = (s.map?.monsters || []).filter((m) => m.att !== 0 && m.d <= 9).sort((a, b) => a.d - b.d)[0];
+        if (ow && s.player?.pos && !/Toll's/.test(fresh)) { await exclude(s.player.pos, ow, Math.max(1, Math.min(5, ow.d - 1))); excluded++; }
+        warned = 5; console.log('   warned off: ' + (/[^\n]*(Turn back|bares its teeth|Toll's)[^\n]*/.exec(fresh) || [''])[0].trim().slice(0, 120)); }
       // A defensive animal hisses at a crawler standing next to it: step away
       // from it rather than linger (it turns hostile on the third turn).
       if (fresh && /hisses and bristles\. Too close/.test(fresh) && s.player?.pos) {

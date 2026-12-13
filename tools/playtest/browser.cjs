@@ -716,7 +716,7 @@ async function until(page, fn, timeout, label) {
     const ration = letterOf(inv, /cooked ration/i);
     if (ration && hpFrac < 0.6 && !near) { await evoke(ration, 'cooked ration'); continue; }
     // Magic: read any spell tome picked up; cast at range when a foe shows.
-    const tome = inv.find((it) => /tome|book of/i.test(it.name) && it.name !== lastTomeTry);
+    const tome = inv.find((it) => /tome|book of|parchment of/i.test(it.name) && it.name !== lastTomeTry);
     if (tome && !near) { lastTomeTry = tome.name; const b = s.text; await keys('r', 400); await keys(tome.letter, 1000); await backToMap(); const a = await newText(b); const m = /You (?:learn|have learned|now know) ([^.!\n]+)/.exec(a); if (m) log.learned.push(m[1]); console.log('   read ' + tome.name + ': ' + a.trim().slice(-120)); continue; }
     if (STYLE === 'magic' && hostile.length && s.player.mp >= 1 && log.learned.length && hostile[0].d <= 6 && hpFrac > 0.3) {
       const b = s.text; await keys('z', 400); await keys('a', 400); if ((await dbg(page)).context !== 'map') await keys('Enter', 600); await backToMap();
@@ -740,10 +740,10 @@ async function until(page, fn, timeout, label) {
       for (let leg = 0; leg < 6 && !reached; leg++) {
         const bl = (await dbg(page)).text;
         await keys('Control+f', 600);
-        await page.keyboard.type('tome'); await keys('Enter', 900);
+        await page.keyboard.type('tome|parchment'); await keys('Enter', 900);
         if ((await dbg(page)).context === 'map') break;
         const mt = (await menuTitle()).replace(/\s+/g, ' ').replace(/_/g, ' ');
-        const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => /tome of/i.test(e[2]) && !/shop|emporium|store|boutique|\d+ gold/i.test(e[2]));
+        const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => /tome of|parchment of/i.test(e[2]) && !/shop|emporium|store|boutique|\d+ gold/i.test(e[2]));
         if (!mm) { await backToMap(); break; }
         if (leg === 0) console.log('   tome seen: ' + mm[2].trim().slice(0, 80));
         await keys(mm[1], 900); await keys('.', 900);

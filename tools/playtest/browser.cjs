@@ -232,6 +232,7 @@ async function until(page, fn, timeout, label) {
   let scanLines = [];
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
   const withdrawals = {};
+  let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
   let frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
@@ -422,7 +423,7 @@ async function until(page, fn, timeout, label) {
         continue;
       }
     }
-    if (s.player.place !== lastPlace) { lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; armourTries = 0; }
+    if (s.player.place !== lastPlace) { handSteps = 0; triedItems.clear(); lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; armourTries = 0; }
 
     const inv = await items();
     // Stationary growths and fixtures are walked past, not punched: they give
@@ -508,6 +509,33 @@ async function until(page, fn, timeout, label) {
     const eqLetters = await page.evaluate(() => (window.__rogueArchive?.adapter.debug.ui?.equipped || []).map((i) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'[i])).catch(() => []);
     const WEAP = /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i;
     const wielding = inv.some((it) => /\((weapon|in hand)\)/.test(it.name) || (eqLetters.includes(it.letter) && WEAP.test(it.name)));
+    // A weapon was seen on this map but a creature in view stops travel: walk
+    // to the nearest item in sight by hand, as a player would, while the
+    // creature is still a few squares off.
+    if (STYLE !== 'unarmed' && !wielding && weaponSeenHere === s.player.place && hostile.length && hostile[0].d >= 2 && handSteps < 14) {
+      const pos = s.player.pos;
+      const it = (s.map?.items || []).find((i) => i.d <= 8 && !triedItems.has(`${i.x},${i.y}`));
+      if (pos && it) {
+        handSteps++;
+        const dx = Math.sign(it.x - pos.x), dy = Math.sign(it.y - pos.y);
+        const key = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${dx},${dy}`];
+        const bt = (await dbg(page)).text;
+        if (key && !occupied(pos, key)) await keys(key, 300);
+        else triedItems.add(`${it.x},${it.y}`);
+        const p2 = (await dbg(page)).player?.pos;
+        if (p2 && p2.x === it.x && p2.y === it.y) {
+          triedItems.add(`${it.x},${it.y}`);
+          const here = (await newText(bt)).slice(-300);
+          if (WEAP.test(here)) {
+            await keys('g', 700); if ((await dbg(page)).context !== 'map') { await keys(',', 300); await keys('Enter', 700); }
+            await backToMap();
+            const w3 = letterOf(await items(), WEAP);
+            if (w3) { await keys('w', 400); await keys(w3, 900); await backToMap(); log.weapon = (await items()).find((i) => i.letter === w3)?.name || 'weapon'; console.log('   reached the weapon by hand: ' + log.weapon); }
+          }
+        }
+        steps++; continue;
+      }
+    }
     if (STYLE !== 'unarmed' && !wielding && !hostile.length && weaponTries < 3 && mapSteps >= [0, 60, 200][weaponTries]) {
       weaponTries++;
       const w = letterOf(inv, /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i);
@@ -522,7 +550,7 @@ async function until(page, fn, timeout, label) {
         await keys('Control+f', 600);
         await page.keyboard.type('weapon'); await keys('Enter', 900);
         ctx = (await dbg(page)).context;
-        if (ctx !== 'map') { const mt = (await menuTitle()).replace(/\s+/g, ' '); if (leg === 0) console.log('   search menu: ' + mt.slice(0, 300)); const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => /\b(club|dagger|knife|hand axe|spear|short sword|whip|mace|falchion|rapier|axe|sword|hammer|flail|quarterstaff|staff|trident|halberd|scythe|morningstar|cutlass|sabre)\b/i.test(e[2]) && !/shop|emporium|store|boutique|bazaar|antique|market|for sale|\d+ gold/i.test(e[2])); if (!mm) { await backToMap(); break; } await keys(mm[1], 900); await keys('.', 900); }
+        if (ctx !== 'map') { const mt = (await menuTitle()).replace(/\s+/g, ' '); if (leg === 0) console.log('   search menu: ' + mt.slice(0, 300)); const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => /\b(club|dagger|knife|hand axe|spear|short sword|whip|mace|falchion|rapier|axe|sword|hammer|flail|quarterstaff|staff|trident|halberd|scythe|morningstar|cutlass|sabre)\b/i.test(e[2]) && !/shop|emporium|store|boutique|bazaar|antique|market|for sale|\d+ gold/i.test(e[2])); if (!mm) { await backToMap(); break; } weaponSeenHere = s.player.place; await keys(mm[1], 900); await keys('.', 900); }
         await backToMap(); await settleTime();
         const said = await newText(bl);
         if (/You see here|Things that are here|There are several objects here/.test(said.slice(-300)) || ctx === 'map'

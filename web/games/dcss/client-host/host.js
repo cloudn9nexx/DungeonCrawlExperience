@@ -785,10 +785,14 @@
       var adjacent = 0;
       var max_threat = -1;
       var monsters = [];
+      var items = [];
       for (var dy = -VIEW; dy <= VIEW; dy++) {
         for (var dx = -VIEW; dx <= VIEW; dx++) {
           if (dx === 0 && dy === 0) continue;
           var cell = map_knowledge.get(pos.x + dx, pos.y + dy);
+          // Items lying in view (what the map shows; no names).
+          if (cell.mf === enums.MF_ITEM && map_knowledge.visible(cell))
+            items.push({ x: pos.x + dx, y: pos.y + dy, d: Math.max(Math.abs(dx), Math.abs(dy)) });
           var mon = cell.mon;
           if (!mon || !map_knowledge.visible(cell)) continue;
           if (!excluded(mon)) {
@@ -812,6 +816,9 @@
         adjacent: adjacent,
         maxThreat: max_threat,
         monsters: monsters.sort(function (a, b) {
+          return a.d - b.d;
+        }).slice(0, 12),
+        items: items.sort(function (a, b) {
           return a.d - b.d;
         }).slice(0, 12),
         underfoot:

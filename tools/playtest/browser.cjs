@@ -256,6 +256,7 @@ async function until(page, fn, timeout, label) {
   const districtOf = (place) => ((/·\s*(.+)$/.exec(place || '') || [])[1]?.trim() || place || '').replace(/^the /i, '');
   if (s.player?.place) dists.add(districtOf(s.player.place));
   const stairInfo = {};                                // place -> { hop, descs }
+  let lastGear = [];
   const log = { killed: {}, uses: [], kills: 0, descended: false, descent: null, route: [], weapon: null, learned: [], deathCause: '', avoided: [] };
   let lastEntranceFail = '', lastScreenText = '', arrivedAt = null, lastBeat = Date.now();
   const bossWays = new Set();
@@ -664,6 +665,7 @@ async function until(page, fn, timeout, label) {
     // from item names: wielding an item already in hand would put it away.
     const eqLetters = await page.evaluate(() => (window.__rogueArchive?.adapter.debug.ui?.equipped || []).map((i) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'[i])).catch(() => []);
     const WEAP = /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i;
+    lastGear = inv.filter((it) => eqLetters.includes(it.letter)).map((it) => it.name.replace(/^[a-zA-Z] - /, ''));
     const wielding = inv.some((it) => /\((weapon|in hand)\)/.test(it.name) || (eqLetters.includes(it.letter) && WEAP.test(it.name)));
     // A weapon was seen on this map but a creature in view stops travel: walk
     // to the nearest item in sight by hand, as a player would, while the
@@ -1023,6 +1025,7 @@ async function until(page, fn, timeout, label) {
   const sk = skNow.length ? skNow : lastSkills;
   console.log(`   style ${STYLE}; route ${log.route.join(' => ') || '-'}`);
   console.log(`   final: XL ${pf.xl}, HP ${pf.hp}/${pf.hp_max}, gold ${pf.gold}, place ${pf.place}; weapon ${log.weapon || '-'}; learned ${log.learned.join(', ') || '-'}`);
+  console.log(`   equipped: ${lastGear.join('; ') || '-'}`);
   console.log(`   skills: ${sk.join(', ') || '-'}`);
   console.log(`   avoided: ${log.avoided.join(', ') || '-'}; supplies used: ${log.uses.join(', ') || '-'}; kills ${log.kills} (${Object.entries(log.killed).map(([k, n]) => n + ' ' + k).join(', ')}); descent ${log.descent ? JSON.stringify(log.descent) : 'no'}`);
   if (dead) console.log('   cause of death: ' + (log.deathCause || 'see last messages'));

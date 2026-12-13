@@ -902,8 +902,10 @@ async function until(page, fn, timeout, label) {
     // as a player would, rather than fight a pack in the open.
     const crowd = hostile.filter((m) => m.d <= 5).length;
     const p1 = s.player?.pos;
-    if (arrivedAt && arrivedAt.place === s.player.place && arrivedAt.pos && p1 && (s.player.xl ?? 1) <= 3
-        && (crowd >= 3 || (crowd >= 2 && hpFrac < 0.6) || (crowd >= 1 && hpFrac < 0.35)) && (arrivedAt.falls ?? 0) < 14) {
+    // A boss (named) close by and the fight going badly: fall back at any level.
+    const bossNear = hostile.some((m) => /^[A-Z]/.test(m.name) && m.d <= 5) && hpFrac < 0.5;
+    if (arrivedAt && arrivedAt.place === s.player.place && arrivedAt.pos && p1 && ((s.player.xl ?? 1) <= 3 || bossNear)
+        && (crowd >= 3 || (crowd >= 2 && hpFrac < 0.6) || (crowd >= 1 && hpFrac < 0.35) || bossNear) && (arrivedAt.falls ?? 0) < 14) {
       const dx = arrivedAt.pos.x - p1.x, dy = arrivedAt.pos.y - p1.y;
       const dist = Math.max(Math.abs(dx), Math.abs(dy));
       if (dist === 0) {

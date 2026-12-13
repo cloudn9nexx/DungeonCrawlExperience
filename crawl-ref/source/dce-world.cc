@@ -36,6 +36,7 @@
 #include "mapdef.h"
 #include "message.h"
 #include "act-iter.h"
+#include "map-knowledge.h"
 #include "monster.h"
 #include "mon-explode.h"
 #include "mon-death.h"
@@ -1281,6 +1282,24 @@ static void _arrival_measure(arrival_state &st)
 }
 
 // The shortest way from the shaft to a passage, for moving threats off it.
+static string _link_at(const coord_def &p);
+
+/// How much a newcomer's way out is worth: a passage into another district
+/// beats one deeper into this district, which beats an optional side area.
+static int _exit_penalty(const coord_def &p)
+{
+    const string k = _link_at(p);
+    if (k.size() < 2 || k[0] != 'L')
+        return 0;
+    int a, b, kind;
+    dce_link_ends(atoi(k.c_str() + 1), a, b, kind);
+    const int here = dce_world_map(level_id::current());
+    const int there = a == here ? b : a;
+    if (dce_map_flags(there) & WMAP_OPTIONAL)
+        return 2000;
+    return dce_map_district(there) == dce_map_district(here) ? 1000 : 0;
+}
+
 static void _arrival_way_out(arrival_state &st)
 {
     st.way_out.clear();
@@ -1289,8 +1308,11 @@ static void _arrival_way_out(arrival_state &st)
     for (const coord_def &x : _arrival_exits())
     {
         auto it = st.dist.find(x);
-        if (it != st.dist.end() && it->second < best_d)
-            best_d = it->second, best = x;
+        if (it == st.dist.end())
+            continue;
+        const int d = it->second + _exit_penalty(x);
+        if (d < best_d)
+            best_d = d, best = x;
     }
     if (best_d < INT_MAX)
     {
@@ -1806,11 +1828,43 @@ string dce_passage_description(const coord_def &p)
 // Arrival: floor collapse, knowledge
 // ---------------------------------------------------------------------------
 
+/// A newcomer's first look round: the System marks the passage at the end
+/// of the way it kept clear (nobody's territory), so a crawler dropped among
+/// a clan knows which way out won't start a fight. Once per game.
+static void _show_arrival_exit()
+{
+    if (dce_world_map(level_id::current()) != 0
+        || you.props.exists("dce_exit_shown")
+        || !env.properties.exists(ARRIVAL_WAY_KEY))
+    {
+        return;
+    }
+    const CrawlVector &way = env.properties[ARRIVAL_WAY_KEY].get_vector();
+    if (way.empty())
+        return;
+    you.props["dce_exit_shown"] = true;
+    const coord_def p = _pos_decode(way[0].get_int());
+    const string key = _link_at(p);
+    if (key.empty())
+        return;
+    map_cell &k = env.map_knowledge(p);
+    if (!k.seen())
+    {
+        k.set_feature(env.grid(p));
+        set_terrain_mapped(p);
+    }
+    dce_reveal_link(key);
+    mprf(MSGCH_GOD, "<cyan>System: Nearest exit marked on your map: %s. "
+         "Nobody claims the way there. Anywhere else, ask first.</cyan>",
+         dce_passage_description(p).c_str());
+}
+
 void dce_world_arrived()
 {
     const int m = dce_world_map(level_id::current());
     if (m < 0)
         return;
+    _show_arrival_exit();
     const int floor = dce_map_floor(m);
     const int closed = you.props.exists(CLOSED_KEY)
                        ? you.props[CLOSED_KEY].get_int() : 0;

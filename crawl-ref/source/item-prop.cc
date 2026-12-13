@@ -17,6 +17,7 @@
 #include "art-enum.h"
 #include "branch.h" // gem_time_limit
 #include "describe.h"
+#include "dsystem.h"
 #include "english.h" // number_in_words
 #include "equipment-slot.h"
 #include "evoke.h"
@@ -2854,6 +2855,11 @@ int property(const item_def &item, int prop_type)
                 return Weapon_prop[ Weapon_index[item.sub_type] ].speed
                        + artefact_property(item, ARTP_BASE_DELAY);
             }
+        }
+        {
+            int dce_value;
+            if (dce_weapon_profile(item.sub_type, prop_type, dce_value))
+                return dce_value;
         }
         if (prop_type == PWPN_DAMAGE)
             return Weapon_prop[ Weapon_index[item.sub_type] ].dam;

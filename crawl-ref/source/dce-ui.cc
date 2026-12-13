@@ -461,6 +461,7 @@ static map<mid_t, seen_mon> _mons;
 static map<int, int> _feats; // position code -> feature, cells in view
 static vector<box_snap> _boxes;
 static set<mid_t> _bosses_seen;
+static vector<coord_def> _warned; // telegraphed cells last sent
 static bool _boxes_ready = false;
 
 static int _code(const coord_def &c)
@@ -744,6 +745,27 @@ void dce_ui_write_events(const coord_def &origin)
         }
     }
     _feats.swap(feats);
+
+    // Cells a creature is winding up to strike (dce-creature.cc): the whole
+    // current set whenever it changes, an empty set clearing the marks.
+    const vector<coord_def> warn = dce_creature_telegraphs();
+    if (warn != _warned || fresh && !warn.empty())
+    {
+        begin();
+        tiles.json_open_object();
+        tiles.json_write_string("t", "warn");
+        tiles.json_open_array("cells");
+        for (const coord_def &c : warn)
+        {
+            tiles.json_open_array();
+            tiles.json_write_int(c.x - origin.x);
+            tiles.json_write_int(c.y - origin.y);
+            tiles.json_close_array();
+        }
+        tiles.json_close_array();
+        tiles.json_close_object();
+        _warned = warn;
+    }
 
     // Reward boxes opened since the last update.
     if (_boxes_ready && you.hp > 0)

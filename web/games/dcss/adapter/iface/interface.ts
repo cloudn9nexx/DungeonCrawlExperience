@@ -164,6 +164,8 @@ export class CrawlerInterface {
     hp: number;
   } = { game: null, xl: 0, achievements: 0, boxes: 0, points: 0, district: '', floor: 0, safe: false, hp: 0 };
   #bosses = new Set<string>();
+  /** Telegraphed cells (the latest 'warn' event), re-placed on every update. */
+  #warnCells: [number, number][] = [];
   #keyTargets: Window[] = [];
   #portrait = '';
   #portraitAt = '';
@@ -1361,6 +1363,10 @@ export class CrawlerInterface {
     const pos = this.#host.playerPos();
     const player = pos ? local(this.#host.cellRect(pos.x, pos.y)) : null;
     for (const event of list) {
+      if (event.t === 'warn') {
+        this.#warnCells = Array.isArray(event.cells) ? event.cells : [];
+        continue;
+      }
       if (event.t === 'box') {
         this.#announce.box(event);
         continue;
@@ -1388,6 +1394,7 @@ export class CrawlerInterface {
       }
       this.#effects.event(event, local(this.#host.cellRect(event.x, event.y)), player);
     }
+    this.#effects.warn(this.#warnCells.map(([x, y]) => local(this.#host.cellRect(x, y))));
     // The player's own wounds (their health is in the player message).
     if (view?.inGame) {
       const hp = view.player.hp ?? 0;

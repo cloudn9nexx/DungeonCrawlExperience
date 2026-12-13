@@ -3148,6 +3148,11 @@ int monster::base_armour_class() const
 {
     ASSERT(!invalid_monster_type(type));
 
+    // Floor 1 individuals carry their own profile values (dce-creature.cc).
+    int dce_ac;
+    if (dce_creature_base_ac(*this, dce_ac))
+        return dce_ac;
+
     // ghost demon struct overrides the monster values.
     if (mons_is_ghost_demon(type))
         return ghost->ac;
@@ -3287,6 +3292,10 @@ static int _zombie_ev_modifier(monster_type type)
  **/
 int monster::base_evasion() const
 {
+    int dce_ev;
+    if (dce_creature_base_ev(*this, dce_ev))
+        return dce_ev;
+
     // ghost demon struct overrides the monster values.
     if (mons_is_ghost_demon(type))
         return ghost->ev;
@@ -3977,6 +3986,10 @@ int monster::willpower() const
     // ghost demon struct overrides the monster values if it is non-negative
     if (mons_is_ghost_demon(type) && ghost->willpower >= 0)
         u = ghost->willpower;
+
+    int dce_wl;
+    if (dce_creature_base_wl(*this, dce_wl))
+        u = dce_wl;
 
     // Draining/malmutation reduce monster base WL proportionately.
     const int HD = get_hit_dice();

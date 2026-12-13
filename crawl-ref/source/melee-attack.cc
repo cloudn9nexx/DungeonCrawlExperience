@@ -290,6 +290,14 @@ bool melee_attack::handle_phase_attempted()
 
 void melee_attack::handle_phase_blocked()
 {
+    if (defender && defender->is_player() && attacker && attacker->is_monster()
+        && you.props.exists("dce_trace"))
+    {
+        you.props["dce_trace_log"].get_vector().push_back(make_stringf(
+            "%d|%s|blocked|0", you.elapsed_time,
+            attacker->as_monster()->name(DESC_PLAIN, true).c_str()));
+    }
+
     //We need to handle jinxbite here instead of in
     //attack::handle_phase_blocked as some attacks
     //such as darts don't trigger it
@@ -367,6 +375,21 @@ static int _minotaur_headbutt_chance()
 
 void melee_attack::handle_phase_dodged()
 {
+    // Test trace (playtest probes only).
+    if (defender && defender->is_player() && attacker && attacker->is_monster()
+        && you.props.exists("dce_trace"))
+    {
+        you.props["dce_trace_log"].get_vector().push_back(make_stringf(
+            "%d|%s|miss|0", you.elapsed_time,
+            attacker->as_monster()->name(DESC_PLAIN, true).c_str()));
+    }
+    else if (attacker && attacker->is_player() && defender
+             && defender->is_monster() && you.props.exists("dce_trace"))
+    {
+        you.props["dce_trace_log"].get_vector().push_back(make_stringf(
+            "%d|you|miss|0", you.elapsed_time));
+    }
+
     did_hit = false;
 
     // A meaningful miss still teaches a survivor something.
@@ -866,6 +889,14 @@ bool melee_attack::handle_phase_hit()
     // meaning it could have made the attacked creature vanish. That
     // will be checked early in player_monattack_hit_effects
     damage_done += calc_damage();
+
+    // Test trace (playtest probes only): the crawler's own hit, after armour.
+    if (attacker->is_player() && defender && defender->is_monster()
+        && you.props.exists("dce_trace"))
+    {
+        you.props["dce_trace_log"].get_vector().push_back(make_stringf(
+            "%d|you|hit|%d", you.elapsed_time, damage_done));
+    }
 
     // Calculate and apply infusion costs immediately after we calculate
     // damage, so that later events don't result in us skipping the cost.

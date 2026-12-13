@@ -476,3 +476,8 @@ function pt_ood()
   end
   crawl.mpr("PT: ood end")
 end
+
+-- Vault out-of-depth glyphs used while generating this level (dungeon.cc).
+function pt_ood_glyphs()
+  crawl.mpr("PT: glyphs " .. dgn.dce_ood_glyphs())
+end

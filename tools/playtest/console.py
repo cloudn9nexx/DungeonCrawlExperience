@@ -15,8 +15,10 @@ ROWS, COLS = 24, 80
 class Game:
     def __init__(self, crawl, workdir, name, species='Human', background='Fighter',
                  seed=None, fresh=True, extra_rc='', helpers=None, occupation='a',
-                 attrs='aaa'):
+                 attrs='aaa', attr_keys=''):
         self.helpers, self.occupation, self.attrs = helpers, occupation, attrs
+        # Adjustments on the attribute screen (A-E take back, a-e add), in order.
+        self.attr_keys = list(attr_keys)
         self.crawl, self.dir, self.name = crawl, workdir, name
         self.species, self.background, self.seed = species, background, seed
         if fresh and os.path.isdir(workdir):
@@ -55,7 +57,9 @@ class Game:
                 t = self.keys('a', 0.8)
             elif re.search(r'Place (\d+) more attribute point', t):
                 n = int(re.search(r'Place (\d+) more attribute point', t).group(1))
-                if n:
+                if self.attr_keys:
+                    t = self.keys(self.attr_keys.pop(0), 0.5)
+                elif n:
                     t = self.keys(self.attrs[0], 0.6)
                 else:
                     t = self.keys('z', 0.8)

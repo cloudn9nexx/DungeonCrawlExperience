@@ -840,9 +840,10 @@ def scen_earlyknow():
     into, one basic tome or one ordinary recipe lies on the way in (half the
     time each over seeds); the second map adds a basic spell scroll, and the
     third a basic tome if the early find was a recipe. Real passages."""
-    kinds = []
+    kinds, sight = [], []
     for seed in [int(x) for x in os.environ.get('PT_SEEDS', '1,2,3,4,5,6,7,8').split(',')]:
         g = game('early%d' % seed, seed=seed, occupation='a')
+        drops = []
         maps, links, here = world_graph(g)
         states = [lua_out(g, 'crawl.mpr("PT: early " .. dgn.dce_early())', r'PT: early (\S+) (\d) (\d) (-?\d+) (\d+)')]
         cur, visited = 0, {0}
@@ -868,8 +869,14 @@ def scen_earlyknow():
             answer_prompts(g)
             cur = other; visited.add(cur)
             states.append(lua_out(g, 'crawl.mpr("PT: early " .. dgn.dce_early())', r'PT: early (\S+) (\d) (\d) (-?\d+) (\d+)'))
+            dr = lua_out(g, 'crawl.mpr("PT: drop " .. dgn.dce_early_drop())', r'PT: drop (.*)')
+            drops.append(dr.group(1).strip() if dr else '?')
         st = [x.groups() if x else None for x in states]
-        print('  seed %d: %s' % (seed, st))
+        print('  seed %d: %s drops (what:steps:in-sight) %s' % (seed, st, drops))
+        for d in drops:
+            for one in d.split():
+                if one.count(':') == 2:
+                    sight.append(one.split(':')[2] == '1')
         # judged by the maps actually reached (kind, scroll, tome, map, visited)
         ok = all(st[:2]) and len(st) >= 2 and st[1][4] == '2' and st[1][3] != st[0][3] \
             and st[1][0] in ('tome', 'recipe') and st[1][1] == '1' \
@@ -878,6 +885,8 @@ def scen_earlyknow():
         if st[1]:
             kinds.append(st[1][0])
         g.save_and_quit()
+    check('early finds are in sight from where the crawler arrives (%d/%d)'
+          % (sum(sight), len(sight)), sight and all(sight), str(sight))
     check('both tomes and recipes turn up as the early find (%s)' % kinds,
           'tome' in kinds and 'recipe' in kinds, str(kinds))
 

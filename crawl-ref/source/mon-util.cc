@@ -2037,6 +2037,13 @@ mon_attack_def mons_attack_spec(const monster& m, int attk_number,
     if (mon.type == MONS_SLIME_CREATURE && mon.blob_size > 1)
         attk.damage *= mon.blob_size;
 
+    // Floor 1 individuals: one attack, bounded by the profile (dce-creature.cc).
+    if (dce_creature_profiled(mon))
+    {
+        dce_creature_attack(mon, attk_number, attk);
+        return attk;
+    }
+
     return zombified ? _downscale_zombie_attack(mon, attk) : attk;
 }
 

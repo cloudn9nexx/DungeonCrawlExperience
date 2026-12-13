@@ -1,5 +1,7 @@
 #include "AppHdr.h"
 
+#include "dsystem.h"
+
 #include "player-stats.h"
 
 #include "artefact.h"
@@ -388,9 +390,14 @@ static int _stat_modifier(stat_type stat, bool innate_only)
 {
     switch (stat)
     {
-    case STAT_STR: return _strength_modifier(innate_only);
-    case STAT_INT: return _int_modifier(innate_only);
-    case STAT_DEX: return _dex_modifier(innate_only);
+    // Timed crawler effects (e.g. Terminal Stupidity) count like any other
+    // temporary stat change (dce-crawler.cc).
+    case STAT_STR: return _strength_modifier(innate_only)
+                          + (innate_only ? 0 : dce_attr_timed_stat(stat));
+    case STAT_INT: return _int_modifier(innate_only)
+                          + (innate_only ? 0 : dce_attr_timed_stat(stat));
+    case STAT_DEX: return _dex_modifier(innate_only)
+                          + (innate_only ? 0 : dce_attr_timed_stat(stat));
     default:
         mprf(MSGCH_ERROR, "Bad stat: %d", stat);
         return 0;

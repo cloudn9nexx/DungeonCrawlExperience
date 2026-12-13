@@ -1428,6 +1428,16 @@ void ouch(int dam, kill_method_type death_type, mid_t source, const char *aux,
         }
         you.source_damage += dam;
 
+        // Test trace (playtest probes only; off unless a probe turns it on).
+        if (you.props.exists("dce_trace"))
+        {
+            const monster *src = cached_monster_copy_by_mid(source);
+            you.props["dce_trace_log"].get_vector().push_back(make_stringf(
+                "%d|%s|%s|%d", you.elapsed_time,
+                src ? src->name(DESC_PLAIN, true).c_str() : "-",
+                aux ? aux : "", dam));
+        }
+
         dec_hp(dam, true);
 
         // Even if we have low HP messages off, we'll still give a

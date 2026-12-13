@@ -5351,7 +5351,17 @@ monster* dgn_place_monster(mons_spec &mspec, coord_def where,
     bool fuzz_ood  = true;
     const int starting_depth = mspec.place.depth;
 
-    if (type == RANDOM_SUPER_OOD || type == RANDOM_MODERATE_OOD)
+    // District maps (dce-district.cc) keep their storage level as the place,
+    // which is not a difficulty: a vault's out-of-depth glyph there draws
+    // from the district's own population, never from a deeper native depth.
+    const bool district_place = dce_district_level(mspec.place);
+    if ((type == RANDOM_SUPER_OOD || type == RANDOM_MODERATE_OOD)
+        && district_place)
+    {
+        fuzz_ood = false;
+        type = RANDOM_MONSTER;
+    }
+    else if (type == RANDOM_SUPER_OOD || type == RANDOM_MODERATE_OOD)
     {
         // don't do OOD depth adjustment for portal branches
         if (brdepth[mspec.place.branch] > 1)
@@ -5384,6 +5394,8 @@ monster* dgn_place_monster(mons_spec &mspec, coord_def where,
         fuzz_ood = false;
         type = RANDOM_MONSTER;
     }
+    const bool dce_ood_glyph = mspec.type == RANDOM_SUPER_OOD
+                               || mspec.type == RANDOM_MODERATE_OOD;
 
     if (type < NUM_MONSTERS)
     {
@@ -5417,6 +5429,16 @@ monster* dgn_place_monster(mons_spec &mspec, coord_def where,
         }
         if (!type)
             type = RANDOM_MONSTER;
+        // Evidence for leak checks: what a vault's out-of-depth glyph asked
+        // for on a district map, and what it produced.
+        if (dce_ood_glyph && dce_world_game())
+        {
+            env.properties["dce_ood_glyphs"].get_vector().push_back(
+                make_stringf("storage %s asked %s got %s",
+                    level_id::current().describe().c_str(),
+                    mspec.place.describe().c_str(),
+                    type == RANDOM_MONSTER ? "-" : mons_type_name(type, DESC_PLAIN).c_str()));
+        }
     }
 
     mgen_data mg(type);

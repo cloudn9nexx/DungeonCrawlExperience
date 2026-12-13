@@ -927,6 +927,18 @@ int attack::calc_damage()
     {
         int damage = 0;
         int damage_max = 0;
+
+        // A Floor 1 profile bounds the whole hit, weapon included: D is the
+        // most one ordinary attack can do before defences (dce-creature.cc).
+        const int profile_d = dce_creature_damage(*stat_source().as_monster());
+        if (profile_d > 0)
+        {
+            damage_max = profile_d;
+            damage = 1 + random2(profile_d);
+            damage = apply_damage_modifiers(damage);
+            set_attack_verb(damage);
+            return apply_defender_ac(damage, damage_max);
+        }
         if (using_weapon() || wpn_skill == SK_THROWING)
         {
             damage_max = adjusted_weapon_damage();

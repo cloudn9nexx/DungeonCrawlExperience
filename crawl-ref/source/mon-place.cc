@@ -1597,6 +1597,9 @@ static monster* _place_monster_aux(const mgen_data &mg, const monster *leader,
     if (mg.announce_type != SC_NONE)
         queue_monster_announcement(*mon, mg.announce_type);
 
+    // Floor 1 inhabitants take their individual profile (dce-creature.cc).
+    dce_creature_profile(*mon, level_id::current(), mg.is_summoned());
+
     return mon;
 }
 

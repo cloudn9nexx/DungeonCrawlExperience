@@ -491,6 +491,8 @@ export type EngineEvent =
   | { t: 'die'; x: number; y: number; name: string }
   | { t: 'feat'; k: 'trap' | 'door' | 'breach' | 'terrain'; x: number; y: number; name: string }
   | { t: 'boss'; mid: number; name: string; rank: string; x: number; y: number; threat: number }
+  /** Cells creatures in view are winding up to strike (the whole current set). */
+  | { t: 'warn'; cells: [number, number][] }
   | {
       t: 'box';
       grade: number;

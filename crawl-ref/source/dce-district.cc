@@ -123,8 +123,8 @@ static const vector<district_def> districts =
       { { MONS_RAT, 25 }, { MONS_JACKAL, 25 }, { MONS_QUOKKA, 12 },
         { MONS_BAT, 12 }, { MONS_RIVER_RAT, 10 }, { MONS_ADDER, 8 },
         { MONS_BALL_PYTHON, 6 }, { MONS_FRILLED_LIZARD, 6 },
-        { MONS_IGUANA, 6 }, { MONS_HOUND, 4 } },
-      { MONS_HOUND, MONS_IGUANA, MONS_RIVER_RAT },
+        { MONS_KOMODO_DRAGON, 6 }, { MONS_HOUND, 4 } },
+      { MONS_HOUND, MONS_KOMODO_DRAGON, MONS_RIVER_RAT },
       "Alpha of the Burrows",
       { "layout_caves", "layout_cave_pods", "layout_cellular_growth" },
       DRESS_BURROW, TILE_FLOOR_DIRT, TILE_WALL_LAIR,
@@ -136,9 +136,9 @@ static const vector<district_def> districts =
     { "grotto", "Mushroom Grotto",
       "Damp caverns lit by glowing mould. Some of the fungus is watching you.",
       1, 2,
-      { { MONS_DART_SLUG, 20 }, { MONS_BURSTSHROOM, 18 }, { MONS_SLEEPCAP, 14 },
+      { { MONS_DART_SLUG, 20 }, { MONS_BURSTSHROOM, 26 }, { MONS_SLEEPCAP, 14 },
         { MONS_ENDOPLASM, 12 }, { MONS_TOADSTOOL, 10 },
-        { MONS_BALLISTOMYCETE, 8 }, { MONS_CAUSTIC_SPORANGIUM, 6 },
+        { MONS_CAUSTIC_SPORANGIUM, 6 },
         { MONS_QUOKKA, 6 }, { MONS_OKLOB_SAPLING, 3 } },
       { MONS_WANDERING_MUSHROOM },
       "Sovereign of the Grotto",
@@ -165,8 +165,7 @@ static const vector<district_def> districts =
     { "drains", "Flooded Drains",
       "Brick channels half full of black water. Something splashes out of sight.",
       1, 2,
-      { { MONS_RIVER_RAT, 20 }, { MONS_RAT, 15 }, { MONS_BULLFROG, 15 },
-        { MONS_IGUANA, 10 }, { MONS_ADDER, 8 }, { MONS_ELECTRIC_EEL, 8 },
+      { { MONS_RIVER_RAT, 20 }, { MONS_RAT, 15 }, { MONS_BULLFROG, 25 }, { MONS_ADDER, 8 }, { MONS_ELECTRIC_EEL, 8 },
         { MONS_WATER_MOCCASIN, 4 }, { MONS_BAT, 8 } },
       { MONS_BULLFROG, MONS_WATER_MOCCASIN },
       "Lord of the Drains",
@@ -950,7 +949,7 @@ static const vector<encounter_def> encounters =
       { MONS_GOBLIN, MONS_HOBGOBLIN, MONS_KOBOLD } },
     { "burrows",   ENC_PACK,   { }, { MONS_JACKAL, MONS_RAT, MONS_QUOKKA } },
     { "grotto",    ENC_FUNGAL, { },
-      { MONS_TOADSTOOL, MONS_BALLISTOMYCETE, MONS_OKLOB_SAPLING } },
+      { MONS_TOADSTOOL, MONS_BURSTSHROOM, MONS_OKLOB_SAPLING } },
     { "boneyard",  ENC_UNDEAD, { { 1, MONS_MENKAURE } },
       { MONS_ZOMBIE, MONS_SOUL_WISP } },
     { "drains",    ENC_PACK,   { { 2, MONS_PRINCE_RIBBIT } },
@@ -1745,7 +1744,8 @@ static void _replenish()
 
 /// A spot the crawler can walk to from where they stand without passing a
 /// hostile creature: on the way in, not in a safe room.
-static coord_def _way_in_spot(int lo, int hi, int keep_off = 3)
+static coord_def _way_in_spot(int lo, int hi, int keep_off = 3,
+                               int *steps = nullptr)
 {
     map<coord_def, int> dist;
     vector<coord_def> queue = { you.pos() };
@@ -1787,12 +1787,26 @@ static coord_def _way_in_spot(int lo, int hi, int keep_off = 3)
             spots.push_back(p.first);
         }
     if (spots.empty() && lo > 1)
-        return _way_in_spot(1, hi, keep_off);
+        return _way_in_spot(1, hi, keep_off, steps);
     // A creature waiting by the way in: still place the find, beside the
     // crawler's own path rather than nowhere.
     if (spots.empty() && keep_off > 1)
-        return _way_in_spot(lo, hi, 1);
-    return spots.empty() ? coord_def() : spots[random2(spots.size())];
+        return _way_in_spot(lo, hi, 1, steps);
+    if (spots.empty())
+        return coord_def();
+    // A find is only an opportunity if it can be noticed: prefer cells in
+    // sight from where the crawler arrived (still 'lo' steps or more along
+    // the way in); otherwise anywhere in the ring.
+    vector<coord_def> seen;
+    for (const coord_def &p : spots)
+        if (you.see_cell(p))
+            seen.push_back(p);
+    if (!seen.empty())
+        spots.swap(seen);
+    const coord_def c = spots[random2(spots.size())];
+    if (steps)
+        *steps = dist[c];
+    return c;
 }
 
 /// An ordinary recipe that suits the district, one the crawler lacks.
@@ -1821,10 +1835,15 @@ static string _local_recipe(const string &district)
 
 static bool _drop_on_way_in(const item_def &it, const char *what)
 {
-    const coord_def c = _way_in_spot(6, 40);
+    int steps = 0;
+    const coord_def c = _way_in_spot(6, 40, 3, &steps);
     if (!in_bounds(c))
         return false;
     copy_item_to_grid(it, c);
+    // For discoverability checks: how far along the way in, and whether it
+    // is in sight from where the crawler arrived.
+    env.properties["dce_early_drop"].get_vector().push_back(make_stringf(
+        "%s:%d:%d", what, steps, you.see_cell(c) ? 1 : 0));
     dprf("dce early knowledge: %s (%s) at %d,%d", what,
          it.name(DESC_PLAIN).c_str(), c.x, c.y);
     return true;
@@ -1909,6 +1928,7 @@ void dce_district_turn()
         return;
     _replenish();
     dce_world_note_seen();
+    dce_creature_turn();
 
     // Boss encounters, and the first sighting of a descent stairwell.
     for (monster_near_iterator mi(you.pos(), LOS_NO_TRANS); mi; ++mi)

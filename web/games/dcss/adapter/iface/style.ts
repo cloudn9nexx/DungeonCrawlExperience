@@ -322,6 +322,11 @@ export const STYLE = `
 .wt-fx__num[data-kind=heal]{color:#B8F5C2;text-shadow:0 0 3px #000,0 0 8px rgba(93,187,106,.9)}
 .wt-fx__num[data-kind=you]{color:#FF8F8F;font-size:18px}
 .wt-fx__num[data-kind=ally]{color:#FFB3B3}
+.wt-fx__warns{position:absolute;inset:0}
+.wt-fx__warn{position:absolute;box-sizing:border-box;border:2px dashed var(--red);
+  background:repeating-linear-gradient(45deg,rgba(215,71,71,.28) 0 4px,transparent 4px 9px);animation:wt-warn 1s ease-in-out infinite alternate}
+@keyframes wt-warn{from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.wt-fx__warn{animation:none}}
 .wt-fx__hit{position:absolute;transform:translate(-50%,-50%) rotate(var(--a,0deg));width:var(--s,32px);height:4px;
   background:linear-gradient(90deg,transparent,#fff,var(--red),transparent);box-shadow:0 0 8px var(--red);animation:wt-slash .3s ease-out both}
 .wt-fx__burst{position:absolute;transform:translate(-50%,-50%);width:var(--s,32px);height:var(--s,32px);border:2px solid var(--c,var(--red));

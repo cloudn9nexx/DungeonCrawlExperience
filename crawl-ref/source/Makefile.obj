@@ -247,6 +247,7 @@ terrain.o \
 throw.o \
 dce-advance.o \
 dce-companion.o \
+dce-creature.o \
 dce-district.o \
 dce-reward.o \
 dce-saferoom.o \

@@ -2304,6 +2304,10 @@ void handle_monster_move(monster* mons)
     if (mons_stores_tracking_data(*mons))
         mons->props[MMOV_KEY].get_coord() = mmov;
 
+    // Floor 1 profile specials: wind-ups land, cooldowns gate (dce-creature.cc).
+    if (dce_creature_act(*mons))
+        return;
+
     if (_mons_take_special_action(*mons, old_energy))
         return;
 

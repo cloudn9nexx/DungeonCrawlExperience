@@ -166,11 +166,64 @@ int dce_attr_equipment(int attr)
     return total;
 }
 
+static int _attr_timed(int attr)
+{
+    int total = 0;
+    if (!you.props.exists(ATTR_TEMP_KEY))
+        return 0;
+    const CrawlHashTable &h = you.props[ATTR_TEMP_KEY].get_table();
+    for (const auto &kv : h)
+    {
+        const vector<string> parts = split_string(":", kv.second.get_string());
+        if (parts.size() == 3 && parts[0] == _attr_tag(attr)
+            && atoi(parts[2].c_str()) > you.elapsed_time)
+        {
+            total += atoi(parts[1].c_str());
+        }
+    }
+    return total;
+}
+
+/// Timed Str/Int/Dex effects, which the native stat includes.
+int dce_attr_timed_stat(int stat)
+{
+    return _attr_timed(stat == STAT_STR ? DCE_STR
+                       : stat == STAT_INT ? DCE_INT : DCE_DEX);
+}
+
+/// Drop timed effects that have run out, and refresh what depended on them.
+void dce_attr_expire()
+{
+    if (!you.props.exists(ATTR_TEMP_KEY))
+        return;
+    CrawlHashTable &h = you.props[ATTR_TEMP_KEY].get_table();
+    vector<string> gone;
+    for (const auto &kv : h)
+    {
+        const vector<string> parts = split_string(":", kv.second.get_string());
+        if (parts.size() != 3 || atoi(parts[2].c_str()) <= you.elapsed_time)
+            gone.push_back(kv.first);
+    }
+    if (gone.empty())
+        return;
+    for (const string &k : gone)
+    {
+        if (k == "estate_tax")
+            mpr("Your thoughts are your own again.");
+        h.erase(k);
+    }
+    you.redraw_stats.init(true);
+    calc_hp();
+    calc_mp();
+}
+
 /// Temporary effects (and, for Str/Dex/Int, forms and mutations).
 int dce_attr_temporary(int attr)
 {
     int total = 0;
-    if (you.props.exists(ATTR_TEMP_KEY))
+    // Str/Int/Dex timed effects already sit in the native stat (below).
+    if (attr != DCE_STR && attr != DCE_INT && attr != DCE_DEX
+        && you.props.exists(ATTR_TEMP_KEY))
     {
         const CrawlHashTable &h = you.props[ATTR_TEMP_KEY].get_table();
         for (const auto &kv : h)
@@ -208,6 +261,8 @@ void dce_attr_add_temporary(int attr, int amount, int aut, const string &source)
     you.redraw_stats.init(true);
     if (attr == DCE_CON)
         calc_hp();
+    if (attr == DCE_INT)
+        calc_mp();
 }
 
 int dce_attr_effective(int attr)

@@ -3549,6 +3549,7 @@ item_def* monster_die(monster& mons, killer_type killer,
     {
         dsys_monster_died(mons, killer, killer_index, pet_kill, gives_player_xp);
         dce_social_died(mons, YOU_KILL(killer));
+        dce_creature_died(mons);
     }
 
     if (mount_death)

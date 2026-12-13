@@ -24,6 +24,7 @@ const MAX_NODES = 48;
 export class Effects {
   readonly element: HTMLDivElement;
   #motion: Motion = 'full';
+  #warnLayer: HTMLDivElement | null = null;
 
   constructor() {
     this.element = h('div', { class: 'wt-fx', 'aria-hidden': 'true' });
@@ -125,6 +126,27 @@ export class Effects {
       default:
         break;
     }
+  }
+
+  /**
+   * Cells a creature is winding up to strike, marked until the strike lands
+   * or is abandoned. Not motion: shown at every motion setting.
+   */
+  warn(boxes: (CellBox | null)[]): void {
+    let layer = this.#warnLayer;
+    if (!layer) {
+      layer = h('div', { class: 'wt-fx__warns' });
+      this.#warnLayer = layer;
+      this.element.append(layer);
+    }
+    const shown = boxes.filter((box): box is CellBox => box !== null);
+    layer.replaceChildren(
+      ...shown.map((box) => {
+        const mark = h('div', { class: 'wt-fx__warn', title: 'Incoming: step out of the marked square' });
+        Object.assign(mark.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+        return mark;
+      }),
+    );
   }
 
   /** The player lost health: a number at their cell and a red edge toward the likely source. */

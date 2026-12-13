@@ -29,6 +29,9 @@
 #include "tileview.h"
 #include "view.h"
 #include "dsystem.h"
+#include "mon-death.h"
+#include "mon-util.h"
+#include "monster.h"
 #include "items.h"
 #include "makeitem.h"
 
@@ -1919,6 +1922,104 @@ LUAFN(dgn_dce_tick)
     return 0;
 }
 
+/// Test only: start (true) or stop recording damage taken; returns and clears
+/// the record so far as "aut|source|aux|damage" lines.
+LUAFN(dgn_dce_trace)
+{
+    const bool on = lua_toboolean(ls, 1);
+    string out;
+    if (you.props.exists("dce_trace_log"))
+    {
+        for (const auto &e : you.props["dce_trace_log"].get_vector())
+            out += e.get_string() + "\n";
+    }
+    you.props.erase("dce_trace_log");
+    if (on)
+        you.props["dce_trace"] = true;
+    else
+        you.props.erase("dce_trace");
+    lua_pushstring(ls, out.c_str());
+    return 1;
+}
+
+/// Test only: a monster's profile and current numbers, by grid offset from
+/// the crawler: "id hd hp/maxhp ac ev wl speed exp".
+LUAFN(dgn_dce_mon_stats)
+{
+    const coord_def c = you.pos() + coord_def(luaL_safe_checkint(ls, 1),
+                                              luaL_safe_checkint(ls, 2));
+    const monster *m = monster_at(c);
+    if (!m)
+    {
+        lua_pushstring(ls, "none");
+        return 1;
+    }
+    lua_pushstring(ls, make_stringf("%s%s hd%d hp%d/%d ac%d ev%d wl%d spd%d xp%d dmg%d atk1:%d wpn:%s",
+        (m->flags & MF_NO_REWARD) ? "[noreward] " : "",
+        m->props.exists("dce_prof") ? m->props["dce_prof"].get_string().c_str()
+                                    : "native",
+        m->get_hit_dice(), m->hit_points, m->max_hit_points,
+        m->armour_class(), m->evasion(), m->willpower(), m->speed,
+        exp_value(*m), dce_creature_damage(*m),
+        (int)mons_attack_spec(*m, 1).type,
+        m->mslot_item(MSLOT_WEAPON) ? m->mslot_item(MSLOT_WEAPON)->name(DESC_PLAIN).c_str()
+                                    : "none").c_str());
+    return 1;
+}
+
+/// Test only: the inspection card's lines for the monster at an offset,
+/// "label: text" joined by " || ".
+LUAFN(dgn_dce_inspect)
+{
+    const coord_def c = you.pos() + coord_def(luaL_safe_checkint(ls, 1),
+                                              luaL_safe_checkint(ls, 2));
+    const monster *m = monster_at(c);
+    string out = "none";
+    if (m)
+    {
+        out.clear();
+        for (const auto &l : dce_inspect_lines(*m))
+            out += l.first + ": " + l.second + " || ";
+    }
+    lua_pushstring(ls, out.c_str());
+    return 1;
+}
+
+/// Test set-up only: kill the monster at a grid offset from the crawler
+/// (no credit to the crawler), as if something else had.
+LUAFN(dgn_dce_kill)
+{
+    const coord_def c = you.pos() + coord_def(luaL_safe_checkint(ls, 1),
+                                              luaL_safe_checkint(ls, 2));
+    monster *m = monster_at(c);
+    if (m)
+        monster_die(*m, KILL_NON_ACTOR, NON_MONSTER);
+    lua_pushboolean(ls, m != nullptr);
+    return 1;
+}
+
+/// Test only: early knowledge dropped on this level, "what:steps:in_sight".
+LUAFN(dgn_dce_early_drop)
+{
+    string out;
+    if (env.properties.exists("dce_early_drop"))
+        for (const auto &e : env.properties["dce_early_drop"].get_vector())
+            out += e.get_string() + " ";
+    lua_pushstring(ls, out.empty() ? "none" : out.c_str());
+    return 1;
+}
+
+/// Test only: vault out-of-depth glyphs used on this level, "; "-separated.
+LUAFN(dgn_dce_ood_glyphs)
+{
+    string out;
+    if (env.properties.exists("dce_ood_glyphs"))
+        for (const auto &e : env.properties["dce_ood_glyphs"].get_vector())
+            out += e.get_string() + "; ";
+    lua_pushstring(ls, out.empty() ? "none" : out.c_str());
+    return 1;
+}
+
 /// Test setup only: mark goods near settlers/raiders as theirs.
 LUAFN(dgn_dce_mark_goods)
 {
@@ -1932,6 +2033,12 @@ const struct luaL_Reg dgn_dlib[] =
 { "dce_give", dgn_dce_give },
 { "dce_early", dgn_dce_early },
 { "dce_tick", dgn_dce_tick },
+{ "dce_trace", dgn_dce_trace },
+{ "dce_mon_stats", dgn_dce_mon_stats },
+{ "dce_ood_glyphs", dgn_dce_ood_glyphs },
+{ "dce_early_drop", dgn_dce_early_drop },
+{ "dce_kill", dgn_dce_kill },
+{ "dce_inspect", dgn_dce_inspect },
 { "dce_mark_goods", dgn_dce_mark_goods },
 { "dce_world", dgn_dce_world },
 { "dce_pskill", dgn_dce_pskill },

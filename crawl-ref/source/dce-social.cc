@@ -1728,6 +1728,8 @@ vector<pair<string, string>> dce_inspect_lines(const monster &mc)
     const int att = dce_attitude(m);
     out.emplace_back("Attitude", make_stringf("[%s] %s", dce_attitude_symbol(att),
                                               dce_attitude_name(att)));
+    for (const auto &l : dce_creature_lines(m))
+        out.push_back(l);
     out.emplace_back("Mind", dce_intel_name(dce_intel_class(m)));
     if (m.props.exists(TEMPER_KEY))
         out.emplace_back("Temperament", m.props[TEMPER_KEY].get_string());

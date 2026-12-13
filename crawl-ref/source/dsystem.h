@@ -173,6 +173,22 @@ bool dce_district_key_cleared(const string &key);
 /// A scavenger looks for abandoned corpses; true if it acted.
 bool dce_scavenger_act(monster &mons);
 bool dce_is_scavenger(const monster &mons);
+
+// Floor 1 creature profiles and specials (dce-creature.cc).
+struct mon_attack_def;
+void dce_creature_profile(monster &m, const level_id &place, bool summoned);
+bool dce_creature_profiled(const monster &m);
+bool dce_creature_base_ac(const monster &m, int &ac);
+bool dce_creature_base_ev(const monster &m, int &ev);
+bool dce_creature_base_wl(const monster &m, int &wl);
+int dce_creature_damage(const monster &m);
+void dce_creature_attack(const monster &m, int attk_number, mon_attack_def &attk);
+bool dce_creature_act(monster &m);
+void dce_creature_turn();
+bool dce_weapon_profile(int sub_type, int prop_type, int &out);
+void dce_creature_died(const monster &m);
+vector<pair<string, string>> dce_creature_lines(const monster &m);
+vector<coord_def> dce_creature_telegraphs();
 /// Boss rank names and the reward grade for each.
 int dce_boss_rank(const monster &mons);
 const char *dce_boss_rank_name(int rank);
@@ -405,6 +421,9 @@ int dce_attr_equipment(int attr);
 int dce_attr_temporary(int attr);
 int dce_attr_effective(int attr);
 void dce_attr_add_temporary(int attr, int amount, int aut, const string &source);
+/// Timed Str/Int/Dex effects, folded into the native stat.
+int dce_attr_timed_stat(int stat);
+void dce_attr_expire();
 void dsys_skill_milestone(const string &skill, int level);
 
 // ---------------------------------------------------------------------------

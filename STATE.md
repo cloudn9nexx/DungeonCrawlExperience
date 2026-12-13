@@ -114,6 +114,29 @@ martial arts instructor, security guard, civilian, schoolteacher, paramedic, ret
   orc warriors (Floor 3 population, filtered only by HD/damage); 12-14 HP non-combat occupations lose most
   first fights; uniques (Menkaure) roam Bone Yard maps. Bot defects fixed along the way (search travel needed
   confirmation, shop stops, lethal-poison rest loop, kill counting, boss-ground loops).
+Next round (aa85bfe..845b7ca, same branch):
+- Engine: native aquatic placement used the storage depth, so Floor 1 maps stored at D:6+ grew marrowcudas and
+  water elementals (`dungeon.cc`, judged by `dce_gen_place`; console `watercensus` seeds 5/17/29/41 pass, only
+  district eels remain). Toll sentries no longer guard a passage within ten squares of the arrival shaft when
+  the map has another passage (a crawler with no gold was warned on turn one; arrival report `t=`). Vault
+  shafts on world maps become ordinary traps; the builder's "tried to place a shaft at a branch end" error no
+  longer reaches the player's message log.
+- Bot (test automation, not game): Ctrl-F passage search instead of `>` cycling (shop loops), drinks from the
+  game's quaff menu (stale letters), weapon search word-boundary fix, travel exclusions round warned ground,
+  leaves on lightning/named creatures, keeps off spores and bristling animals, breaks line of sight from distant
+  shooters when hurt, crosses boss ground only when boxed in, waits for the phone reward reveal.
+- Browser, about 45 further runs (instructor, guard, civilian, retail worker, mechanic, schoolteacher; desktop
+  and phone): best XL 6 / 5 districts / 13 passages (instructor, phone); neighborhood bosses killed in play
+  (Robin unarmed, Quillinanak, others); Magic Dart learned from a found tome; skill potion (Throwing) drunk and
+  applied; parley/negotiated passage; boxes opened in safe rooms with whole contents on desktop and phone.
+  Still no run has seen a Floor 1 stairwell: descents lie 3-6 passages from arrival, often on Settlement,
+  Scrapyard or boss maps, and no bot survived long enough to reach them.
+- Deaths since then, classified. Balance (for design, not changed): adders (speed 13, EV 15, poison) are the
+  commonest killer of XL 1-3 crawlers; neighborhood bosses chase and kill XL 1 crawlers (Rokranak, Fenullda,
+  Gastet's spores, Makak's life-drain prayer); native random uniques outside the district populations
+  (Menkaure, Ijyb, Crazy Yiuf, Terence, Natasha) kill XL 3-6 crawlers; Scrapyard/Settlement desperate crawlers
+  carry pistols and shotguns; an untrained civilian's fists do no damage to a quokka (AC 2). Bot strategy:
+  trades blows with bosses at melee range, fights in shallow water, enters optional side areas weak.
 
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,

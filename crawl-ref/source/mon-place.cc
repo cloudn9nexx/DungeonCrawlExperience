@@ -381,29 +381,38 @@ monster_type pick_random_monster(level_id place,
         }
     }
 
+    // A wanderer comes from the dungeon at this map's place in the world,
+    // fuzzed from there: fuzzing the storage slot first would reach past
+    // every world map (a Floor 1 map stored at D:14 drawing D:19's trolls).
+    // The picks below take that place as it is (no second conversion).
+    const level_id world_place = dce_gen_place(place);
+    level_id pick = world_place;
     if (allow_ood)
-        _apply_ood(place);
+        _apply_ood(pick);
 
-    place.depth = min(place.depth, branch_ood_cap(place.branch));
+    pick.depth = min(pick.depth, branch_ood_cap(pick.branch));
 
+    // Callers convert a storage slot themselves (gear, zombie bases): hand
+    // back the slot unless the pick was fuzzed away from it.
     if (final_place)
-        *final_place = place;
+        *final_place = pick == world_place ? place : pick;
 
+    dce_raw_place_guard raw;
     if (crawl_state.game_is_arena())
-        return pick_monster(place, arena_veto_random_monster);
+        return pick_monster(pick, arena_veto_random_monster);
 
     ASSERT(_is_random_monster(kind) || kind == MONS_NO_MONSTER);
 
     if (kind == RANDOM_MOBILE_MONSTER)
-        return pick_monster(place, mons_class_is_stationary);
+        return pick_monster(pick, mons_class_is_stationary);
     else if (kind == RANDOM_COMPATIBLE_MONSTER)
-        return pick_monster(place, _is_incompatible_monster);
+        return pick_monster(pick, _is_incompatible_monster);
     else if (kind == RANDOM_BANDLESS_MONSTER)
-        return pick_monster(place, _is_banded_monster);
+        return pick_monster(pick, _is_banded_monster);
     else if (crawl_state.game_is_sprint())
-        return pick_monster(place, _has_big_aura);
+        return pick_monster(pick, _has_big_aura);
     else
-        return pick_monster(place);
+        return pick_monster(pick);
 }
 
 bool needs_resolution(monster_type mon_type)

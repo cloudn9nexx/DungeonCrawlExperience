@@ -865,6 +865,22 @@ def scen_gendepth():
         g.p.close()
 
 
+def scen_spawndepth():
+    """Wandering and replenishing creatures on Floor 1 come from Floor 1's
+    depth (district fare, or a native wanderer of that depth now and then),
+    however deep the map is stored: none of 6+ hit dice over many draws."""
+    for seed in [int(x) for x in os.environ.get('PT_SEEDS', '5').split(',')]:
+        g = game('sdepth%d' % seed, seed=seed, occupation='a')
+        maps, links, here = world_graph(g)
+        deep = sorted((m for m, v in maps.items() if v['floor'] == 1 and m >= 8), reverse=True)[:2]
+        for m in deep:
+            g.lua('debug.goto_place("D:%d"); debug.generate_level()' % (m + 1)); g.settle(0.3)
+            r = lua_out(g, 'pt_spawn_census(400)', r'PT: spawns maxhd (\d+) (.*) over6 (\d+)')
+            check('seed %d map %d (stored D:%d): 400 spawns, none of 6+ hit dice' % (seed, m, m + 1),
+                  r is not None and int(r.group(3)) == 0, r.group(0) if r else 'none')
+        g.p.close()
+
+
 def scen_territory():
     """A goblin clan at home warns an intruder once, then gives three turns:
     withdrawing keeps the peace, lingering turns it hostile. (Wizard level
@@ -1428,7 +1444,7 @@ SCENARIOS = {'watercensus': scen_watercensus, 'social': scen_social, 'practical'
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'exitway': scen_exitway, 'bossthreat': scen_bossthreat, 'gendepth': scen_gendepth, 'explorestop': scen_explorestop, 'startgear': scen_startgear, 'walkout': scen_walkout}
+             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'exitway': scen_exitway, 'bossthreat': scen_bossthreat, 'gendepth': scen_gendepth, 'spawndepth': scen_spawndepth, 'explorestop': scen_explorestop, 'startgear': scen_startgear, 'walkout': scen_walkout}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

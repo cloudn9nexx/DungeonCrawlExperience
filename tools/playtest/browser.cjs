@@ -318,8 +318,8 @@ async function until(page, fn, timeout, label) {
     const p = d?.player, mons = (d?.map?.monsters || []).filter((m) => m.att === 0);
     const hpf = p ? p.hp / Math.max(1, p.hp_max) : 1;
     const named = /^[A-Z]/.test(nm);
-    const danger = mons.find((m) => (named && m.name.toLowerCase().includes(nm.toLowerCase().split(' ')[0])) || learnedDanger.has(m.name));
-    if (danger && p?.pos && (named ? hpf < 0.9 || (p.xl ?? 1) < 5 : hpf < 0.7)) {
+    const danger = mons.find((m) => (named && m.name.toLowerCase().includes(nm.toLowerCase().split(' ')[0])) || learnedDanger.has(m.name) || m.threat >= 3);
+    if (danger && p?.pos && (named ? hpf < 0.9 || (p.xl ?? 1) < 5 : hpf < 0.7 || danger.threat >= 3)) {
       const DIRS = { h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
       for (let i = 0; i < 3; i++) {
         const q = (await dbg(page))?.player?.pos; if (!q) break;
@@ -433,7 +433,9 @@ async function until(page, fn, timeout, label) {
           if (stopShort[sk] % 3 === 0) { console.log('   travel blocked by own exclusions: cleared them'); await clearExcludes(); excluded = 0; }
           lastEntranceFail = (await dbg(page)).text;
           const said = (await newText(b2));
+          const scr = ((await dbg(page))?.text || '').slice(-300);
           if (/is nearby!/.test(said)) await nearbyRefused(said);
+          else if (/is nearby!/.test(scr)) await nearbyRefused(scr);
         }
         return;
       }

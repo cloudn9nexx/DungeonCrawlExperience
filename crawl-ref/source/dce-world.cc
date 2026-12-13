@@ -1937,15 +1937,22 @@ static void _show_arrival_exit()
     const string key = _link_at(p);
     if (key.empty())
         return;
-    map_cell &k = env.map_knowledge(p);
-    if (!k.seen())
+    // The exit and the unclaimed way to it, so travel can follow it.
+    for (const auto &v : way)
     {
-        k.set_feature(env.grid(p));
-        set_terrain_mapped(p);
+        const coord_def c = _pos_decode(v.get_int());
+        if (!in_bounds(c))
+            continue;
+        map_cell &k = env.map_knowledge(c);
+        if (!k.seen() && !k.mapped())
+        {
+            k.set_feature(env.grid(c));
+            set_terrain_mapped(c);
+        }
     }
     dce_reveal_link(key);
-    mprf(MSGCH_GOD, "<cyan>System: Nearest exit marked on your map: %s. "
-         "Nobody claims the way there. Anywhere else, ask first.</cyan>",
+    mprf(MSGCH_GOD, "<cyan>System: Nearest exit marked on your map: %s, and "
+         "the way there. Nobody claims that way. Anywhere else, ask first.</cyan>",
          dce_passage_description(p).c_str());
 }
 

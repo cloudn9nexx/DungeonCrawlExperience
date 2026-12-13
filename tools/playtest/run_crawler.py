@@ -800,6 +800,36 @@ def scen_arrival():
     print('  hostiles on the arrival maps: %d, awake at the start: %d (native sleep state kept)' % (hostile, awake))
 
 
+def scen_exitway():
+    """The System marks the nearest exit and the unclaimed way to it when the
+    crawler lands: ordinary travel (level map, '>', '.') then reaches a
+    passage without the crawler having seen the way."""
+    for seed in [int(x) for x in os.environ.get('PT_SEEDS', '1,2,5').split(',')]:
+        g = game('exitway%d' % seed, seed=seed, occupation='a')
+        mk = g.mark()
+        g.keys('s', 0.8)
+        check('seed %d: the System marks the exit and the way there' % seed,
+              re.search(r'Nearest exit marked on your map: [^.]*, and the way there',
+                        ' '.join(recent(g).split())) is not None, recent(g)[-300:])
+        start = player_pos(g)
+        ends = [p for k, p in links_here(g).items() if k != 'S']
+        pos = start
+        # Travel stops when a creature comes into view; a player sets off again.
+        for _ in range(6):
+            g.keys('X', 0.8); g.keys('>', 0.5); g.keys('.', 0.5)
+            for _ in range(40):
+                g.settle(0.3)
+                if re.search(r'There is an? .*(leading|stairwell)', g.text()[-600:]):
+                    break
+            g.keys('\x1b', 0.3)
+            pos = player_pos(g)
+            if pos in ends:
+                break
+        check('seed %d: travel follows the marked way to a passage' % seed,
+              pos in ends and pos != start, 'pos %s start %s ends %s; %s' % (pos, start, ends, recent(g)[-300:]))
+        g.p.close()
+
+
 def scen_territory():
     """A goblin clan at home warns an intruder once, then gives three turns:
     withdrawing keeps the peace, lingering turns it hostile. (Wizard level
@@ -1359,7 +1389,7 @@ SCENARIOS = {'watercensus': scen_watercensus, 'social': scen_social, 'practical'
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'explorestop': scen_explorestop, 'startgear': scen_startgear, 'walkout': scen_walkout}
+             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'exitway': scen_exitway, 'explorestop': scen_explorestop, 'startgear': scen_startgear, 'walkout': scen_walkout}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

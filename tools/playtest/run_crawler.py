@@ -792,6 +792,7 @@ def scen_arrival():
         if not v['x']: why.append('no way round the opening group')
         if not v.get('u', 1): why.append('every way out is in sight of an elite or signature threat')
         if v.get('m', 0): why.append('a mobile venomous/explosive/electrical hunter on the arrival map')
+        if not v.get('o', 0): why.append('no way out kept clear of territory')
         if why:
             bad.append((seed, ', '.join(why)))
     check('arrival requirements hold on %d seeds' % len(seeds), not bad, str(bad))
@@ -1280,11 +1281,36 @@ def scen_startgear():
     g.save_and_quit()
 
 
+def scen_walkout():
+    """Dropped among a territorial clan: the shortest walk to a passage is
+    left clear, so travelling straight out draws no warning and no fight."""
+    for seed in [int(x) for x in os.environ.get('PT_WALKOUT_SEEDS', '1,2').split(',')]:
+        g = game('walkout%d' % seed, seed=seed, occupation='k')
+        maps, links, here = world_graph(g)
+        dist = maps[here]['dist'] if here in maps else '?'
+        on = None
+        for hop in range(1, 7):
+            g.keys('X'); g.keys('>' * hop); g.keys('.')
+            answer_prompts(g)
+            g.esc(2)
+            r = _block(g, 'local x, y = you.pos(); for l in dgn.dce_links_here():gmatch("[^\\n]+") do local k, lx, ly = l:match("(%S+) (%d+) (%d+)"); if tonumber(lx) == x and tonumber(ly) == y and k ~= "S" then crawl.mpr("PT: O " .. k) end end', 'O')
+            if r:
+                on = r[-1]; break
+        hist = g.history()
+        hist = hist[hist.find('PT: W'):] if 'PT: W' in hist else hist
+        warned = len(re.findall(r'Turn back\.', hist))
+        hostile = re.search(r'has had enough of you', hist) is not None
+        check('seed %d (%s arrival): travelling to a passage reaches one' % (seed, dist), on is not None, hist[-500:])
+        check('seed %d (%s arrival): no territorial warning on the way out' % (seed, dist), warned == 0 and not hostile, hist[-800:])
+        dump(g, 'walkout%d' % seed)
+        g.save_and_quit()
+
+
 SCENARIOS = {'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'explorestop': scen_explorestop, 'startgear': scen_startgear}
+             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'explorestop': scen_explorestop, 'startgear': scen_startgear, 'walkout': scen_walkout}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

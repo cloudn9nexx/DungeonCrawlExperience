@@ -736,6 +736,8 @@ static string _link_key(char type, int id)
     return make_stringf("%c%d", type, id);
 }
 
+#define ARRIVAL_WAY_KEY "dce_arrival_way"
+
 static int _pos_code(const coord_def &c)
 {
     return c.x + c.y * GXM;
@@ -1527,6 +1529,15 @@ static void _shape_arrival(const coord_def &shaft)
     }
     if (st.weapon < 0)
         _arrival_place_weapon(st);
+
+    // The way the System leaves open: the shortest walk from the shaft to a
+    // passage is nobody's territory either, so a crawler dropped among a clan
+    // can always walk out without trespassing (they can still be followed).
+    _arrival_measure(st);
+    CrawlVector &way = env.properties[ARRIVAL_WAY_KEY].new_vector(SV_INT);
+    way.clear();
+    for (const coord_def &c : st.way_out)
+        way.push_back(_pos_code(c));
 }
 
 /// Called once a world map's monsters and items are all in place (dungeon.cc
@@ -1554,8 +1565,16 @@ bool dce_world_near_arrival(const coord_def &p)
         return false;
     }
     const CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
-    return pos.exists(START_LINK)
-           && grid_distance(p, _pos_decode(pos[START_LINK].get_int())) <= 7;
+    if (pos.exists(START_LINK)
+        && grid_distance(p, _pos_decode(pos[START_LINK].get_int())) <= 7)
+    {
+        return true;
+    }
+    if (env.properties.exists(ARRIVAL_WAY_KEY))
+        for (const auto &v : env.properties[ARRIVAL_WAY_KEY].get_vector())
+            if (grid_distance(p, _pos_decode(v.get_int())) <= 2)
+                return true;
+    return false;
 }
 
 string dce_arrival_report(bool verbose)
@@ -1614,10 +1633,12 @@ string dce_arrival_report(bool verbose)
             hunters += !mi->is_stationary() && _arrival_signature(**mi)
                        && !_arrival_elite(**mi);
         }
-    return make_stringf("e=%d s=%d v=%d vb=%d w=%d x=%d u=%d m=%d h=%d a=%d",
+    const int way = env.properties.exists(ARRIVAL_WAY_KEY)
+        ? env.properties[ARRIVAL_WAY_KEY].get_vector().size() : 0;
+    return make_stringf("e=%d s=%d v=%d vb=%d w=%d x=%d u=%d m=%d h=%d a=%d o=%d",
                         st.elite_near, st.signature_near, st.visible,
                         st.visible_bad, st.weapon, st.escape ? 1 : 0,
-                        st.unwatched ? 1 : 0, hunters, hostile, awake);
+                        st.unwatched ? 1 : 0, hunters, hostile, awake, way);
 }
 
 static string _link_at(const coord_def &p)

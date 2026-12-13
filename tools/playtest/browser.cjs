@@ -269,7 +269,21 @@ async function until(page, fn, timeout, label) {
   // Walk to the next '>' entrance on the level map, read what it is, and
   // take it if it is where the crawler wants to go.
   const chooseEntrance = async (force, depth = 0) => {
-    const place = (await dbg(page)).player.place;
+    const place0 = (await dbg(page)).player.place;
+    // The district map (the Map panel) says which map this is and which known
+    // neighbours are still unvisited: what a player reads before choosing.
+    const world = await page.evaluate(() => window.__rogueArchive?.adapter.debug.ui?.world || null).catch(() => null);
+    const place = world && world.here !== undefined ? `${place0}#${world.here}` : place0;
+    const fresh = new Set();
+    if (world?.maps && world?.links) {
+      const byId = Object.fromEntries(world.maps.map((m) => [m.i, m]));
+      for (const l of world.links) {
+        const other = l.a === world.here ? l.b : l.b === world.here ? l.a : null;
+        if (other === null || other < 0) continue;
+        const m = byId[other];
+        if (m && !m.v) fresh.add((m.d || '').replace(/^the /i, ''));
+      }
+    }
     const st = stairInfo[place] ||= { hop: route % 3, descs: [] };
     st.hop++;
     const tb = (await dbg(page)).text;
@@ -326,7 +340,9 @@ async function until(page, fn, timeout, label) {
                  || (ALWAYS && ALWAYS.test(desc)));
     // Boss ground: skipped while other ways remain; once every way from here
     // has come round several times, crossing it is the only way on.
-    if (bossWays.has(`${place}|${desc}`) && (s.player?.xl ?? 1) < 5 && !force && st.hop <= st.descs.length * 3 + 4) return;
+    if (bossWays.has(`${place0}|${desc}`) && (s.player?.xl ?? 1) < 5 && !force && st.hop <= st.descs.length * 3 + 4) return;
+    const unvisited = fresh.has(to.trim()) && !/side area/i.test(desc);
+    if (unvisited && !side && !bossWays.has(`${place0}|${desc}`)) { console.log(`   taking ${desc} (an unvisited map, by the district map)`); await takeEntrance(desc); return; }
     if ((!dists.has(to.trim()) && !side) || (cycled && (!side || st.hop > st.descs.length * 2 + 2)) || (force && !side)) { console.log(`   taking ${desc}`); await takeEntrance(desc); }
     else if (st.hop % 5 === 1) console.log(`   passing ${desc} (to ${to}; seen ${[...dists].join('/')}; side ${side}; hop ${st.hop}/${st.descs.length})`);
   };

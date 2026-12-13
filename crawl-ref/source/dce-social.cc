@@ -942,8 +942,8 @@ static void _territory(monster &m)
         inside = grid_distance(you.pos(), m.props[GUARD_KEY].get_coord()) <= 3;
     else if (m.props.exists(HOME_KEY))
         inside = grid_distance(you.pos(), m.props[HOME_KEY].get_coord()) <= 6;
-    // Where the System drops a newcomer is nobody's ground: the warning
-    // comes once they walk on into it.
+    // Where the System drops a newcomer, and the shortest walk from there to
+    // a passage, are nobody's ground: the warning comes once they leave it.
     if (inside && !m.props.exists(GUARD_KEY) && dce_world_near_arrival(you.pos()))
         inside = false;
     if (!inside)

@@ -375,6 +375,24 @@ def scen_skills():
     g.p.close()
 
 
+def scen_killpractice():
+    """A killing blow trains like any other hit (unarmed and weapon)."""
+    g = game('kprac', seed=909, occupation='f')       # martial arts instructor
+    def prog(key):
+        r = lua_out(g, 'pt_pskill("%s")' % key, r'PT: pskill [^\n]*? (\d+) (\d+)/\d+')
+        return int(r.group(2)) if r else None
+    b = prog('Unarmed Combat')
+    for i in range(3):
+        g.lua('pt_clear(); pt_floor_line(1, 0, 2); pt_mons(1, 0, "rat hp:1")')
+        walk(g, (1, 0)); g.settle(0.4)
+    a = prog('Unarmed Combat')
+    kills = g.history().count('You kill the rat')
+    check('one-hit unarmed kills add Unarmed Combat practice (%d kills)' % kills,
+          a is not None and b is not None and a > b and kills >= 1, '%s -> %s' % (b, a))
+    dump(g, 'killpractice')
+    g.p.close()
+
+
 def scen_brawler():
     g = game('brawl', species='Human', background='Monk', seed=808)
     g.keys('w-'); g.settle()                 # fight with bare hands
@@ -1165,7 +1183,7 @@ SCENARIOS = {'social': scen_social, 'practical': scen_practical, 'firearms': sce
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'world': scen_world, 'arrival': scen_arrival, 'explorestop': scen_explorestop}
+             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'explorestop': scen_explorestop}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

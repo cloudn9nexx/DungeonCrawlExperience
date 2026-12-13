@@ -114,15 +114,17 @@ bool attack::handle_phase_damaged()
     }
 
     announce_hit();
+    // DCE: practice is judged against the foe as it stood when struck, so a
+    // killing blow teaches as much as any other hit (the foe is dead after).
+    const bool player_practises = attacker->is_player() && damage_done > 0;
+    if (player_practises)
+        player_exercise_combat_skills();
     // Inflict stored damage
     damage_done = inflict_damage(damage_done);
 
     // TODO: Unify these, added here so we can get rid of player_attack
     if (attacker->is_player())
-    {
-        if (damage_done)
-            player_exercise_combat_skills();
-    }
+        ;
     else
     {
         if (!mons_attack_effects())

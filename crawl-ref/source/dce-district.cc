@@ -498,6 +498,13 @@ static bool _intro_ok(monster_type mt, int hd_cap, int map)
     if (const monsterentry *me = get_monster_data(mt))
         for (const mon_attack_def &a : me->attack)
             dmg = max(dmg, a.damage);
+    // A death burst counts as its average blast: a deep creature's 3d20 acid
+    // charge is not an introductory hit however few hit dice it has.
+    if (mon_explodes_on_death(mt))
+    {
+        const dice_def burst = mon_explode_dam(mt, mons_class_hit_dice(mt));
+        dmg = max(dmg, burst.num * (burst.size + 1) / 2);
+    }
     return dmg <= 4 + 2 * map;
 }
 

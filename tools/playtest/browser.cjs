@@ -44,6 +44,7 @@ async function until(page, fn, timeout, label) {
     const d = document.querySelector('iframe.dcss-client')?.contentDocument;
     const pops = d?.querySelectorAll('.ui-popup'); return pops?.length ? pops[pops.length - 1].textContent : '';
   });
+  let attrDone = false;
   for (let i = 0; i < 40; i++) {
     const s = await dbg(page);
     if (s?.context === 'map') break;
@@ -57,6 +58,11 @@ async function until(page, fn, timeout, label) {
     } else if (/What were you good at/.test(title) && await rows.count()) {
       await tap(rows.first());
     } else if (/more attribute points? \(a-e add/.test(title)) {
+      // ATTR_KEYS: the player's own redistribution of the 50 points (A-E take
+      // a point back, a-e place one), e.g. "DEEccc" moves three into CON.
+      for (const k of (attrDone ? '' : process.env.ATTR_KEYS || '')) await keys(k, 350);
+      if (!attrDone && process.env.ATTR_KEYS) console.log('   attributes: ' + ((await menuTitle()).match(/Strength[\s\S]*?Charisma\s*\d+/)?.[0] || '').replace(/\s+-[^\n]*?(?=Dexterity|Constitution|Intelligence|Charisma|$)/g, ' ').replace(/\s+/g, ' '));
+      attrDone = true;
       await keys('z', 700);
     } else if (/Enter or y: begin/.test(title)) {
       await keys('y', 900);
@@ -248,6 +254,14 @@ async function until(page, fn, timeout, label) {
     for (let i = 0; i < st.hop; i++) await keys('>', 250);
     if (process.env.DEBUG_ENT && st.hop < 5) { await shot('levelmap-' + st.hop); console.log('   levelmap ctx ' + (await dbg(page)).context + ': ' + (await dbg(page)).text.slice(-160).replace(/\n/g, ' / ')); }
     await keys('.', 600);
+    // Travel can ask first (a confirmation): read it and answer yes, as a
+    // player would; anything else is cancelled.
+    for (let q = 0; q < 3 && (await dbg(page)).context !== 'map'; q++) {
+      const ask = ((await dbg(page)).text || '').slice(-200);
+      const pop = await menuTitle().catch(() => '');
+      if (/\?\s*\(?[yY]\/[nN]/.test(ask + pop)) { console.log('   travel asked: ' + (pop || ask).trim().slice(-120).replace(/\n/g, ' / ')); await keys('y', 600); }
+      else break;
+    }
     await backToMap();
     await settleTime();
     const travelSaid = (await newText(tb)).trim().slice(-200);
@@ -271,7 +285,10 @@ async function until(page, fn, timeout, label) {
     // What earlier crawlers learned the hard way (AVOID, a regex of district
     // names): a weak crawler keeps out of those while another way exists.
     const AVOID = new RegExp(process.env.AVOID || 'side area', 'i');
-    const side = (AVOID.test(desc) || /side area/i.test(desc)) && (s.player?.xl ?? (await dbg(page)).player.xl) < 4;
+    // AVOID_ALWAYS: places a cautious crawler skips at any level.
+    const ALWAYS = process.env.AVOID_ALWAYS ? new RegExp(process.env.AVOID_ALWAYS, 'i') : null;
+    const side = ((AVOID.test(desc) || /side area/i.test(desc)) && (s.player?.xl ?? (await dbg(page)).player.xl) < 4)
+                 || (ALWAYS && ALWAYS.test(desc));
     if ((!dists.has(to.trim()) && !side) || (cycled && (!side || st.hop > st.descs.length * 2 + 2)) || (force && !side)) { console.log(`   taking ${desc}`); await takeEntrance(desc); }
   };
 

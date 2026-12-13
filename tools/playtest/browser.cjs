@@ -260,6 +260,7 @@ async function until(page, fn, timeout, label) {
   const log = { killed: {}, uses: [], kills: 0, descended: false, descent: null, route: [], weapon: null, learned: [], deathCause: '', avoided: [] };
   let lastEntranceFail = '', lastScreenText = '', arrivedAt = null, lastBeat = Date.now();
   const bossWays = new Set();
+  const bossMaps = new Set();   // district#map id of boss ground seen
   const dangerDist = {};   // district -> XL when lightning drove the crawler out: kept out of until 2 levels stronger
   const triedPots = new Set();
   let scanLines = [];
@@ -879,12 +880,17 @@ async function until(page, fn, timeout, label) {
                                        || ((s.player.xl ?? 1) <= 5 && /^[A-Z]/.test(m.name))) && m.d >= 3);
     // The game says this map is a neighborhood boss's own ground: a crawler
     // still finding their feet turns straight back and remembers the way.
+    // The game says so once per map; the district map's id remembers it for
+    // a second visit by another passage.
+    const hereId = arrivedAt?.back && arrivedAt.place === s.player.place
+      ? await page.evaluate(() => window.__rogueArchive?.adapter.debug.ui?.world?.here).catch(() => undefined) : undefined;
     if (arrivedAt?.back && arrivedAt.place === s.player.place && (s.player.xl ?? 1) < 5 && !bossWays.has(arrivedAt.via)
-        && /neighborhood boss's own ground/.test((s.text || '').slice(-600))) {
+        && (/neighborhood boss's own ground/.test((s.text || '').slice(-600)) || (hereId !== undefined && bossMaps.has(`${districtOf(s.player.place)}#${hereId}`)))) {
       const p1 = s.player?.pos;
       if (p1 && arrivedAt.pos && p1.x === arrivedAt.pos.x && p1.y === arrivedAt.pos.y) {
         arrivedAt.back = false;
         bossWays.add(arrivedAt.via);
+        if (hereId !== undefined) bossMaps.add(`${districtOf(s.player.place)}#${hereId}`);
         console.log(`   boss ground on arrival (${districtOf(s.player.place)}): back through the passage`);
         await keys('>', 1500); if ((await dbg(page)).context !== 'map') await keys('y', 1200); await backToMap();
         const pb = (await dbg(page)).player;

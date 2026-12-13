@@ -184,13 +184,14 @@ Round after that (fa6008f..6bd8fee, same branch):
   no limit is specified, so none is enforced.
 - Save export/import in the browser (`tools/playtest/saves.cjs`): desktop 10/10, phone 10/10.
 - Out-of-depth creatures on Floor 1 (seen in play: troll on an arrival map, great orb of eyes in the Goblin
-  Warrens, mutant hulk in a Mushroom Grotto side area). Generation itself is clean (probe of every Floor 1 map,
-  seeds 1,2,3,5,7,17,29,41: nothing of 6+ HD but plants and guides). Two causes, both fixed:
-  `mon-place.cc` fuzzed a wanderer's depth from the map's storage slot before converting it (a Floor 1 map
-  stored at D:14 drew from D:19, past every world map); Lua `you.depth()` returned the storage slot, so region
-  vaults chose deep-only creatures on Floor 1's further maps (`l-you.cc`). Console: `spawndepth` (1000 spawns
-  per map, none of 9+ HD on ordinary maps, seeds 5,17: 6/6; DCSS's own few-levels wanderer fuzz remains),
-  `gendepth` 6/6. Optional side areas keep their tougher fare (shredder bots in the Scrapyard's).
+  Warrens, mutant hulk in a Mushroom Grotto side area). Generation probe of every Floor 1 map, seeds
+  1,2,3,5,7,9,11,17,29,41: nothing of 6+ HD but plants and guides. Fixed: Lua `you.depth()` returned the storage
+  slot (Floor 1 maps sit at D:1-16), so region vaults chose deep-only creatures (mutant hulks in fungal
+  caverns) on Floor 1's further maps; it now returns the map's world depth (`l-you.cc`; console `gendepth`
+  6/6). Also changed: `mon-place.cc` fuzzes a wanderer's depth from the world depth, not the storage slot;
+  this is not shown to matter (`spawndepth`, real wanderers via `debug.wander_census`, about 1500-2200 per
+  map on seeds 5,17: none of 9+ HD with or without the change, since the fuzzed slot still lands on a world
+  map). Source of the troll and great orb of eyes: not found.
 - Bosses are never rated trivial or easy (`mons_threat_level`): Sketda the quokka showed "threat 0" on its card
   and killed a level-2 crawler. Console `bossthreat` 9/9.
 - Browser runs br69-br71 (local wasm builds): no new descent. Unarmed (instructor, phone) reached XL 5,

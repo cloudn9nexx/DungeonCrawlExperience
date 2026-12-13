@@ -220,7 +220,7 @@ async function until(page, fn, timeout, label) {
   const districtOf = (place) => ((/·\s*(.+)$/.exec(place || '') || [])[1]?.trim() || place || '').replace(/^the /i, '');
   if (s.player?.place) dists.add(districtOf(s.player.place));
   const stairInfo = {};                                // place -> { hop, descs }
-  const log = { uses: [], kills: 0, descended: false, descent: null, route: [], weapon: null, learned: [], deathCause: '', avoided: [] };
+  const log = { killed: {}, uses: [], kills: 0, descended: false, descent: null, route: [], weapon: null, learned: [], deathCause: '', avoided: [] };
   let lastEntranceFail = '', lastScreenText = '', arrivedAt = null, lastBeat = Date.now();
   const bossWays = new Set();
   const triedPots = new Set();
@@ -369,7 +369,7 @@ async function until(page, fn, timeout, label) {
       let k = Math.min(scanLines.length, cur.length);
       while (k > 0 && cur.slice(0, k).join('\n') !== scanLines.slice(-k).join('\n')) k--;
       const fresh = cur.slice(k).join('\n');
-      if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; }
+      if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; for (const km of fresh.matchAll(/You (?:kill|destroy) (?:the |an? )?([^!.\n]+)/g)) log.killed[km[1]] = (log.killed[km[1]] || 0) + 1; }
       // Learned the hard way: what poisoned the crawler is avoided from now on.
       for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) poisons you/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
       // A territorial warning: three turns to leave. A careful crawler does.
@@ -758,7 +758,7 @@ async function until(page, fn, timeout, label) {
   console.log(`   style ${STYLE}; route ${log.route.join(' => ') || '-'}`);
   console.log(`   final: XL ${pf.xl}, HP ${pf.hp}/${pf.hp_max}, gold ${pf.gold}, place ${pf.place}; weapon ${log.weapon || '-'}; learned ${log.learned.join(', ') || '-'}`);
   console.log(`   skills: ${sk.join(', ') || '-'}`);
-  console.log(`   avoided: ${log.avoided.join(', ') || '-'}; supplies used: ${log.uses.join(', ') || '-'}; kills ${log.kills}; descent ${log.descent ? JSON.stringify(log.descent) : 'no'}`);
+  console.log(`   avoided: ${log.avoided.join(', ') || '-'}; supplies used: ${log.uses.join(', ') || '-'}; kills ${log.kills} (${Object.entries(log.killed).map(([k, n]) => n + ' ' + k).join(', ')}); descent ${log.descent ? JSON.stringify(log.descent) : 'no'}`);
   if (dead) console.log('   cause of death: ' + (log.deathCause || 'see last messages'));
   check('reached the Floor 1 stairwell and descended by ordinary play', log.descended, `districts ${[...dists].join(' | ')}`);
   console.log(`   retreated ${retreats} times, dismissed ${overlays} overlays, tried ${passages} passages`);

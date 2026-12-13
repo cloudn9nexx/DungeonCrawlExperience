@@ -335,7 +335,9 @@ async function until(page, fn, timeout, label) {
     // main ways unless nothing else is left.
     // What earlier crawlers learned the hard way (AVOID, a regex of district
     // names): a weak crawler keeps out of those while another way exists.
-    const AVOID = new RegExp(process.env.AVOID || 'side area', 'i');
+    // The settlement's raiders carry guns and the scrapyard's drones shoot
+    // lightning: a weak crawler leaves them for later while another way exists.
+    const AVOID = new RegExp(process.env.AVOID || 'side area|Crawler Settlement|Scrapyard', 'i');
     // AVOID_ALWAYS: places a cautious crawler skips at any level.
     const ALWAYS = process.env.AVOID_ALWAYS ? new RegExp(process.env.AVOID_ALWAYS, 'i') : null;
     // Avoiding a district only matters before the crawler is in it.
@@ -412,7 +414,7 @@ async function until(page, fn, timeout, label) {
       if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; for (const km of fresh.matchAll(/You (?:kill|destroy) (?:the |an? )?([^!.\n]+)/g)) log.killed[km[1]] = (log.killed[km[1]] || 0) + 1; }
       // Learned the hard way: what poisoned the crawler is avoided from now on.
       for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) poisons you/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
-      for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) shoots out a bolt of lightning/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
+      for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) shoots (?:out a bolt of lightning|a bullet|a load of buckshot)/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
       // Shot at by something the crawler cannot reach (an eel under the water):
       // a player gets out of its line rather than stand there.
       if (/bolt of (electricity|lightning) hits you/.test(fresh || '')) zapped++;

@@ -163,6 +163,13 @@ Round after that (fa6008f..6bd8fee, same branch):
   districts to the Scrapyard (scrap drone lightning). Deaths: adders, gnoll, water moccasin zombie, jackal
   draugr (reach), ribbon worm, hobgoblin; bot strategy (leaves for harder districts at XL 1-2, fights stronger
   foes at 12-16 HP) and balance, not interface or generation, except the two defects fixed above.
+- First full Floor 1 browser descent (br67 guard, desktop 1440x900, local wasm build of 6bd8fee): security
+  guard, martial; route Bone Yard -> Mushroom Grotto (turned back from boss ground) -> Crawler Settlement ->
+  stairwell -> Floor 2 Raider Territory ("Floor 1 is closed to crawlers for good"); 888 steps, XL 5, HP 37/42,
+  24 kills (zombies, endoplasms, hobgoblin, 4 desperate crawlers), Maces & Flails 2, Armour 1, Stealth 2,
+  Fighting 1, Intimidation 1; equipped baton, protective vest, found gloves of infusion; drank found curing and
+  heal-wounds potions; box opened in a safe room with whole contents; 12 banked attribute points (locked);
+  16/16 browser checks. Unarmed, magic and social styles have not yet descended.
 
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,

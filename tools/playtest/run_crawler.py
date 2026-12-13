@@ -613,7 +613,8 @@ def remove(g, letter):
 
 def scen_magic():
     """Survivor magic (Spec 01): spells are known, not memorised. A tome
-    teaches its spell if maximum mana (= Intelligence) can hold it (level x 5);
+    teaches its spell if the crawler meets its base mana, Intelligence and
+    school ranks (Spec 05 catalogue);
     a spell scroll gives one cast and teaches nothing; a ring lends its spell
     only while worn, with a recharge that keeps running when it comes off;
     casting at a real foe trains that spell's own rank, and rank 5 cuts its
@@ -623,10 +624,11 @@ def scen_magic():
     mp = lua_out(g, 'pt_mp()', r'PT: mp (\d+) (\d+)')
     check('maximum mana equals Intelligence (13)', mp and mp.group(2) == '13', mp and mp.group(0))
     check('a survivor starts with no spells', spells(g) == [], repr(spells(g)))
-    # A level-3 tome needs 15 maximum mana: refused, and the tome stays.
+    # Mephitic Cloud builds on three schools (Spec 05): refused without them,
+    # and the tome stays.
     g.lua('pt_give("tome", "Mephitic Cloud")')
     mk = g.mark(); g.keys(','); g.settle(1.0); answer_prompts(g)
-    check('tome refused without enough maximum mana', g.seen(r'needs 15 maximum mana', mk) and spells(g) == [],
+    check('tome refused without the school ranks it builds on', g.seen(r'builds\s+on', mk) and spells(g) == [],
           recent(g)[-400:])
     check('refused tome is not spent', g.seen(r'set the tome down', mk))
     g.lua('pt_floor_line(1, 0, 2)'); g.keys('l'); g.settle()   # dry floor: not into the arrival's water
@@ -768,6 +770,118 @@ LINK_DESCENT = 5
 WMAP_OPTIONAL, WMAP_BOSS = 2, 1
 
 
+CATALOGUE = {'Magic Dart', 'Freeze', 'Foxfire', 'Sting', 'Shock', 'Sandblast', 'Slow',
+             'Apportation', 'Soul Splinter', 'Blink', 'Call Imp', 'Grave Claw',
+             'Mephitic Cloud', 'Inner Flame', 'Passwall', 'Swiftness',
+             'Confusing Touch', 'Dig', 'Fireball'}
+
+
+def scen_knowledge():
+    """Spell knowledge on a crawler's floor: only DCE's catalogue spells are
+    generated (native books and parchments become catalogue tomes, and a
+    native spellbook can't teach anything outside it); a tome asks for its
+    base mana, Intelligence and permanent school ranks, with no circular
+    prerequisite (each school rank can be raised by a learnable spell of that
+    school, or the merchant's potion); a book shop is the knowledge merchant
+    (two distinct tomes at 20, a scroll of each at 5, a skill potion at 18)."""
+    g = game('know', seed=1301, occupation='a')     # warehouse worker: INT 7
+    g.lua('pt_clear()')
+    # Native books made on this floor.
+    g.lua('dgn.dce_give("nativebooks", "")')
+    g.settle(0.3)
+    g.lua('local x, y = you.pos() for _, it in ipairs(dgn.items_at(x, y) or {}) do '
+          'crawl.mpr("PT: fi " .. it.name()) end crawl.mpr("PT: fi end")')
+    g.settle(0.5)
+    names = [n.strip() for n in re.findall(r'PT: fi ([^;\n]+)', g.text())]
+    names = [n for n in names if n != 'end' and '"' not in n]
+    bad = [n for n in names if not (n.startswith('tome of ') and n[len('tome of '):] in CATALOGUE)]
+    check('native books generated on the floor are catalogue tomes (%d)' % len(names),
+          names and not bad, repr(names))
+    g.lua('pt_clear(); pt_floor_line(1, 0, 2)'); g.keys('l'); g.settle()
+    # Blink builds on Translocations 1: refused, then learned once the rank is held.
+    g.lua('pt_give("tome", "Blink")')
+    mk = g.mark(); g.keys(','); g.settle(1.0); answer_prompts(g)
+    check('Blink refused without Translocations 1', g.seen(r'builds\s+on\s+Translocations', mk)
+          and 'Blink' not in (spells(g) or []), recent(g)[-300:])
+    check('the refused tome is not spent', g.seen(r'set the tome down', mk))
+    g.lua('pt_pskill("Translocations", 1)')
+    mk = g.mark(); g.keys(','); g.settle(1.0); answer_prompts(g)
+    check('Blink learned once Translocations 1 is the crawler\'s own', 'Blink' in (spells(g) or []),
+          '%r %s' % (spells(g), recent(g)[-300:]))
+    # A basic tome: an ordinary human (INT 7, no magic) learns it.
+    g.lua('pt_floor_line(1, 0, 2)'); g.keys('l'); g.settle()
+    g.lua('pt_give("tome", "Magic Dart")')
+    g.keys(','); g.settle(1.0); answer_prompts(g)
+    check('an ordinary human learns a basic tome', 'Magic Dart' in (spells(g) or []), repr(spells(g)))
+    # The knowledge merchant.
+    g.lua('pt_clear(); pt_floor_line(1, 0, 2)')
+    g.lua('dgn.dce_give("bookshop", "")'); g.settle(0.3)
+    x, y = player_pos(g)
+    g.lua('pt_moveto(%d, %d)' % (x + 1, y)); g.settle(0.3)
+    g.lua('local inv = items.shop_inventory() if inv then for _, e in ipairs(inv) do '
+          'crawl.mpr("PT: st " .. e[2] .. " " .. e[1].name()) end end crawl.mpr("PT: st end")')
+    g.settle(0.5)
+    stock = [(int(p), n.strip()) for p, n in re.findall(r'PT: st (\d+) ([^;\n]+)', g.text())]
+    tomes = [(p, n) for p, n in stock if n.startswith('tome of ')]
+    scrolls = [(p, n) for p, n in stock if 'scroll' in n]
+    pots = [(p, n) for p, n in stock if 'potion' in n]
+    print('  knowledge stock: %r' % stock)
+    # Prices are the posted ones after Charisma (CHA 8: +4%).
+    check('two distinct catalogue tomes', len(tomes) == 2 and tomes[0][1] != tomes[1][1]
+          and all(n[len('tome of '):] in CATALOGUE for _, n in tomes), repr(stock))
+    check('two spell scrolls and one skill potion', len(scrolls) == 2 and len(pots) == 1, repr(stock))
+    check('posted prices 20 / 5 / 18 (Charisma adjusted)', all(19 <= p <= 22 for p, _ in tomes)
+          and all(4 <= p <= 6 for p, _ in scrolls) and all(17 <= p <= 20 for p, _ in pots), repr(stock))
+    g.p.close()
+
+
+def scen_earlyknow():
+    """Spec 12/05 early knowledge: across the first two maps a crawler walks
+    into, one basic tome or one ordinary recipe lies on the way in (half the
+    time each over seeds); the second map adds a basic spell scroll, and the
+    third a basic tome if the early find was a recipe. Real passages."""
+    kinds = []
+    for seed in [int(x) for x in os.environ.get('PT_SEEDS', '1,2,3,4,5,6,7,8').split(',')]:
+        g = game('early%d' % seed, seed=seed, occupation='a')
+        maps, links, here = world_graph(g)
+        states = [lua_out(g, 'crawl.mpr("PT: early " .. dgn.dce_early())', r'PT: early (\S+) (\d) (\d) (-?\d+) (\d+)')]
+        cur, visited = 0, {0}
+        for step in range(2):
+            nxt = None
+            for key, pos in sorted(links_here(g).items()):
+                if key[0] != 'L':
+                    continue
+                a, b, k = links[int(key[1:])]
+                other = b if a == cur else a
+                if other not in visited and maps[other]['floor'] == 1:
+                    nxt = (key, pos, other)
+                    break
+            if not nxt:
+                break
+            key, pos, other = nxt
+            g.lua('pt_moveto(%d, %d)' % pos)
+            g.keys('>'); g.settle(0.6)
+            for _ in range(120):
+                if not re.search(r'Generating dungeon|building the', g.text()):
+                    break
+                g.settle(0.5)
+            answer_prompts(g)
+            cur = other; visited.add(cur)
+            states.append(lua_out(g, 'crawl.mpr("PT: early " .. dgn.dce_early())', r'PT: early (\S+) (\d) (\d) (-?\d+) (\d+)'))
+        st = [x.groups() if x else None for x in states]
+        print('  seed %d: %s' % (seed, st))
+        # judged by the maps actually reached (kind, scroll, tome, map, visited)
+        ok = all(st) and len(st) >= 2 and st[1][4] == '2' and st[1][3] != st[0][3] \
+            and st[1][0] in ('tome', 'recipe') and st[1][1] == '1' \
+            and (len(st) < 3 or st[2][4] != '3' or st[2][2] == '1')
+        check('seed %d: tome or recipe by the second map, scroll on it, a tome by the third' % seed, ok, str(st))
+        if st[1]:
+            kinds.append(st[1][0])
+        g.save_and_quit()
+    check('both tomes and recipes turn up as the early find (%s)' % kinds,
+          'tome' in kinds and 'recipe' in kinds, str(kinds))
+
+
 def scen_arrival():
     """Entrance requirements on the arrival map, measured by real walking
     paths from the shaft at game start, over many seeds and occupations."""
@@ -794,6 +908,8 @@ def scen_arrival():
         if v.get('m', 0): why.append('a mobile venomous/explosive/electrical hunter on the arrival map')
         if not v.get('o', 0): why.append('no way out kept clear of territory')
         if v.get('t', 0): why.append('a toll post guards a passage beside the shaft')
+        if not 0 <= v.get('med', -1) <= 30: why.append('no medical supplies within 30 safe steps (%d)' % v.get('med', -1))
+        if not 0 <= v.get('sr', -1) <= 100: why.append('no safe room within 100 steps (%d)' % v.get('sr', -1))
         if why:
             bad.append((seed, ', '.join(why)))
     check('arrival requirements hold on %d seeds' % len(seeds), not bad, str(bad))
@@ -1454,7 +1570,8 @@ def scen_watercensus():
     check('no deep-dungeon water life on Floor 1 maps', not deep, ' | '.join(deep)[:500])
 
 
-SCENARIOS = {'watercensus': scen_watercensus, 'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
+SCENARIOS = {
+    'knowledge': scen_knowledge, 'earlyknow': scen_earlyknow,'watercensus': scen_watercensus, 'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,

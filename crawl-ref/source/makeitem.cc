@@ -7,6 +7,8 @@
 
 #include "makeitem.h"
 
+#include "dsystem.h"
+
 #include <algorithm>
 
 #include "acquire.h"
@@ -1540,6 +1542,8 @@ static void _generate_book_item(item_def& item, int force_type, int item_level)
         int spl_level  = random_range(1, max_level);
         make_book_level_randart(item, spl_level);
     }
+    // A crawler's floors carry only DCE's own spells.
+    dce_vet_book(item);
 }
 
 static stave_type _get_random_stave_type()

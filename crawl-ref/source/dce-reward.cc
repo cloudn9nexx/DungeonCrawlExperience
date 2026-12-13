@@ -350,24 +350,8 @@ static set<spell_type> _box_taken_spells;
 
 static spell_type _box_spell(int grade)
 {
-    // Spells the crawler can actually use soon: low level, any school.
-    const int maxlvl = min(9, 2 + grade);
-    vector<spell_type> pool;
-    for (int s = SPELL_NO_SPELL + 1; s < NUM_SPELLS; ++s)
-    {
-        const spell_type sp = static_cast<spell_type>(s);
-        if (!is_valid_spell(sp) || !is_player_book_spell(sp)
-            || spell_difficulty(sp) > maxlvl || spell_is_useless(sp, false, true)
-            || you.has_spell(sp) || you.spell_library[sp]
-            || _box_taken_spells.count(sp))
-        {
-            continue;
-        }
-        pool.push_back(sp);
-    }
-    if (pool.empty())
-        return SPELL_MAGIC_DART;
-    const spell_type pick = pool[random2(pool.size())];
+    // DCE's catalogue, base mana weighted by grade; no spell twice in a box.
+    const spell_type pick = dce_pick_box_spell(grade, _box_taken_spells);
     _box_taken_spells.insert(pick);
     return pick;
 }

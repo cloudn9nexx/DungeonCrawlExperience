@@ -4536,8 +4536,8 @@ static string _player_spell_desc(spell_type spell)
                     << " (" << dce_spell_progress_text(spell) << ").";
         if (!you.has_spell(spell))
         {
-            description << " Learning it takes " << dce_spell_mana_needed(spell)
-                        << " maximum mana.";
+            description << " Learning it needs "
+                        << dce_spell_requirements_text(spell) << ".";
         }
         if (const int cd = dce_spell_cooldown_left(spell))
             description << " Recharging: " << cd << " more turn" << (cd == 1 ? "" : "s") << ".";

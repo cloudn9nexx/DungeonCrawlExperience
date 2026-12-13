@@ -1849,6 +1849,25 @@ LUAFN(dgn_dce_social)
 LUAFN(dgn_dce_give)
 {
     const string kind = luaL_checkstring(ls, 1);
+    // Test setup: a book shop one step east, or freshly generated native
+    // books at the player's feet (what a crawler's floor makes of them).
+    if (kind == "bookshop")
+    {
+        const coord_def at = you.pos() + coord_def(1, 0);
+        place_spec_shop(at, SHOP_BOOK);
+        return 0;
+    }
+    if (kind == "nativebooks")
+    {
+        for (int n = 0; n < 6; ++n)
+        {
+            int i = items(false, OBJ_BOOKS, n < 3 ? BOOK_PARCHMENT
+                                                        : OBJ_RANDOM, 20);
+            if (i != NON_ITEM)
+                move_item_to_grid(&i, you.pos());
+        }
+        return 0;
+    }
     const spell_type sp = spell_by_name(luaL_checkstring(ls, 2));
     if (sp == SPELL_NO_SPELL)
         return 0;
@@ -1872,6 +1891,34 @@ LUAFN(dgn_dce_give)
     return 0;
 }
 
+/// Tests: what the early knowledge placed so far ("tome"/"recipe"/"", then
+/// whether the early scroll and a tome are out).
+LUAFN(dgn_dce_early)
+{
+    int nth = 0;
+    if (you.props.exists("dce_visited"))
+        for (const auto &v : you.props["dce_visited"].get_table())
+            if (!starts_with(v.first, "district:"))
+                ++nth;
+    lua_pushstring(ls, make_stringf("%s %d %d %d %d",
+        you.props.exists("dce_early_knowledge")
+            ? you.props["dce_early_knowledge"].get_string().c_str() : "none",
+        you.props.exists("dce_early_scroll") ? 1 : 0,
+        you.props.exists("dce_early_tome") ? 1 : 0,
+        dce_world_map(level_id::current()), nth).c_str());
+    return 1;
+}
+
+/// Test only: run the district's per-turn upkeep (replenishment, boss
+/// encounters) n times without moving the crawler.
+LUAFN(dgn_dce_tick)
+{
+    const int n = luaL_safe_checkint(ls, 1);
+    for (int i = 0; i < n; ++i)
+        dce_district_turn();
+    return 0;
+}
+
 /// Test setup only: mark goods near settlers/raiders as theirs.
 LUAFN(dgn_dce_mark_goods)
 {
@@ -1883,6 +1930,8 @@ LUAFN(dgn_dce_mark_goods)
 const struct luaL_Reg dgn_dlib[] =
 {
 { "dce_give", dgn_dce_give },
+{ "dce_early", dgn_dce_early },
+{ "dce_tick", dgn_dce_tick },
 { "dce_mark_goods", dgn_dce_mark_goods },
 { "dce_world", dgn_dce_world },
 { "dce_pskill", dgn_dce_pskill },

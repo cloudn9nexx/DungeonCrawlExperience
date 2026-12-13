@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -240,6 +241,9 @@ void dce_guide_topic(const string &topic);
 bool dce_knows_recipe(const string &id);
 bool dce_learn_recipe(const string &id, bool quiet = false);
 string dce_recipe_name(const string &id);
+string dce_recipe_summary(const string &id);
+/// Written notes that teach a recipe when read (a supply item).
+item_def dce_make_recipe_notes(const string &id);
 void dce_add_material(const string &id, int n);
 int dce_material(const string &id);
 string dce_material_name(const string &id, int n = 1);
@@ -270,6 +274,18 @@ void dce_tome_read(const item_def &book);
 bool dce_survivor_magic();
 int dce_spell_mana_needed(spell_type sp);
 string dce_spell_learn_block(spell_type sp);
+string dce_spell_requirements_text(spell_type sp);
+// DCE's spell catalogue: the spells ordinary generation can produce.
+bool dce_spell_in_catalogue(spell_type sp);
+spell_type dce_pick_catalogue_spell(const vector<int> &weights,
+                                    const set<spell_type> &exclude = {});
+spell_type dce_pick_box_spell(int grade, const set<spell_type> &exclude = {});
+spell_type dce_pick_basic_spell(const set<spell_type> &exclude = {});
+void dce_vet_book(item_def &item);
+/// A merchant's posted base price for a stocked item (gold), before
+/// Charisma and bargaining.
+#define LIST_PRICE_KEY "dce_list_price"
+void dce_stock_knowledge_shop(shop_struct &shop);
 void dce_spellbook_read(const vector<spell_type> &spells);
 bool dce_spell_is_loaned(spell_type sp);
 int dce_spell_cooldown_left(spell_type sp);

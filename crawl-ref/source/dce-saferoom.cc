@@ -371,6 +371,19 @@ string dce_recipe_name(const string &id)
     return r ? r->name : id;
 }
 
+/// What a recipe makes and takes, for a reader of written notes.
+string dce_recipe_summary(const string &id)
+{
+    const recipe_def *r = _recipe(id);
+    if (!r)
+        return "";
+    vector<string> parts;
+    for (const auto &c : r->cost)
+        parts.push_back(dce_material_name(c.first, c.second));
+    return make_stringf("%s, from %s", r->what,
+                        comma_separated_line(parts.begin(), parts.end()).c_str());
+}
+
 bool dce_knows_recipe(const string &id)
 {
     return you.props.exists(RECIPES_KEY)

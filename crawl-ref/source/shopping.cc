@@ -75,6 +75,10 @@ static int _shop_get_item_value(const item_def& item, int greed, bool id)
     if (_item_has_extra_greed(item) && id)
         result = max(result, result * (15 + greed) / 30);
 
+    // A posted price: the merchant's own list, not the dungeon's valuation.
+    if (item.props.exists(LIST_PRICE_KEY))
+        result = item.props[LIST_PRICE_KEY].get_int();
+
     // A crawler's Charisma, and a trader's discount.
     result = result * dce_price_percent(true) / 100;
 
@@ -896,6 +900,8 @@ static bool _purchase(shop_struct& shop, const level_pos& pos, int index,
     shop.stock.erase(shop.stock.begin() + index);
     // What was paid caps what a merchant will give back for it.
     item.props["dce_paid"] = cost;
+    if (item.props.exists(LIST_PRICE_KEY))
+        item.props.erase(LIST_PRICE_KEY);
     dce_note_trade(cost, dce_safe_room_at(you.pos()));
 
     // Remove from shopping list if it's unique

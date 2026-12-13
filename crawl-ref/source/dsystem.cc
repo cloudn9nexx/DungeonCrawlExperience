@@ -30,6 +30,7 @@
 #include "mgen-data.h"
 #include "mon-behv.h"
 #include "mon-death.h"
+#include "mon-pick.h"
 #include "mon-place.h"
 #include "mon-util.h"
 #include "monster.h"
@@ -771,16 +772,24 @@ static void _arena_spawn(int wave)
 {
     const coord_def pylon = _pylon_pos();
     const level_id here = level_id::current();
-    // Harder waves draw from deeper in the dungeon.
-    level_id deeper = here;
-    deeper.depth = min(brdepth[here.branch], here.depth + wave);
+    // Harder waves draw from deeper in the dungeon: deeper than this map's
+    // place in the world, not than the Dungeon level that stores it (a
+    // Floor 1 map stored at D:11 must not draw D:14's trolls).
+    level_id deeper = dce_gen_place(here);
+    deeper.depth = min(brdepth[deeper.branch], deeper.depth + wave);
     const int count = 2 + wave;
     int placed = 0;
     for (int i = 0; i < count * 4 && placed < count; ++i)
     {
-        monster_type mt = dce_district_pick(deeper, RANDOM_MOBILE_MONSTER);
+        // The local district's own creatures first, the deeper Dungeon
+        // more often as the waves rise.
+        monster_type mt = x_chance_in_y(wave, 4) ? MONS_NO_MONSTER
+                          : dce_district_pick(here, RANDOM_MOBILE_MONSTER);
         if (mt == MONS_NO_MONSTER || mt == RANDOM_MOBILE_MONSTER)
-            mt = pick_random_monster(deeper, RANDOM_MOBILE_MONSTER, nullptr);
+        {
+            dce_raw_place_guard raw;
+            mt = pick_monster(deeper, mons_class_is_stationary);
+        }
         if (mt == MONS_NO_MONSTER || mons_class_is_stationary(mt))
             continue;
         mgen_data mg(mt);

@@ -127,8 +127,31 @@ static void _use_one(item_def &item)
         item.props[USES_KEY] = left;
 }
 
+// Workshop notes: a supply whose kind names the recipe it teaches.
+#define NOTES_PREFIX "recipe:"
+
+static string _notes_recipe(const item_def &item)
+{
+    const string kind = dce_supply_kind(item);
+    return starts_with(kind, NOTES_PREFIX) ? kind.substr(strlen(NOTES_PREFIX))
+                                           : "";
+}
+
+item_def dce_make_recipe_notes(const string &id)
+{
+    return dce_make_supply(NOTES_PREFIX + id, 1);
+}
+
 string dce_supply_name(const item_def &item)
 {
+    const string notes = _notes_recipe(item);
+    if (!notes.empty())
+    {
+        const int n = dce_item_uses(item);
+        return make_stringf("%sworkshop notes: %s", n > 1
+                            ? make_stringf("%d copies of ", n).c_str() : "",
+                            dce_recipe_name(notes).c_str());
+    }
     const supply_def *s = _supply(dce_supply_kind(item));
     if (!s)
         return "supplies";
@@ -140,6 +163,15 @@ string dce_supply_name(const item_def &item)
 
 string dce_supply_description(const item_def &item)
 {
+    const string notes = _notes_recipe(item);
+    if (!notes.empty())
+    {
+        return make_stringf("Someone's careful workshop notes: how to make %s "
+                            "at a workbench. Reading them teaches the recipe "
+                            "for good.%s", dce_recipe_summary(notes).c_str(),
+                            dce_knows_recipe(notes)
+                            ? " You already know it." : "");
+    }
     const supply_def *s = _supply(dce_supply_kind(item));
     return s ? s->desc : "";
 }
@@ -401,6 +433,20 @@ bool dce_use_supply(item_def &item)
     {
         _read_notebook();
         return false;  // reading your own notes takes no time
+    }
+    const string notes = _notes_recipe(item);
+    if (!notes.empty())
+    {
+        if (dce_knows_recipe(notes))
+        {
+            mprf("You already know how to make %s.",
+                 dce_recipe_name(notes).c_str());
+            return false;
+        }
+        mpr("You work through the notes, step by step.");
+        dce_learn_recipe(notes);
+        _use_one(item);
+        return true;
     }
     mpr("You can't think what to do with that.");
     return false;

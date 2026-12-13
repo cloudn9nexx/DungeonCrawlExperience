@@ -275,7 +275,7 @@ async function until(page, fn, timeout, label) {
   let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set(['ballistomycete spore']);   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '', tomeTries = 0;
-  const shopsBrowsed = new Set();
+  const shopsBrowsed = new Set(), bookShopTried = new Set(), safeTries = {};
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
   const settleTime = async () => {
@@ -290,6 +290,29 @@ async function until(page, fn, timeout, label) {
   const backToMap = async () => { for (let i = 0; i < 8 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 300); };
   const newText = async (before) => { const t = (await dbg(page)).text; return t.length >= before.length && t.startsWith(before.slice(0, 50)) ? t.slice(before.length) : t.slice(-1500); };
   const evoke = async (letter, what) => { await keys('V', 400); await keys(letter, 900); await backToMap(); log.uses.push(what); steps++; };
+
+  // Walk to something the crawler has seen on this map, through the game's
+  // own search (Ctrl-F) and travel, as a player would. Returns true when the
+  // crawler ends up standing on it.
+  const travelTo = async (query, want, label) => {
+    let reached = false;
+    for (let leg = 0; leg < 6 && !reached; leg++) {
+      const bl = (await dbg(page)).text;
+      await keys('Control+f', 600);
+      await page.keyboard.type(query); await keys('Enter', 900);
+      if ((await dbg(page)).context === 'map') break;
+      const mt = (await menuTitle()).replace(/\s+/g, ' ').replace(/_/g, ' ');
+      const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => want.test(e[2]));
+      if (!mm) { await backToMap(); break; }
+      if (leg === 0) console.log(`   ${label} seen: ` + mm[2].trim().slice(0, 80));
+      await keys(mm[1], 900); await keys('.', 900);
+      await backToMap(); await settleTime();
+      const said = await newText(bl);
+      reached = /You see here|Things that are here|There are several objects here|There is an? [^.]*(door|entrance)[^.]* here/.test(said.slice(-300));
+      if ((await dbg(page)).map?.monsters?.some((m) => m.att === 0 && !/fungus|shroom|sporangium|ballistomycete$|plant|lichen|toadstool|mushroom|bush|briar|oklob|turret|statue|totem/i.test(m.name))) break;
+    }
+    return reached;
+  };
 
   // The entrance the crawler stands on, as the game describes it.
   const hereDesc = (t) => { const m = [...t.matchAll(/There is an? ([^.\n]*?(?:leading (?:to|further|down|back)|stairwell|shaft)[^.\n]*?) here/gi)]; return m.length ? m[m.length - 1][1] : ''; };
@@ -732,31 +755,36 @@ async function until(page, fn, timeout, label) {
       console.log('   read ' + sscroll.name.replace(/^[a-zA-Z] - /, '') + ' at ' + hostile[0].name + ': ' + (await newText(b)).trim().slice(-100).replace(/\n/g, ' / '));
       steps++; continue;
     }
-    // A tome seen on this map (the stash search): walk to it and pick it up;
-    // the tome is then read above. Autoexplore does not stop for books.
-    if (STYLE === 'magic' && !hostile.length && tomeTries < 2 && mapSteps >= [20, 120][tomeTries] && hpFrac > 0.5) {
+    // Workshop notes (a recipe): study them.
+    const notes = letterOf(inv, /workshop notes/i);
+    if (notes && !near) { const b = s.text; await evoke(notes, 'workshop notes'); console.log('   studied notes: ' + (await newText(b)).trim().slice(-100).replace(/\n/g, ' / ')); continue; }
+    // Knowledge seen on this map (a tome, notes, a spell scroll): every
+    // crawler picks it up, as a player would; the magic-minded look sooner.
+    // Autoexplore does not stop for books.
+    if (!hostile.length && tomeTries < 2 && mapSteps >= (STYLE === 'magic' ? [20, 120] : [40, 200])[tomeTries] && hpFrac > 0.5) {
       tomeTries++;
-      let reached = false;
-      for (let leg = 0; leg < 6 && !reached; leg++) {
-        const bl = (await dbg(page)).text;
-        await keys('Control+f', 600);
-        await page.keyboard.type('tome|parchment'); await keys('Enter', 900);
-        if ((await dbg(page)).context === 'map') break;
-        const mt = (await menuTitle()).replace(/\s+/g, ' ').replace(/_/g, ' ');
-        const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => /tome of|parchment of/i.test(e[2]) && !/shop|emporium|store|boutique|\d+ gold/i.test(e[2]));
-        if (!mm) { await backToMap(); break; }
-        if (leg === 0) console.log('   tome seen: ' + mm[2].trim().slice(0, 80));
-        await keys(mm[1], 900); await keys('.', 900);
-        await backToMap(); await settleTime();
-        const said = await newText(bl);
-        reached = /You see here|Things that are here|There are several objects here/.test(said.slice(-300));
-        if ((await dbg(page)).map?.monsters?.some((m) => m.att === 0 && !STILL.test(m.name))) break;
-      }
-      if (reached) {
+      if (await travelTo('tome|parchment|notes|scroll of', { test: (x) => /tome of|parchment of|workshop notes|scroll of [A-Z]/i.test(x) && !/shop|emporium|store|boutique|\d+ gold/i.test(x) }, 'knowledge')) {
         const b1 = (await dbg(page)).text;
         await keys('g', 700); if ((await dbg(page)).context !== 'map') { await keys(',', 300); await keys('Enter', 700); }
         await backToMap();
-        console.log('   tome pick-up: ' + (await newText(b1)).trim().slice(-100).replace(/\n/g, ' / '));
+        console.log('   knowledge pick-up: ' + (await newText(b1)).trim().slice(-100).replace(/\n/g, ' / '));
+      }
+      continue;
+    }
+    // The magic-minded spend their gold on knowledge where it is sold: a
+    // book shop seen on this map, a tome they can afford.
+    if (STYLE === 'magic' && !hostile.length && (s.player.gold ?? 0) >= 20 && !bookShopTried.has(s.player.place) && hpFrac > 0.5) {
+      bookShopTried.add(s.player.place);
+      if (await travelTo('Book', { test: (x) => /Book (Shoppe|Boutique|Emporium|Shop)/.test(x) }, 'book shop')) {
+        const b1 = (await dbg(page)).text;
+        await keys('>', 900);
+        const rows = await menuRows().catch(() => []);
+        console.log('   knowledge merchant: ' + JSON.stringify(rows).slice(0, 300));
+        const row = rows.find((r) => /tome of/i.test(r.text || r) && (+((/(\d+) gold/.exec(r.text || r) || [])[1] || 999)) <= (s.player.gold ?? 0));
+        const letter = row && (/^([a-zA-Z]) [-+]/.exec((row.text || row).trim()) || [])[1];
+        if (letter) { await keys(letter, 500); await keys('Enter', 800); if ((await dbg(page)).context !== 'map') await keys('y', 800); }
+        await backToMap();
+        console.log('   bought: ' + (await newText(b1)).trim().slice(-140).replace(/\n/g, ' / '));
       }
       continue;
     }
@@ -928,6 +956,27 @@ async function until(page, fn, timeout, label) {
     if (hpFrac < 0.98 && !hostile.length && /Something (hits|bites|touches|stabs|slashes) you|strange disturbance/.test((s.text || '').slice(-300))) {
       if (unseenFlee++ % 3 === 0) { console.log('   hit by something unseen: leaving the map'); log.avoided.push('unseen attacker (left the map)'); await chooseEntrance(true); continue; }
       const ks = ['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n']; await keys(ks[Math.floor(Math.random() * 8)], 250); steps++; continue;
+    }
+    // Badly hurt with nothing in view: head for a safe room seen on this map
+    // (its door is findable by name), then rest behind its protection.
+    if (hpFrac < 0.5 && !hostile.length && safeTries[s.player.place + ':' + Math.floor((s.player.time ?? 0) / 2000)] !== 1) {
+      const inSafe = await page.evaluate(() => !!window.__rogueArchive?.adapter.debug.ui?.crawler?.safe).catch(() => false);
+      if (!inSafe) {
+        safeTries[s.player.place + ':' + Math.floor((s.player.time ?? 0) / 2000)] = 1;
+        if (await travelTo('safe room', { test: (x) => /safe room door/i.test(x) }, 'safe room')) {
+          // Through the door and one step in.
+          const p0 = (await dbg(page)).player?.pos;
+          for (const k of ['k', 'j', 'h', 'l']) {
+            await keys(k, 300);
+            if (await page.evaluate(() => !!window.__rogueArchive?.adapter.debug.ui?.crawler?.safe).catch(() => false)) break;
+          }
+          const ok = await page.evaluate(() => !!window.__rogueArchive?.adapter.debug.ui?.crawler?.safe).catch(() => false);
+          console.log(`   retreated to a safe room at ${Math.round(hpFrac * 100)}% HP: ${ok ? 'inside' : 'at the door'} (${JSON.stringify(p0)})`);
+          log.uses.push('safe-room retreat');
+          for (let r = 0; r < 4; r++) await keys('5', 2500);
+          steps++; continue;
+        }
+      }
     }
     if (hpFrac < 0.98 && !hostile.length) { await keys('5', 2500); steps++; continue; }
     // A tough creature in view at a distance while the crawler is still weak:

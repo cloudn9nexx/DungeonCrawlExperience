@@ -21,6 +21,7 @@
 #include "items.h"
 #include "message.h"
 #include "prompt.h"
+#include "shopping.h"
 #include "mon-tentacle.h"
 #include "monster.h"
 #include "player.h"
@@ -79,14 +80,14 @@ item_def dce_make_spell_scroll(spell_type spell, int qty)
     return it;
 }
 
-item_def dce_make_tome(spell_type spell)
+static void _make_tome(item_def &it, spell_type spell)
 {
-    item_def it;
     it.base_type = OBJ_BOOKS;
     it.sub_type = BOOK_PARCHMENT;
     it.plus = spell;
     it.quantity = 1;
-    it.rnd = 1 + random2(255);
+    if (!it.rnd)
+        it.rnd = 1 + random2(255);
     it.flags |= ISFLAG_IDENTIFIED;
     it.props["dce_tome"] = true;
     it.props["dce_name"] = make_stringf("tome of %s", spell_title(spell));
@@ -94,7 +95,42 @@ item_def dce_make_tome(spell_type spell)
     // without a colour is invalid and cannot be saved.
     if (!parchment_colour(spell))
         it.props[FORCED_ITEM_COLOUR_KEY] = LIGHTMAGENTA;
+    else if (it.props.exists(FORCED_ITEM_COLOUR_KEY))
+        it.props.erase(FORCED_ITEM_COLOUR_KEY);
+}
+
+item_def dce_make_tome(spell_type spell)
+{
+    item_def it;
+    _make_tome(it, spell);
     return it;
+}
+
+/// A spellbook or parchment made on a crawler's floor (random floor items,
+/// vault item lists, shop stock, monster gear) becomes a tome from DCE's
+/// catalogue, of about the same strength: native spell content stays out of
+/// ordinary generation. Manuals and DCE's own tomes are left alone.
+void dce_vet_book(item_def &item)
+{
+    if (item.base_type != OBJ_BOOKS || item.sub_type == BOOK_MANUAL
+        || item.props.exists("dce_tome") || !dce_floor_here())
+    {
+        return;
+    }
+    int level = 1;
+    if (item.sub_type == BOOK_PARCHMENT)
+        level = spell_difficulty(static_cast<spell_type>(item.plus));
+    else
+        for (spell_type sp : spells_in_book(item))
+            level = max(level, spell_difficulty(sp));
+    const spell_type was = item.sub_type == BOOK_PARCHMENT
+                           ? static_cast<spell_type>(item.plus) : SPELL_NO_SPELL;
+    const spell_type sp = dce_spell_in_catalogue(was) ? was
+        : dce_pick_box_spell(level <= 2 ? 0 : level <= 4 ? 1 : 2);
+    item.props.clear();
+    item.flags &= ~ISFLAG_ARTEFACT_MASK;
+    item.special = 0;
+    _make_tome(item, sp);
 }
 
 void dce_set_item_skill_bonus(item_def &item, skill_type sk, int amount)
@@ -315,24 +351,194 @@ bool dce_read_spell_scroll(const item_def &scroll)
 // Survivor magic: spells are known, not memorised
 // ---------------------------------------------------------------------------
 // A survivor's spells are permanently known once learned: no spell levels,
-// no memorisation capacity. A tome teaches its spell if the crawler's
-// maximum mana can hold it (spell level x MANA_PER_LEVEL; DCE calibration
-// of the "enough mana to learn it" rule). Equipment lends a spell while it
-// is worn; a loaned spell has its own cooldown, kept across re-equipping.
+// no memorisation capacity. Equipment lends a spell while it is worn; a
+// loaned spell has its own cooldown, kept across re-equipping.
+//
+// The spells a crawler can come across in ordinary play are DCE's catalogue
+// (base mana, the Intelligence and permanent school ranks a tome needs to be
+// learned). Native spellbooks and parchments found on a crawler's floors
+// become tomes from this catalogue (dce_vet_book): other powers come only
+// from authored extraordinary rewards.
 
-#define MANA_PER_LEVEL   5
 #define SPELL_CD_KEY     "dce_spell_ready"      // you.props: spell -> ready time
 #define GRANT_CD_KEY     "dce_grant_cooldown"   // item prop: turns between casts
 #define GRANT_POW_KEY    "dce_grant_power"      // item prop: spell power it lends
 
+namespace
+{
+    struct catalogue_spell
+    {
+        spell_type spell;
+        int mana;       // base mana; learning needs this much maximum mana
+        int intel;      // effective Intelligence to learn it
+        vector<pair<skill_type, int>> ranks; // permanent school ranks to learn it
+    };
+}
+
+static const vector<catalogue_spell> catalogue =
+{
+    { SPELL_MAGIC_DART,      1, 2, {} },
+    { SPELL_FREEZE,          1, 2, {} },
+    { SPELL_FOXFIRE,         1, 3, {} },
+    { SPELL_STING,           1, 2, {} },
+    { SPELL_SHOCK,           1, 3, {} },
+    { SPELL_SANDBLAST,       1, 2, {} },
+    { SPELL_SLOW,            1, 3, {} },
+    { SPELL_APPORTATION,     1, 2, {} },
+    { SPELL_SOUL_SPLINTER,   1, 3, {} },
+    { SPELL_BLINK,           2, 3, { { SK_TRANSLOCATIONS, 1 } } },
+    { SPELL_CALL_IMP,        2, 3, { { SK_SUMMONINGS, 1 } } },
+    { SPELL_GRAVE_CLAW,      2, 3, { { SK_NECROMANCY, 1 } } },
+    { SPELL_MEPHITIC_CLOUD,  3, 4, { { SK_CONJURATIONS, 1 }, { SK_ALCHEMY, 1 },
+                                     { SK_AIR_MAGIC, 1 } } },
+    { SPELL_INNER_FLAME,     3, 4, { { SK_HEXES, 1 }, { SK_FIRE_MAGIC, 1 } } },
+    { SPELL_PASSWALL,        3, 4, { { SK_EARTH_MAGIC, 2 } } },
+    { SPELL_SWIFTNESS,       3, 4, { { SK_AIR_MAGIC, 2 } } },
+    { SPELL_CONFUSING_TOUCH, 3, 4, { { SK_HEXES, 2 } } },
+    { SPELL_DIG,             4, 5, { { SK_EARTH_MAGIC, 3 } } },
+    { SPELL_FIREBALL,        5, 6, { { SK_CONJURATIONS, 3 }, { SK_FIRE_MAGIC, 3 } } },
+};
+
+static const catalogue_spell *_catalogued(spell_type sp)
+{
+    for (const auto &c : catalogue)
+        if (c.spell == sp)
+            return &c;
+    return nullptr;
+}
+
+bool dce_spell_in_catalogue(spell_type sp)
+{
+    return _catalogued(sp) != nullptr;
+}
+
 int dce_spell_mana_needed(spell_type sp)
 {
-    return spell_difficulty(sp) * MANA_PER_LEVEL;
+    const catalogue_spell *c = _catalogued(sp);
+    return c ? c->mana : spell_difficulty(sp);
+}
+
+/// A catalogue spell whose base mana is drawn by the weights (index 0 =
+/// mana 1 ... index 4 = mana 5); an empty tier falls to the nearest cheaper
+/// one, then dearer. Spells the crawler knows for good, and those in
+/// `exclude`, are passed over while others remain.
+spell_type dce_pick_catalogue_spell(const vector<int> &weights,
+                                    const set<spell_type> &exclude)
+{
+    int total = 0;
+    for (int w : weights)
+        total += w;
+    int roll = total > 0 ? random2(total) : 0;
+    int tier = 0;
+    for (; tier + 1 < (int)weights.size(); ++tier)
+    {
+        if (roll < weights[tier])
+            break;
+        roll -= weights[tier];
+    }
+    auto in_tier = [&](int t, bool strict) {
+        vector<spell_type> v;
+        for (const auto &c : catalogue)
+            if (c.mana == t + 1 && !exclude.count(c.spell)
+                && (!strict || !you.has_spell(c.spell)
+                    || dce_spell_is_loaned(c.spell)))
+            {
+                v.push_back(c.spell);
+            }
+        return v;
+    };
+    for (bool strict : { true, false })
+    {
+        for (int d = 0; d < 5; ++d)
+            for (int t : { tier - d, tier + d })
+            {
+                if (t < 0 || t > 4 || d && t == tier)
+                    continue;
+                const vector<spell_type> v = in_tier(t, strict);
+                if (!v.empty())
+                    return v[random2(v.size())];
+            }
+    }
+    return SPELL_MAGIC_DART;
+}
+
+/// Tomes and scrolls in a box of this grade (Bronze..Celestial = 0..5):
+/// the base-mana tier weights by grade.
+spell_type dce_pick_box_spell(int grade, const set<spell_type> &exclude)
+{
+    static const vector<int> by_grade[] =
+    {
+        { 90, 10, 0, 0, 0 },    // Bronze
+        { 55, 35, 10, 0, 0 },   // Silver
+        { 25, 35, 30, 8, 2 },   // Gold
+        { 10, 25, 35, 20, 10 }, // Platinum and above
+    };
+    return dce_pick_catalogue_spell(by_grade[max(0, min(grade, 3))], exclude);
+}
+
+/// A basic tome: one an ordinary human can learn (base mana 1: no school
+/// rank needed, Intelligence 2-3).
+spell_type dce_pick_basic_spell(const set<spell_type> &exclude)
+{
+    return dce_pick_catalogue_spell({ 1, 0, 0, 0, 0 }, exclude);
+}
+
+/// A knowledge merchant's counter (a book shop on a crawler's floor): two
+/// distinct ordinary tomes at 20 gold, a scroll of each spell at 5 gold, and
+/// one skill potion at 18 gold, for the school the dearer tome builds on
+/// when the crawler lacks it (otherwise Spellcasting). Real, finite stock.
+void dce_stock_knowledge_shop(shop_struct &shop)
+{
+    if (!dce_floor_here())
+        return;
+    shop.stock.clear();
+    set<spell_type> taken;
+    const spell_type a = dce_pick_basic_spell(taken);
+    taken.insert(a);
+    const spell_type b = dce_pick_catalogue_spell({ 50, 50, 0, 0, 0 }, taken);
+    auto put = [&shop](item_def it, int price) {
+        it.flags |= ISFLAG_IDENTIFIED;
+        it.props[LIST_PRICE_KEY] = price;
+        it.pos = shop.pos;
+        it.link = ITEM_IN_SHOP;
+        shop.stock.push_back(it);
+    };
+    put(dce_make_tome(a), 20);
+    put(dce_make_tome(b), 20);
+    put(dce_make_spell_scroll(a, 1), 5);
+    put(dce_make_spell_scroll(b, 1), 5);
+    skill_type sk = SK_SPELLCASTING;
+    if (const catalogue_spell *c = _catalogued(b))
+        for (const auto &r : c->ranks)
+            if (you.skills[r.first] < r.second)
+            {
+                sk = r.first;
+                break;
+            }
+    put(dce_make_skill_potion(sk, 1), 18);
 }
 
 bool dce_survivor_magic()
 {
     return dce_use_based_skills();
+}
+
+/// What a crawler needs to learn a spell for good: maximum mana for its base
+/// cost, Intelligence, permanent rank in its listed schools. Equipment
+/// bonuses to skills don't count: they aren't the crawler's own.
+string dce_spell_requirements_text(spell_type sp)
+{
+    const catalogue_spell *c = _catalogued(sp);
+    string s = make_stringf("%d maximum mana (you: %d)", dce_spell_mana_needed(sp),
+                            get_real_mp(false));
+    if (c)
+    {
+        s += make_stringf(", Intelligence %d (you: %d)", c->intel, you.intel());
+        for (const auto &r : c->ranks)
+            s += make_stringf(", %s %d (you: %d)", skill_name(r.first), r.second,
+                              (int)you.skills[r.first]);
+    }
+    return s;
 }
 
 /// Can the crawler take this spell into their head right now?
@@ -349,6 +555,26 @@ string dce_spell_learn_block(spell_type sp)
         return make_stringf("%s needs %d maximum mana to hold; you have %d. "
                             "Intelligence raises it.", spell_title(sp), need,
                             get_real_mp(false));
+    }
+    if (const catalogue_spell *c = _catalogued(sp))
+    {
+        if (you.intel() < c->intel)
+        {
+            return make_stringf("%s needs Intelligence %d to understand; you "
+                                "have %d.", spell_title(sp), c->intel,
+                                you.intel());
+        }
+        for (const auto &r : c->ranks)
+            if (you.skills[r.first] < r.second)
+            {
+                return make_stringf("%s builds on %s: it needs rank %d of your "
+                                    "own (you have %d). Casting other %s "
+                                    "spells, lessons or a skill potion raise "
+                                    "it.", spell_title(sp),
+                                    skill_name(r.first), r.second,
+                                    (int)you.skills[r.first],
+                                    skill_name(r.first));
+            }
     }
     return "";
 }
@@ -382,14 +608,14 @@ void dce_tome_read(const item_def &book)
     if (!block.empty())
     {
         mpr(block);
-        if (get_real_mp(false) < dce_spell_mana_needed(sp))
-        {
-            // The tome isn't spent: put it back where it lay.
-            item_def copy = book;
-            copy.quantity = 1;
-            copy_item_to_grid(copy, you.pos());
-            mpr("You set the tome down until you can hold what it teaches.");
-        }
+        // The tome isn't spent: put it back where it lay.
+        item_def copy = book;
+        copy.quantity = 1;
+        copy_item_to_grid(copy, you.pos());
+        if (!you.has_spell(sp) || dce_spell_is_loaned(sp))
+            mpr("You set the tome down until you can learn what it teaches.");
+        else
+            mpr("You set the tome down: someone else may need it.");
         return;
     }
     _learn(sp);
@@ -407,6 +633,10 @@ void dce_spellbook_read(const vector<spell_type> &spells)
         return;
     for (spell_type sp : spells)
     {
+        // Outside DCE's catalogue a spell is an authored extraordinary
+        // power, never a page in an ordinary book.
+        if (!dce_spell_in_catalogue(sp))
+            continue;
         if (you.has_spell(sp) && !dce_spell_is_loaned(sp))
             continue;
         if (!dce_spell_learn_block(sp).empty())

@@ -1524,6 +1524,48 @@ static void _arrival_place_weapon(const arrival_state &st)
     move_item_to_grid(&idx, spots[random2(spots.size())]);
 }
 
+// The System's first supplies: two medical dressings and an antidote, where a
+// weapon could be reached without a fight (one of the map's ordinary pickups).
+#define EARLY_SUPPLY_KEY "dce_early_supply"
+
+static void _arrival_place_supplies(const arrival_state &st)
+{
+    const vector<coord_def> spots = _arrival_weapon_spots(st);
+    if (spots.empty())
+        return;
+    const coord_def at = spots[random2(spots.size())];
+    item_def d = dce_make_supply("dressing", 2);
+    item_def a = dce_make_supply("antidote", 1);
+    d.props[EARLY_SUPPLY_KEY] = true;
+    a.props[EARLY_SUPPLY_KEY] = true;
+    copy_item_to_grid(d, at);
+    copy_item_to_grid(a, at);
+}
+
+/// Steps from a cell to the nearest safe room by walking (doors open), or
+/// -1 if none can be reached.
+static int _steps_to_safe_room(const coord_def &from)
+{
+    map<coord_def, int> dist;
+    queue<coord_def> q;
+    dist[from] = 0;
+    q.push(from);
+    while (!q.empty())
+    {
+        const coord_def c = q.front();
+        q.pop();
+        if (dce_safe_room_at(c))
+            return dist[c];
+        for (adjacent_iterator ai(c); ai; ++ai)
+            if (in_bounds(*ai) && !dist.count(*ai) && _crawler_walkable(*ai))
+            {
+                dist[*ai] = dist[c] + 1;
+                q.push(*ai);
+            }
+    }
+    return -1;
+}
+
 // A hunter with venom, a charge or a shock can find a crawler anywhere on the
 // map the moment exploration reaches it, and outrun them: on the arrival map
 // such mobile signature threats give way to other members of the district's
@@ -1641,6 +1683,7 @@ static void _shape_arrival(const coord_def &shaft)
     }
     if (st.weapon < 0)
         _arrival_place_weapon(st);
+    _arrival_place_supplies(st);
 
     // The way the System leaves open: the shortest walk from the shaft to a
     // passage is nobody's territory either, so a crawler dropped among a clan
@@ -1758,11 +1801,24 @@ string dce_arrival_report(bool verbose)
         {
             posts++;
         }
-    return make_stringf("e=%d s=%d v=%d vb=%d w=%d x=%d u=%d m=%d h=%d a=%d o=%d t=%d",
+    // The early supplies, by a path free of a fight.
+    map<coord_def, int> safe;
+    _arrival_safe_paths(st, safe);
+    int med = -1;
+    for (int i = 0; i < MAX_ITEMS; ++i)
+        if (env.item[i].defined() && in_bounds(env.item[i].pos)
+            && env.item[i].props.exists(EARLY_SUPPLY_KEY)
+            && safe.count(env.item[i].pos))
+        {
+            const int d = safe[env.item[i].pos];
+            med = med < 0 ? d : min(med, d);
+        }
+    return make_stringf("e=%d s=%d v=%d vb=%d w=%d x=%d u=%d m=%d h=%d a=%d o=%d t=%d med=%d sr=%d",
                         st.elite_near, st.signature_near, st.visible,
                         st.visible_bad, st.weapon, st.escape ? 1 : 0,
                         st.unwatched ? 1 : 0, hunters, hostile, awake, way,
-                        passages > 1 ? posts : 0);
+                        passages > 1 ? posts : 0, med,
+                        _steps_to_safe_room(st.shaft));
 }
 
 static string _link_at(const coord_def &p)

@@ -3160,6 +3160,11 @@ string feature_description_at(const coord_def& where, bool covering,
 
     string marker_desc = env.markers.property_at(where, MAT_ANY,
                                                  "feature_description");
+    // A safe room's door reads as one, so a crawler can find the room again
+    // (and search for it by name).
+    if (marker_desc.empty() && feat_is_door(grid) && dce_safe_room_at(where))
+        marker_desc = feat_is_closed_door(grid) ? "a closed safe room door"
+                                                : "an open safe room door";
 
     string covering_description = "";
 

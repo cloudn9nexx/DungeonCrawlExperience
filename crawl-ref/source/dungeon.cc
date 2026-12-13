@@ -5013,6 +5013,10 @@ static bool _apply_item_props(item_def &item, const item_spec &spec,
         }
     }
 
+    // A crawler's floors carry only DCE's own spells.
+    if (item.base_type == OBJ_BOOKS)
+        dce_vet_book(item);
+
     if (item.base_type == OBJ_RUNES)
     {
         if (you.runes[item.sub_type])
@@ -6494,6 +6498,10 @@ void place_spec_shop(const coord_def& where, shop_spec &spec, int shop_level)
     shop.stock.clear();
     for (int j = 0; j < num_items; j++)
         _stock_shop_item(j, shop.type, stocked, supplied, spec, shop, shop_level);
+
+    // On a crawler's floor a book shop is a knowledge merchant.
+    if (shop.type == SHOP_BOOK)
+        dce_stock_knowledge_shop(shop);
 }
 
 object_class_type item_in_shop(shop_type shop_type)

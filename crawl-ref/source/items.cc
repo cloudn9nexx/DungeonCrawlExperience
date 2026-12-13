@@ -1885,6 +1885,9 @@ static void _get_book(item_def& it)
                  it.name(DESC_THE).c_str());
             return;
         }
+        // Books generated before DCE's catalogue (older saves) are vetted
+        // as they are found.
+        dce_vet_book(it);
         mprf("You pick up %s and begin reading...", it.name(DESC_A).c_str());
 
         const bool tome = it.props.exists("dce_tome");

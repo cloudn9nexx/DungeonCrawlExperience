@@ -232,7 +232,9 @@ static bool _grid_is_interesting(const coord_def& pos)
        || (is_notable_terrain(feat)
             // Count shops as boring features, because they are
             // handled separately.
-            && feat != DNGN_ENTER_SHOP))
+            && feat != DNGN_ENTER_SHOP)
+       // A safe room's door: where to head when hurt.
+       || feat_is_door(feat) && dce_safe_room_at(pos))
     {
         return true;
     }

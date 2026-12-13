@@ -753,37 +753,26 @@ void dce_district_dress()
         }
         else if (r.first == OBJ_BOOKS)
         {
-            // An old tome: learned for good by anyone whose maximum mana
-            // can hold it.
-            static const spell_type tome_spells[] =
-            {
-                SPELL_MAGIC_DART, SPELL_FOXFIRE, SPELL_STING, SPELL_SHOCK,
-                SPELL_FREEZE, SPELL_BLINK, SPELL_SANDBLAST,
-            };
+            // An old tome from DCE's catalogue: learned for good by anyone
+            // who meets what it asks (dce_spell_learn_block).
             for (int t = 0; t < 40; ++t)
             {
                 const coord_def c = random_in_bounds();
                 if (!_open_floor(c))
                     continue;
-                copy_item_to_grid(dce_make_tome(RANDOM_ELEMENT(tome_spells)), c);
+                copy_item_to_grid(dce_make_tome(dce_pick_box_spell(0)), c);
                 break;
             }
         }
         else if (r.first == OBJ_SCROLLS && r.second == SCR_SPELL)
         {
-            static const spell_type intro_spells[] =
-            {
-                SPELL_MAGIC_DART, SPELL_FOXFIRE, SPELL_STING, SPELL_BLINK,
-                SPELL_FREEZE, SPELL_SHOCK, SPELL_SANDBLAST, SPELL_SLOW,
-                SPELL_CONFUSING_TOUCH,
-            };
             for (int t = 0; t < 40; ++t)
             {
                 const coord_def c = random_in_bounds();
                 if (!_open_floor(c))
                     continue;
                 copy_item_to_grid(dce_make_spell_scroll(
-                    RANDOM_ELEMENT(intro_spells), 1), c);
+                    dce_pick_box_spell(0), 1), c);
                 break;
             }
         }
@@ -1743,6 +1732,133 @@ static void _replenish()
     mons_place(mg);
 }
 
+// ---------------------------------------------------------------------------
+// Early knowledge. Across the first two maps a crawler visits, one basic
+// tome or one ordinary recipe lies on the way in, half the time each; a
+// low-cost spell scroll lies on the second map's way in. If the early find
+// was a recipe, the third map's way in holds a basic tome instead, so magic
+// stays discoverable early in every run without being handed over.
+// ---------------------------------------------------------------------------
+#define EARLY_KEY  "dce_early_knowledge"   // you.props: "tome"/"recipe"
+#define EARLY_SCROLL_KEY "dce_early_scroll"
+#define EARLY_TOME_KEY   "dce_early_tome"
+
+/// A spot the crawler can walk to from where they stand without passing a
+/// hostile creature: on the way in, not in a safe room.
+static coord_def _way_in_spot(int lo, int hi, int keep_off = 3)
+{
+    map<coord_def, int> dist;
+    vector<coord_def> queue = { you.pos() };
+    dist[you.pos()] = 0;
+    auto near_hostile = [keep_off](const coord_def &c) {
+        for (radius_iterator ri(c, keep_off, C_SQUARE); ri; ++ri)
+            if (const monster *m = monster_at(*ri))
+                if (m->attitude == ATT_HOSTILE && !m->is_firewood())
+                    return true;
+        return false;
+    };
+    for (size_t i = 0; i < queue.size(); ++i)
+    {
+        const coord_def c = queue[i];
+        const int d = dist[c];
+        if (d >= hi)
+            continue;
+        for (adjacent_iterator ai(c); ai; ++ai)
+        {
+            const coord_def n = *ai;
+            if (dist.count(n) || !in_bounds(n))
+                continue;
+            const dungeon_feature_type f = env.grid(n);
+            if (!(feat_has_solid_floor(f) || feat_is_door(f))
+                || feat_is_water(f) || feat_is_trap(f) || near_hostile(n))
+            {
+                continue;
+            }
+            dist[n] = d + 1;
+            queue.push_back(n);
+        }
+    }
+    vector<coord_def> spots;
+    for (const auto &p : dist)
+        if (p.second >= lo && p.second <= hi && _open_floor(p.first)
+            && !dce_safe_room_at(p.first) && !actor_at(p.first)
+            && !dce_descent_at(p.first))
+        {
+            spots.push_back(p.first);
+        }
+    if (spots.empty() && lo > 1)
+        return _way_in_spot(1, hi, keep_off);
+    // A creature waiting by the way in: still place the find, beside the
+    // crawler's own path rather than nowhere.
+    if (spots.empty() && keep_off > 1)
+        return _way_in_spot(lo, hi, 1);
+    return spots.empty() ? coord_def() : spots[random2(spots.size())];
+}
+
+/// An ordinary recipe that suits the district, one the crawler lacks.
+static string _local_recipe(const string &district)
+{
+    vector<const char *> ids;
+    if (district == "grotto")
+        ids = { "antidote", "healing_draught" };
+    else if (district == "burrows")
+        ids = { "treats", "healing_draught" };
+    else if (district == "warrens")
+        ids = { "whetstone", "treats" };
+    else if (district == "scrapyard")
+        ids = { "spike_trap", "whetstone" };
+    else if (district == "boneyard")
+        ids = { "whetstone", "armour_patch" };
+    else if (district == "drains")
+        ids = { "armour_patch", "antidote" };
+    ids.insert(ids.end(), { "healing_draught", "antidote", "treats",
+                            "whetstone", "armour_patch", "spike_trap" });
+    for (const char *id : ids)
+        if (!dce_knows_recipe(id))
+            return id;
+    return "";
+}
+
+static bool _drop_on_way_in(const item_def &it, const char *what)
+{
+    const coord_def c = _way_in_spot(6, 40);
+    if (!in_bounds(c))
+        return false;
+    copy_item_to_grid(it, c);
+    dprf("dce early knowledge: %s (%s) at %d,%d", what,
+         it.name(DESC_PLAIN).c_str(), c.x, c.y);
+    return true;
+}
+
+static void _early_knowledge(int nth, const string &district)
+{
+    if (nth > 3)
+        return;
+    if (!you.props.exists(EARLY_KEY) && (nth == 2 || coinflip()))
+    {
+        const string recipe = _local_recipe(district);
+        const bool tome = recipe.empty() || coinflip();
+        if (tome ? _drop_on_way_in(dce_make_tome(dce_pick_basic_spell()), "tome")
+                 : _drop_on_way_in(dce_make_recipe_notes(recipe), "recipe"))
+        {
+            you.props[EARLY_KEY] = tome ? "tome" : "recipe";
+            if (tome)
+                you.props[EARLY_TOME_KEY] = true;
+        }
+    }
+    if (nth >= 2 && !you.props.exists(EARLY_SCROLL_KEY)
+        && _drop_on_way_in(dce_make_spell_scroll(dce_pick_basic_spell(), 1),
+                           "scroll"))
+    {
+        you.props[EARLY_SCROLL_KEY] = true;
+    }
+    if (nth == 3 && !you.props.exists(EARLY_TOME_KEY)
+        && _drop_on_way_in(dce_make_tome(dce_pick_basic_spell()), "tome"))
+    {
+        you.props[EARLY_TOME_KEY] = true;
+    }
+}
+
 void dce_district_arrived()
 {
     const level_id here = level_id::current();
@@ -1776,6 +1892,15 @@ void dce_district_arrived()
         mprf(MSGCH_GOD, "<cyan>This is the neighborhood boss's own ground.</cyan>");
     if (flags & WMAP_GUILD)
         mpr("Somewhere here is the guild hall, where crawlers register.");
+
+    if (floor == 1)
+    {
+        int nth = 0;
+        for (const auto &v : visited)
+            if (!starts_with(v.first, "district:"))
+                ++nth;
+        _early_knowledge(nth, d->id);
+    }
 }
 
 void dce_district_turn()

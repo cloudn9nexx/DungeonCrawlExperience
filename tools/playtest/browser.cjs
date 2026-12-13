@@ -348,6 +348,9 @@ async function until(page, fn, timeout, label) {
           const notBack = (l) => { const f = l.filter((w) => !(arrivedAt?.place === place0 && arrivedAt?.from && toOf(w.desc) === districtOf(arrivedAt.from))); return f.length ? f : l; };
           if (unv.length) { pick = rot(unv); pick.why = ' (an unvisited map, by the district map)'; }
           else if (newer.length) pick = rot(newer);
+          // Every other way only shuttles between maps already walked: a
+          // crawler boxed in this long crosses the boss's ground carefully.
+          else if (st.hop > 8 && others.some(bossOf)) { pick = rot(others.filter(bossOf)); pick.why = ' (boss ground: every other way is walked)'; }
           else if (fine.length) pick = rot(notBack(fine));
           else if (force || st.hop > 6) pick = rot(others.filter((w) => !bossOf(w)).length ? others.filter((w) => !bossOf(w)) : others);
         }

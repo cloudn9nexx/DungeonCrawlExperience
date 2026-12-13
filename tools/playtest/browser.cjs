@@ -513,6 +513,9 @@ async function until(page, fn, timeout, label) {
     // Keep the skill sheet reading fresh (the final report uses it after a death).
     if (++skillRead % 15 === 0) lastSkills = await page.evaluate(() => (window.__rogueArchive?.adapter.debug.ui?.crawler?.pskills || []).concat(window.__rogueArchive?.adapter.debug.ui?.crawler?.cskills || []).map((x) => ({ n: x.name, r: x.r ?? Math.floor((x.l ?? 0) / 10), p: x.prog })).filter((x) => x.r > 0 || (x.p && !/^0\//.test(x.p))).map((x) => `${x.n} ${x.r} (${x.p})`)).catch(() => lastSkills);
     // Time stuck for a long while: say what the screen asks (bot defect hunt).
+    // An interrupted action asks whether to carry on (putting armour on while
+    // something bites): a player stops and deals with the creature.
+    if (s.context === 'yesno' && /Keep (equipping|removing|reading|eating|doing)/i.test((s.text || '').slice(-200))) { await keys('n', 400); await backToMap(); continue; }
     if (s.player?.time === frozeAt.t) { if (++frozeAt.n === 40) { console.log(`   time frozen 40 loops; ctx ${s.context}; menu ${(await menuTitle().catch(() => '')).slice(0, 200)}; text ${(s.text || '').slice(-300).replace(/\n/g, ' / ')}`); await shot('frozen-' + steps); } }
     else frozeAt = { t: s.player?.time, n: 0 };
     // Time passes but the crawler never moves (a command that keeps doing

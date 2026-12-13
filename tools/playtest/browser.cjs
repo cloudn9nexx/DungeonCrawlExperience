@@ -231,7 +231,7 @@ async function until(page, fn, timeout, label) {
   const triedPots = new Set();
   let scanLines = [];
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
-  const withdrawals = {};
+  const withdrawals = {}, avoidEpisodes = {};
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
   let frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
@@ -697,7 +697,15 @@ async function until(page, fn, timeout, label) {
     const pos0 = s.player?.pos;
     if (tough && pos0 && (s.player.xl ?? 1) <= 4 && avoided < 8 && !near) {
       avoided++;
-      if (avoided === 1) { console.log(`   avoiding ${tough.name} (threat ${tough.threat}) at ${tough.d} tiles`); log.avoided.push(tough.name); }
+      if (avoided === 1) {
+        const ek = `${s.player.place}|${tough.name}`;
+        avoidEpisodes[ek] = (avoidEpisodes[ek] || 0) + 1;
+        console.log(`   avoiding ${tough.name} (threat ${tough.threat}) at ${tough.d} tiles`);
+        if (avoidEpisodes[ek] <= 2) log.avoided.push(tough.name);
+        // The same danger keeps turning up here (an eel in the channels, a
+        // sentry that never moves): leave this map another way.
+        if (avoidEpisodes[ek] >= 4) { console.log(`   ${tough.name} keeps blocking ${districtOf(s.player.place)}: leaving by another way`); avoidEpisodes[ek] = 0; await chooseEntrance(true); continue; }
+      }
       // Out of its sight first (travel is refused with hostiles in view), then away.
       if (avoided <= 6) {
         const k = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${Math.sign(pos0.x - tough.x)},${Math.sign(pos0.y - tough.y)}`];

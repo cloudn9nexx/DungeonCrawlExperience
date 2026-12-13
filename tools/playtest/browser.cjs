@@ -267,6 +267,8 @@ async function until(page, fn, timeout, label) {
   const withdrawals = {}, avoidEpisodes = {};
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
   const stuckTimes = {};
+  const recentPos = [];
+  const hostileNear = (st) => (st.map?.monsters || []).some((m) => m.att === 0 && m.d <= 3);
   let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set(['ballistomycete spore']);   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
@@ -503,6 +505,17 @@ async function until(page, fn, timeout, label) {
     // nothing useful in place): log what the screen shows, then walk off.
     const pk = s.player?.pos ? `${s.player.place}@${s.player.pos.x},${s.player.pos.y}` : '';
     if (pk && pk === stuckAt.k) stuckAt.n++; else stuckAt = { k: pk, n: 0 };
+    // Circling a few squares (a shop entrance autoexplore keeps returning to):
+    // the same as standing still.
+    if (s.player?.pos) {
+      recentPos.push(`${s.player.place}@${s.player.pos.x},${s.player.pos.y}`);
+      if (recentPos.length > 80) recentPos.shift();
+      if (recentPos.length === 80 && stuckAt.n < 60) {
+        const pts = recentPos.map((k) => { const [pl, xy] = k.split('@'); const [x, y] = xy.split(',').map(Number); return { pl, x, y }; });
+        const same = pts.every((q) => q.pl === pts[0].pl && Math.abs(q.x - pts[0].x) <= 2 && Math.abs(q.y - pts[0].y) <= 2);
+        if (same && s.context === 'map' && !hostileNear(s)) { console.log('   circling the same few squares for 80 loops'); stuckAt.n = 60; recentPos.length = 0; }
+      }
+    }
     if (stuckAt.n >= 60 && s.context === 'map' && !(s.map?.hostiles || []).some((m) => m.d <= 3)) {
       console.log(`   standing still ${stuckAt.n} loops; menu ${(await menuTitle().catch(() => '')).slice(0, 160)}; text ${(s.text || '').slice(-240).replace(/\n/g, ' / ')}`);
       await shot('still-' + steps);

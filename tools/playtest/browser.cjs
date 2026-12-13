@@ -216,17 +216,24 @@ async function until(page, fn, timeout, label) {
   const freshPos = async (mon) => ((await dbg(page))?.map?.monsters || []).filter((m) => m.name === mon.name).sort((a, b) => a.d - b.d)[0] || mon;
   const inspectCreature = async (mon) => {
     inspected = true;
-    mon = await freshPos(mon);
-    const r = await page.evaluate(([x, y]) => window.__rogueArchive?.adapter.debug.cellRect(x, y), [mon.x, mon.y]);
-    if (!r) { inspected = false; return; }
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    if (mode === 'phone') await page.touchscreen.tap(cx, cy); else await page.mouse.click(cx, cy);
     const card = page.locator('[data-testid="wt-inspect"]');
-    await card.waitFor({ timeout: 4000 }).catch(() => {});
-    await page.waitForTimeout(800);
-    const ok = await card.isVisible().catch(() => false);
-    const name = ok ? await page.locator('[data-testid="wt-inspect-name"]').first().textContent().catch(() => '') : '';
-    const disp = ok ? await page.locator('[data-testid="wt-inspect"] [data-testid="wt-disposition"]').first().textContent().catch(() => '') : '';
+    let ok = false, name = '', disp = '';
+    // A creature can step away between reading the map and the tap landing:
+    // a tap that finds only floor is closed and tried once more.
+    for (let tryN = 0; tryN < 3 && !(ok && disp); tryN++) {
+      if (tryN) { await keys('Escape', 400); await page.waitForTimeout(300); }
+      mon = await freshPos(mon);
+      const r = await page.evaluate(([x, y]) => window.__rogueArchive?.adapter.debug.cellRect(x, y), [mon.x, mon.y]);
+      if (!r) { inspected = false; return; }
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (mode === 'phone') await page.touchscreen.tap(cx, cy); else await page.mouse.click(cx, cy);
+      await card.waitFor({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(800);
+      ok = await card.isVisible().catch(() => false);
+      name = ok ? await page.locator('[data-testid="wt-inspect-name"]').first().textContent().catch(() => '') : '';
+      disp = ok ? await page.locator('[data-testid="wt-inspect"] [data-testid="wt-disposition"]').first().textContent().catch(() => '') : '';
+      if (tryN && ok) console.log(`   inspect retry ${tryN}: ${name}`);
+    }
     await shot('inspect');
     check('tapping a creature on the map opens its inspection card', ok && !!name, `mon ${mon.name}`);
     check('inspection names its attitude in words', /hostile|wary|neutral|friendly|allied|surrender|unknown/i.test(disp || ''), disp);

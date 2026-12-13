@@ -277,6 +277,7 @@ async function until(page, fn, timeout, label) {
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '', tomeTries = 0;
   const shopsBrowsed = new Set(), bookShopTried = new Set(), safeTries = {};
   let knowSeenAt = '';
+  const scrollRefused = new Set(), spellRefused = new Set();
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
   const settleTime = async () => {
@@ -743,17 +744,32 @@ async function until(page, fn, timeout, label) {
     const tome = inv.find((it) => /tome|book of|parchment of/i.test(it.name) && it.name !== lastTomeTry);
     if (tome && !near) { lastTomeTry = tome.name; const b = s.text; await keys('r', 400); await keys(tome.letter, 1000); await backToMap(); const a = await newText(b); const m = /You (?:learn|have learned|now know) ([^.!\n]+)/.exec(a); if (m) log.learned.push(m[1]); console.log('   read ' + tome.name + ': ' + a.trim().slice(-120)); continue; }
     if (STYLE === 'magic' && hostile.length && s.player.mp >= 1 && log.learned.length && hostile[0].d <= 6 && hpFrac > 0.3) {
-      const b = s.text; await keys('z', 400); await keys('a', 400); if ((await dbg(page)).context !== 'map') await keys('Enter', 600); await backToMap();
-      if (/You (cast|can't|don't have enough)/.test(await newText(b))) { steps++; continue; }
+      // Each known spell in turn until one goes off at this creature (a
+      // spell that cannot affect it is refused at no cost).
+      let cast = false;
+      for (const sl of ['a', 'b', 'c', 'd']) {
+        if (spellRefused.has(sl + '@' + hostile[0].name)) continue;
+        const b = (await dbg(page)).text; await keys('z', 400); await keys(sl, 400); if ((await dbg(page)).context !== 'map') await keys('Enter', 600); await backToMap();
+        const said = await newText(b);
+        if (/You (cast|channel|conjure|summon)|You can't cast|don't have enough/.test(said) && !/would be affected|Okay, then/.test(said)) { cast = true; console.log(`   cast ${sl} at ${hostile[0].name}: ${said.trim().slice(-90).replace(/\n/g, ' / ')}`); break; }
+        spellRefused.add(sl + '@' + hostile[0].name);
+        if (/You don't know|no spells|Unknown/.test(said)) break;
+      }
+      if (cast) { steps++; continue; }
     }
     // A spell scroll (one cast of a named spell) at a creature in range: the
     // magic-minded crawler's first spells, before any tome is found.
     const sscroll = inv.find((it) => /scroll of [A-Z]/.test(it.name) && !/scroll of (Blink|Swiftness|Passwall|Apportation|Disjunction)/.test(it.name));
-    if (STYLE === 'magic' && sscroll && hostile.length && hostile[0].d <= 5 && hpFrac > 0.25) {
+    if (STYLE === 'magic' && sscroll && hostile.length && hostile[0].d <= 5 && hpFrac > 0.25
+        && !scrollRefused.has(sscroll.name.replace(/^[a-zA-Z] - /, '') + '@' + hostile[0].name)) {
       const b = s.text; await keys('r', 400); await keys(sscroll.letter, 800);
       if ((await dbg(page)).context !== 'map') await keys('Enter', 700);
       await backToMap();
-      console.log('   read ' + sscroll.name.replace(/^[a-zA-Z] - /, '') + ' at ' + hostile[0].name + ': ' + (await newText(b)).trim().slice(-100).replace(/\n/g, ' / '));
+      const said = await newText(b);
+      // A spell that cannot touch this creature (Sting on the undead): the
+      // game refuses and keeps the scroll; don't try it on that kind again.
+      if (/would be affected|Okay, then/.test(said)) scrollRefused.add(sscroll.name.replace(/^[a-zA-Z] - /, '') + '@' + hostile[0].name);
+      console.log('   read ' + sscroll.name.replace(/^[a-zA-Z] - /, '') + ' at ' + hostile[0].name + ': ' + said.trim().slice(-100).replace(/\n/g, ' / '));
       steps++; continue;
     }
     // Workshop notes (a recipe): study them.

@@ -891,7 +891,7 @@ def scen_world():
         if os.environ.get('PT_GRAPH_ONLY'):
             g.save_and_quit(); continue
         # Walk every passage: depth-first, returning through the same one.
-        errors, bad_return, visited, sealed, strays = [], [], {0}, [], []
+        errors, bad_return, visited, sealed, strays, deep = [], [], {0}, [], [], []
         g.lua('pt_clear()')
         start = links_here(g)
         check('seed %d: arrival shaft on the first map, crawler on it' % seed,
@@ -920,6 +920,11 @@ def scen_world():
 
         def visit(m, depth=0):
             here_links = links_here(g)
+            # Deep-dungeon water life has no place on Floor 1 (native depth
+            # must not leak into what a world map holds).
+            for nm in _block(g, 'pt_mons_list()', 'm'):
+                if re.search(r'marrowcuda|water elemental', nm):
+                    deep.append('map %d: %s' % (m, nm))
             extra = stray_stairs()
             if extra:
                 strays.append('map %d: %s' % (m, extra))
@@ -971,6 +976,7 @@ def scen_world():
         check('seed %d: after save and reload, map, spot and passage arrivals hold' % seed, reload_ok, why)
         hist = g.history()
         errors += re.findall(r'(Fatal lua error[^\n]*|Builder VETO[^\n]*|ERROR in[^\n]*)', hist)
+        check('seed %d: no deep-dungeon water life on Floor 1' % seed, not deep, ' | '.join(deep)[:400])
         check('seed %d: every Floor 1 map reached through passages (%d/%d)' % (seed, len(visited), len(f1)),
               visited == f1 and not errors, ' | '.join(errors)[:600])
         check('seed %d: every passage returns to its own entrance' % seed, not bad_return, ' | '.join(bad_return)[:600])

@@ -4206,12 +4206,15 @@ static void _place_aquatic_monsters()
         || player_in_branch(BRANCH_ABYSS)
         || player_in_branch(BRANCH_PANDEMONIUM)
         || player_in_branch(BRANCH_ZOT)
-        || player_in_branch(BRANCH_DUNGEON) && you.depth < 6)
+        || player_in_branch(BRANCH_DUNGEON)
+           && dce_gen_place(level_id::current()).depth < 6)
     {
         return;
     }
 
-    int level = level_id::current().depth;
+    // World maps are stored at native depths that say nothing about their
+    // danger: judge the water by the depth the map stands for.
+    int level = dce_gen_place(level_id::current()).depth;
 
     vector<coord_def> water;
     vector<coord_def> lava;

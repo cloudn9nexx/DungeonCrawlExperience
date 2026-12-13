@@ -233,7 +233,7 @@ async function until(page, fn, timeout, label) {
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
   const withdrawals = {}, avoidEpisodes = {};
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
-  let stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
+  let zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
@@ -412,6 +412,10 @@ async function until(page, fn, timeout, label) {
       if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; for (const km of fresh.matchAll(/You (?:kill|destroy) (?:the |an? )?([^!.\n]+)/g)) log.killed[km[1]] = (log.killed[km[1]] || 0) + 1; }
       // Learned the hard way: what poisoned the crawler is avoided from now on.
       for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) poisons you/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
+      for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) shoots out a bolt of lightning/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
+      // Shot at by something the crawler cannot reach (an eel under the water):
+      // a player gets out of its line rather than stand there.
+      if (/bolt of (electricity|lightning) hits you/.test(fresh || '')) zapped++;
       // A territorial warning: three turns to leave. A careful crawler does.
       if (fresh && /Turn back\.|bares its teeth at you|Toll's \d+ gold/.test(fresh) && (s.player?.xl ?? 1) <= 4) { warned = 5; console.log('   warned off: ' + (/[^\n]*(Turn back|bares its teeth|Toll's)[^\n]*/.exec(fresh) || [''])[0].trim().slice(0, 120)); }
       // A defensive animal hisses at a crawler standing next to it: step away
@@ -445,7 +449,7 @@ async function until(page, fn, timeout, label) {
         continue;
       }
     }
-    if (s.player.place !== lastPlace) { handSteps = 0; triedItems.clear(); lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; armourTries = 0; }
+    if (s.player.place !== lastPlace) { zapped = 0; handSteps = 0; triedItems.clear(); lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; armourTries = 0; }
 
     const inv = await items();
     // Stationary growths and fixtures are walked past, not punched: they give
@@ -510,6 +514,14 @@ async function until(page, fn, timeout, label) {
     const occupied = (from, k) => !!from && (s.map?.monsters || []).some((m) => m.x === from.x + DIRS[k][0] && m.y === from.y + DIRS[k][1]);
     const lights = (s.player.status || []).map((x) => x.light || x.text || '').join(' ');
     const hpFrac = s.player.hp / Math.max(1, s.player.hp_max);
+    if (zapped >= 2 && (s.player.xl ?? 1) <= 5 && !hostile.some((m) => m.d <= 1)) {
+      zapped = 0; log.avoided.push('lightning (left the map)');
+      console.log(`   shot by lightning in ${districtOf(s.player.place)}: leaving by another way`);
+      // Back out of sight first (travel refuses with a shooter in view).
+      const p0 = s.player.pos, sh = hostile[0];
+      if (sh && p0) { const k = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${Math.sign(p0.x - sh.x)},${Math.sign(p0.y - sh.y)}`]; if (k) { await keys(k, 250); await keys(k, 250); } }
+      await chooseEntrance(true); continue;
+    }
 
     // Supplies, as the occupation or the dungeon provided them.
     const anti = letterOf(inv, /antidote/i);
@@ -729,7 +741,7 @@ async function until(page, fn, timeout, label) {
         // The same danger keeps turning up here (an eel in the channels, a
         // sentry that never moves; a deadly one the second time): leave this
         // map another way.
-        if (avoidEpisodes[ek] >= ((tough.threat >= 3 || /^[A-Z]/.test(tough.name)) ? 2 : 4)) { console.log(`   ${tough.name} keeps blocking ${districtOf(s.player.place)}: leaving by another way`); avoidEpisodes[ek] = 0; await chooseEntrance(true); continue; }
+        if (avoidEpisodes[ek] >= (/^[A-Z]/.test(tough.name) ? 1 : tough.threat >= 3 ? 2 : 4)) { console.log(`   ${tough.name} keeps blocking ${districtOf(s.player.place)}: leaving by another way`); avoidEpisodes[ek] = 0; await chooseEntrance(true); continue; }
       }
       // Out of its sight first (travel is refused with hostiles in view), then away.
       if (avoided <= 6) {

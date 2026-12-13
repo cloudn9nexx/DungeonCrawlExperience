@@ -260,6 +260,7 @@ async function until(page, fn, timeout, label) {
   const log = { killed: {}, uses: [], kills: 0, descended: false, descent: null, route: [], weapon: null, learned: [], deathCause: '', avoided: [] };
   let lastEntranceFail = '', lastScreenText = '', arrivedAt = null, lastBeat = Date.now();
   const bossWays = new Set();
+  const dangerDist = {};   // district -> XL when lightning drove the crawler out: kept out of until 2 levels stronger
   const triedPots = new Set();
   let scanLines = [];
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
@@ -338,7 +339,8 @@ async function until(page, fn, timeout, label) {
         const AVOIDW = new RegExp(process.env.AVOID || 'side area|Scrapyard', 'i');
         const toOf = (d) => ((/(?:leading to|further into|side area of) (.+)$/.exec(d) || [])[1] || d).replace(/^the /i, '').trim();
         const here = districtOf(place0);
-        const sideOf = (w) => /side area/i.test(w.desc) || (xl < 3 && AVOIDW.test(w.desc) && toOf(w.desc) !== here);
+        const sideOf = (w) => /side area/i.test(w.desc) || (xl < 3 && AVOIDW.test(w.desc) && toOf(w.desc) !== here)
+          || (dangerDist[toOf(w.desc)] !== undefined && xl < dangerDist[toOf(w.desc)] + 2);
         const bossOf = (w) => bossWays.has(`${place0}|${w.desc}`) && xl < 5;
         const rot = (list) => list[st.hop % list.length];
         let pick = null;
@@ -639,6 +641,7 @@ async function until(page, fn, timeout, label) {
     if (process.env.DEBUG_QUAFF && steps === 3) { await keys('q', 600); console.log('   quaff menu rows: ' + JSON.stringify(await menuRows())); await backToMap(); steps++; continue; }
     if (zapped >= 2 && (s.player.xl ?? 1) <= 5 && !hostile.some((m) => m.d <= 1)) {
       zapped = 0; log.avoided.push('lightning (left the map)');
+      dangerDist[districtOf(s.player.place)] = s.player.xl ?? 1;
       console.log(`   shot by lightning in ${districtOf(s.player.place)}: leaving by another way`);
       // Back out of sight first (travel refuses with a shooter in view).
       const p0 = s.player.pos, sh = hostile[0];

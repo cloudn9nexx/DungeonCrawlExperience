@@ -156,9 +156,10 @@ async function until(page, fn, timeout, label) {
     if (await ev.count()) {
       const before = (await dbg(page)).text;
       await tap(ev);
-      await page.waitForTimeout(1500);
+      // Several boxes: the game asks whether to open them all together.
       let t = await dbg(page);
-      if (/Open all/.test(t.text.slice(-200))) { await keys('y', 1500); t = await dbg(page); }
+      for (let w = 0; w < 10 && !/Open all|You open|only open inside/.test(t.text.replace(before, '')); w++) { await page.waitForTimeout(400); t = await dbg(page); }
+      if (/Open all[^\n]*$/.test(t.text.trimEnd()) || (/Open all/.test(t.text.replace(before, '')) && !/You open/.test(t.text.replace(before, '')))) { await keys('y', 1500); t = await dbg(page); }
       const added = t.text.replace(before, '');
       await shot(inside ? 'box-opened' : 'box-refused');
       if (inside) {

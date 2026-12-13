@@ -971,9 +971,14 @@ async function until(page, fn, timeout, label) {
         if (await travelTo('safe room', { test: (x) => /safe room door/i.test(x) }, 'safe room')) {
           // Through the door and one step in.
           const p0 = (await dbg(page)).player?.pos;
-          for (const k of ['k', 'j', 'h', 'l']) {
+          // Try each way from the door; a wrong step is walked back.
+          const back = { k: 'j', j: 'k', h: 'l', l: 'h', y: 'n', n: 'y', u: 'b', b: 'u' };
+          for (const k of ['k', 'j', 'h', 'l', 'y', 'u', 'b', 'n']) {
+            const before = (await dbg(page)).player?.pos;
             await keys(k, 300);
             if (await page.evaluate(() => !!window.__rogueArchive?.adapter.debug.ui?.crawler?.safe).catch(() => false)) break;
+            const after = (await dbg(page)).player?.pos;
+            if (before && after && (before.x !== after.x || before.y !== after.y)) await keys(back[k], 300);
           }
           const ok = await page.evaluate(() => !!window.__rogueArchive?.adapter.debug.ui?.crawler?.safe).catch(() => false);
           console.log(`   retreated to a safe room at ${Math.round(hpFrac * 100)}% HP: ${ok ? 'inside' : 'at the door'} (${JSON.stringify(p0)})`);

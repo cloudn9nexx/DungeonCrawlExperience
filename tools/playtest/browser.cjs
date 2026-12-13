@@ -305,6 +305,28 @@ async function until(page, fn, timeout, label) {
     mapSteps = 0;
     return true;
   };
+  // Travel refused because a creature is nearby: fight it, unless it is a
+  // named boss or a known danger and the crawler is hurt, then step away.
+  const nearbyRefused = async (said) => {
+    const nm = (/([A-Z][\w' -]*?|[Aa]n? [a-z ]+?) is nearby!/.exec(said) || [])[1] || '';
+    const d = await dbg(page);
+    const p = d?.player, mons = (d?.map?.monsters || []).filter((m) => m.att === 0);
+    const hpf = p ? p.hp / Math.max(1, p.hp_max) : 1;
+    const named = /^[A-Z]/.test(nm);
+    const danger = mons.find((m) => (named && m.name.toLowerCase().includes(nm.toLowerCase().split(' ')[0])) || learnedDanger.has(m.name));
+    if (danger && p?.pos && (named ? hpf < 0.9 || (p.xl ?? 1) < 5 : hpf < 0.7)) {
+      const DIRS = { h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
+      for (let i = 0; i < 3; i++) {
+        const q = (await dbg(page))?.player?.pos; if (!q) break;
+        const best = Object.entries(DIRS).map(([k, [dx, dy]]) => ({ k, dist: Math.max(Math.abs(q.x + dx - danger.x), Math.abs(q.y + dy - danger.y)) }))
+          .sort((a, b) => b.dist - a.dist)[0];
+        await keys(best.k, 250);
+      }
+      console.log(`   travel refused near ${nm || danger.name}: stepped away`);
+      await backToMap(); return;
+    }
+    for (let i = 0; i < 4; i++) await keys('Tab', 300); await backToMap();
+  };
   // Walk to the next '>' entrance on the level map, read what it is, and
   // take it if it is where the crawler wants to go.
   const chooseEntrance = async (force, depth = 0) => {
@@ -398,7 +420,7 @@ async function until(page, fn, timeout, label) {
           console.log(`   travel to ${pick.desc} stopped short: ${(await newText(b2)).trim().slice(-120).replace(/\n/g, ' / ')}`);
           lastEntranceFail = (await dbg(page)).text;
           const said = (await newText(b2));
-          if (/is nearby!/.test(said)) { for (let i = 0; i < 4; i++) await keys('Tab', 300); await backToMap(); }
+          if (/is nearby!/.test(said)) await nearbyRefused(said);
         }
         return;
       }
@@ -430,7 +452,7 @@ async function until(page, fn, timeout, label) {
       console.log(`   no entrance reached on hop ${st.hop}: ${travelSaid.replace(/\n/g, ' / ')}`); lastEntranceFail = (await dbg(page)).text;
       // Travel refused because something is near: deal with it as a player
       // would (auto-fight goes for the nearest hostile in view).
-      if (/is nearby!/.test(travelSaid)) { for (let i = 0; i < 4; i++) await keys('Tab', 300); await backToMap(); }
+      if (/is nearby!/.test(travelSaid)) await nearbyRefused(travelSaid);
       // The level map's stair key also stops at shops and fountains: on to
       // the next one.
       else if (depth < 12 && /entrance to [^/]*'s|Shoppe?|Emporium|Store|Boutique|fountain|altar/i.test(travelSaid.slice(-120))) return chooseEntrance(force, depth + 1);

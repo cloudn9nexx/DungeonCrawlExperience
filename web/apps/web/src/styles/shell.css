@@ -116,6 +116,9 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* Not a scroll container at all: a focus or scrollIntoView inside the game's
+     frame (the level map cursor) otherwise scrolled the whole game sideways. */
+  overflow: clip;
   background: #000;
 }
 

@@ -234,6 +234,60 @@ Round after that (fa6008f..6bd8fee, same branch):
   in the Flooded Drains. No page errors on any run. Magic runs found no tome in 3 of 4 runs (the bot leaves maps
   quickly; the early find lies 6-40 steps in): not yet separated into bot or placement cause.
 
+### Combat fidelity round (804b807; native console probes + local wasm build)
+Implemented:
+- Floor 1 creatures carry individual Spec 07 profiles set at placement (`dce-creature.cc`): level, HP, AC, EV,
+  willpower, speed, damage cap, XP; worn body armour removed (profile AC is total), ordinary weapons only.
+  Native species data is untouched; later floors and summons keep native stats.
+- Specials, cooldown from commitment: eel Public Utility (1d6 bolt, range 4, every 40 aut, stays in water);
+  sentry drone Photographic Evidence (10-aut wind-up on a marked tile, 50 aut); burial acolyte Return to Work
+  (wind-up, raises one rewardless zombie at half HP from a fallen zombie's remains, 100 aut) and Estate Tax
+  (-3 INT for 150 aut, willpower check); Mycelial Heart (oklob sapling) heals up to two injured fungi within
+  4 by 2 HP every 50 aut, never itself, no attack. Scrap drone and gnoll: one melee attack, no native spells.
+- Wind-ups: creature card line "Winding up: <ability> at <tile>" and red marked tiles in the browser; an
+  observed special is added to the card's "Known for".
+- Spec 04 ordinary weapon families on the existing weapon types in world games (dagger = utility knife D5 A+3
+  T9, club D8 A0 T12, spear D8 A+1 T12, quarterstaff D8 A+2 T11, hand axe = hatchet, falchion = sabre, great
+  mace = sledgehammer, shortbow, sling, arbalest = crossbow); artefacts keep their own data.
+- Iguana and ballistomycete (not on the approved roster) replaced by Komodo / burstshroom / bullfrog.
+- Troll / great orb of eyes: vault out-of-depth glyphs on a district map resolved against the map's storage
+  slot (D:16 asked D:21 = a Floor 3 roster, or native deep lists past the world maps). They now draw from the
+  map's own district. Before (seeds 1-12): 21 maps with such draws, seed 1 map 15 drew a later-floor desperate
+  crawler; after (seeds 1-6): draws come from the own district, no deep hostile. The exact troll/orb spawns
+  were not reproduced.
+- Early knowledge finds placed in sight of the arrival point: before 7/15 early finds in sight, after 15/15
+  (`earlyknow`; seed 7 had a harness read failure on map 2, its tome lay 7 steps in sight).
+Measured (per-attack trace, aut): goblin 1 attack/10 aut, D4 (hits 1-3 after AC 3); gnoll 1/10 aut, D5; eel
+bolt every 40 aut, 2-6; sentry flash every 50 aut, max 5; acolyte staff max 4, Estate Tax every 100 aut;
+iguana (native, now removed) 25.6 dmg/100 aut, max 13; ballistomycete (native, removed) max 13.
+Spec 04 benchmark (healthy level-1 crawler, single adjacent foe, mean committed swings to kill, 5 trials):
+| foe (level) | guard, baton | martial, unarmed | warehouse, box cutter | STR6/DEX6, box cutter |
+| goblin (1) | 5.8 | 4.2 | 5.8 | 9.8 |
+| kobold (1) | 6.4 | 5.0 | 7.0 | 4.0 |
+| rat / river rat (1) | 3.4 / 2.8 | 2.8 / 3.8 | 5.0 / 5.6 | - |
+| scrap drone (1) | 5.6 | 5.6 | 8.0 | - |
+| jackal / gnoll / zombie (2) | 5.0 / 6.2 / 6.8 | 5.6 / 6.0 / 5.6 | 10.4 / 8.6 / 9.2 | - / 13.5 / - |
+| hobgoblin guard / burial acolyte (3) | 10.8 / 6.4 | 8.0 / 5.8 | - | 22.4 / 13.0 |
+Targets: entry 2-4, mid-floor 3-5. Hit rate 43-82%, 2-5 damage per hit at weapon skill 0. No single foe took a
+crawler below 40% HP. Three goblins in the open: warehouse worker would die 4/4, guard 1/4 (lowest HP 3-11).
+Conflict for ChatGPT/owner: Spec 04 weapon data + Spec 07 creature HP/AC + native accuracy give 1.5-2x the
+benchmark (2.5-4x for STR 6/DEX 6); no third rule invented.
+Browser br80 (local wasm of 804b807, 25 min each, no page errors; no descent):
+- Martial, security guard (desktop): XL 5, 42 HP, 5 districts, 798 steps, 2 safe-room retreats, wore found
+  cloak/buckler/gloves; killed in the Scrapyard by a magic dart plus a scrap drone. It never found the
+  stairwell (bot search, not a blocked route).
+- Magic, schoolteacher (desktop): learned Sandblast from a Bone Yard tome, XL 4, Short Blades 2, 3 districts,
+  1112 steps, 29 retreats; died in the Crawler Settlement after trying to go down where there were no stairs.
+- Social, retail worker (phone): XL 4, Negotiation 3, Stealth 2, 23 kills, parleys and a deception, 3
+  districts, alive at the time limit; looped in the Bone Yard ("no reachable target"): bot.
+- Unarmed, martial arts instructor (phone): Unarmed Combat 3, waded into Flooded Drains water and died at XL 1
+  to an adder's poison: an unapproved roster creature, plus bot choice.
+Previous round's runs died at XL 1-2; these reached XL 4-5.
+Not done: other Spec 07 specials (Braced Thrust, Spore Burst, Lockjaw, Hot Potato, Pack Blessing), Wet arcs,
+Guard/Disengage; gnoll shaman and other casters keep native spells; adders, ball pythons, quokkas, bats and
+other unapproved creatures remain in district populations (roster decision for ChatGPT/owner); profiled
+creatures give Spec 07 XP instead of native XP.
+
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,
 `dat/mons/safe-room-guide.yaml`. Save minor `TAG_MINOR_DCE_DISTRICTS` (enums appended).

@@ -69,6 +69,8 @@
 #define ADJ_KEY        "dce_adjacent_turns"
 #define INTENT_KEY     "dce_intent_read"
 #define SEEN_KEY       "dce_observed"     // observed behaviours (inspection)
+#define KIND_KEY       "dce_kind_known"   // you: per creature kind, what was seen
+
 // Player props
 #define FREP_KEY       "dce_frep"         // faction -> reputation
 #define FREP_EV_KEY    "dce_frep_ev"      // "faction|event|instance"
@@ -1701,6 +1703,22 @@ bool dce_talk()
 // Inspection and notes
 // ---------------------------------------------------------------------------
 
+void dce_learn_species(const monster &m, const string &trait, bool announce)
+{
+    if (!you.can_see(m) || trait.empty())
+        return;
+    // Keyed by name, not enum value: stable across save versions.
+    const string kind = mons_type_name(m.type, DESC_PLAIN);
+    CrawlHashTable &kinds = you.props[KIND_KEY].get_table();
+    CrawlHashTable &known = kinds[kind].get_table();
+    if (known.exists(trait))
+        return;
+    known[trait] = true;
+    if (announce)
+        mprf("<cyan>Noted for later: %s (%s).</cyan>",
+         pluralise_monster(kind).c_str(), trait.c_str());
+}
+
 /// What the crawler knows about a creature (inspection panel lines).
 vector<pair<string, string>> dce_inspect_lines(const monster &mc)
 {
@@ -1732,6 +1750,15 @@ vector<pair<string, string>> dce_inspect_lines(const monster &mc)
         for (const auto &e : m.props[SEEN_KEY].get_table())
             seen.push_back(e.first);
         out.emplace_back("Seen", comma_separated_line(seen.begin(), seen.end()));
+    }
+    // What this kind of creature was seen doing before, anywhere.
+    const string kind = mons_type_name(m.type, DESC_PLAIN);
+    if (you.props.exists(KIND_KEY) && you.props[KIND_KEY].get_table().exists(kind))
+    {
+        vector<string> known;
+        for (const auto &e : you.props[KIND_KEY].get_table()[kind].get_table())
+            known.push_back(e.first);
+        out.emplace_back("Known for", comma_separated_line(known.begin(), known.end()));
     }
     vector<string> acts;
     if (dce_social_resistance(m) >= 0)

@@ -563,7 +563,7 @@ async function until(page, fn, timeout, label) {
       if (unread) {
         readKinds.add(unread.name);
         const card = await readCreature(unread);
-        if (/\+ (Strong )?poison|\+ Electric|Lightning Bolt|explodes|bursts|acid damage when struck|acidic/i.test(card) && !learnedDanger.has(unread.name)) {
+        if (/\+ (Strong )?poison|venomous|\+ Electric|Lightning Bolt|explodes|bursts|acid damage when struck|acidic/i.test(card) && !learnedDanger.has(unread.name)) {
           learnedDanger.add(unread.name); console.log('   read the card, keeping clear of: ' + unread.name);
         }
         continue;

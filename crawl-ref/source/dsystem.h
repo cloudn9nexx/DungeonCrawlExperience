@@ -465,6 +465,10 @@ vector<pair<string, string>> dce_talk_option_lines(monster &m);
 bool dce_talk_to(monster &m);
 bool dce_talk();
 vector<pair<string, string>> dce_inspect_lines(const monster &m);
+/// Remember something the crawler saw a kind of creature do (venom, a
+/// spell): every creature of that kind shows it on inspection afterwards.
+void dce_learn_species(const monster &m, const string &trait,
+                       bool announce = true);
 vector<pair<string, string>> dce_social_notes();
 bool dce_owes_restitution(const string &f);
 int dce_restitution_owed(const string &f);

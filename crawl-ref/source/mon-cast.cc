@@ -7,6 +7,8 @@
 
 #include "mon-cast.h"
 
+#include "dsystem.h"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -7545,6 +7547,9 @@ void mons_cast(monster* mons, bolt pbolt, spell_type spell_cast,
     // their spells.
     if (max_mons_charge(mons->type) > 0 && !_spell_charged(mons))
         return;
+
+    dce_learn_species(*mons, make_stringf("uses %s", spell_title(spell_cast)),
+                      false);
 
     if (spell_is_soh_breath(spell_cast))
     {

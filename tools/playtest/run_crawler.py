@@ -850,6 +850,16 @@ def scen_territory():
         g.keys('s'); g.settle(0.3)
     check('standing beside a defensive animal draws a warning, then hostility',
           g.seen(r'bristles\. Too close', mk) and g.seen(r'quokka turns hostile|quokka bites you', mk), recent(g)[-300:])
+    # Creature knowledge: once an adder has poisoned the crawler, adders are
+    # known as venomous (every adder's inspection card says so afterwards).
+    g.lua('pt_clear(); pt_clear_near(8); pt_mons(1, 0, "adder")')
+    mk = g.mark()
+    for _ in range(30):
+        g.keys('s'); g.settle(0.2)
+        if g.seen(r'Noted for later: adders \(venomous attacks\)', mk) or g.seen(r'You die', mk):
+            break
+    check('a creature kind seen poisoning is remembered as venomous',
+          g.seen(r'Noted for later: adders \(venomous attacks\)', mk), recent(g)[-300:])
     dump(g, 'territory')
     g.p.close()
 

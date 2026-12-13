@@ -3704,6 +3704,8 @@ bool melee_attack::mons_do_poison()
                 atk_name(DESC_THE).c_str(),
                 defender_name(true).c_str());
     }
+    if (attacker->is_monster())
+        dce_learn_species(*attacker->as_monster(), "venomous attacks");
 
     return true;
 }

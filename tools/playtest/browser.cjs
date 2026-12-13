@@ -233,7 +233,7 @@ async function until(page, fn, timeout, label) {
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
   const withdrawals = {}, avoidEpisodes = {};
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
-  let frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
+  let stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
@@ -362,6 +362,16 @@ async function until(page, fn, timeout, label) {
     // Time stuck for a long while: say what the screen asks (bot defect hunt).
     if (s.player?.time === frozeAt.t) { if (++frozeAt.n === 40) { console.log(`   time frozen 40 loops; ctx ${s.context}; menu ${(await menuTitle().catch(() => '')).slice(0, 200)}; text ${(s.text || '').slice(-300).replace(/\n/g, ' / ')}`); await shot('frozen-' + steps); } }
     else frozeAt = { t: s.player?.time, n: 0 };
+    // Time passes but the crawler never moves (a command that keeps doing
+    // nothing useful in place): log what the screen shows, then walk off.
+    const pk = s.player?.pos ? `${s.player.place}@${s.player.pos.x},${s.player.pos.y}` : '';
+    if (pk && pk === stuckAt.k) stuckAt.n++; else stuckAt = { k: pk, n: 0 };
+    if (stuckAt.n > 0 && stuckAt.n % 60 === 0 && s.context === 'map' && !(s.map?.hostiles || []).some((m) => m.d <= 3)) {
+      console.log(`   standing still ${stuckAt.n} loops; menu ${(await menuTitle().catch(() => '')).slice(0, 160)}; text ${(s.text || '').slice(-240).replace(/\n/g, ' / ')}`);
+      if (stuckAt.n === 60) await shot('still-' + steps);
+      for (let i = 0; i < 8; i++) await keys(['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n'][Math.floor(Math.random() * 8)], 200);
+      continue;
+    }
     // Stuck with nothing happening (every command refused): a player would
     // simply walk a few squares and try again. Bot recovery, not game help.
     if (frozeAt.n >= 40 && frozeAt.n % 20 === 0 && s.context === 'map' && s.player?.pos) {
@@ -404,6 +414,18 @@ async function until(page, fn, timeout, label) {
       for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) poisons you/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
       // A territorial warning: three turns to leave. A careful crawler does.
       if (fresh && /Turn back\.|bares its teeth at you|Toll's \d+ gold/.test(fresh) && (s.player?.xl ?? 1) <= 4) { warned = 5; console.log('   warned off: ' + (/[^\n]*(Turn back|bares its teeth|Toll's)[^\n]*/.exec(fresh) || [''])[0].trim().slice(0, 120)); }
+      // A defensive animal hisses at a crawler standing next to it: step away
+      // from it rather than linger (it turns hostile on the third turn).
+      if (fresh && /hisses and bristles\. Too close/.test(fresh) && s.player?.pos) {
+        const p0 = s.player.pos;
+        const near = (s.map?.monsters || []).filter((m) => m.d <= 1);
+        const away = Object.entries({ h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] }).map(([k, [dx, dy]]) => ({ k, x: p0.x + dx, y: p0.y + dy }))
+          .filter((c) => !(s.map?.monsters || []).some((m) => m.x === c.x && m.y === c.y))
+          .map((c) => ({ ...c, md: Math.min(...near.map((m) => Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y))), 9) }))
+          .filter((c) => c.md >= 2).sort((a, b) => b.md - a.md);
+        scanLines = cur;
+        if (away.length) { console.log('   stepping away from a bristling animal'); await keys(away[0].k, 300); steps++; continue; }
+      }
       scanLines = cur;
     }
     const ip = s.text.lastIndexOf('Increase (S)trength');

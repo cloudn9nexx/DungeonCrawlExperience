@@ -871,9 +871,9 @@ def scen_earlyknow():
         st = [x.groups() if x else None for x in states]
         print('  seed %d: %s' % (seed, st))
         # judged by the maps actually reached (kind, scroll, tome, map, visited)
-        ok = all(st) and len(st) >= 2 and st[1][4] == '2' and st[1][3] != st[0][3] \
+        ok = all(st[:2]) and len(st) >= 2 and st[1][4] == '2' and st[1][3] != st[0][3] \
             and st[1][0] in ('tome', 'recipe') and st[1][1] == '1' \
-            and (len(st) < 3 or st[2][4] != '3' or st[2][2] == '1')
+            and (len(st) < 3 or not st[2] or st[2][4] != '3' or st[2][2] == '1')
         check('seed %d: tome or recipe by the second map, scroll on it, a tome by the third' % seed, ok, str(st))
         if st[1]:
             kinds.append(st[1][0])

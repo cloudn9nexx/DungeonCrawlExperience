@@ -180,6 +180,7 @@ async function until(page, fn, timeout, label) {
   // poisons, shocks or bursts.
   const readKinds = new Set();
   const readCreature = async (mon) => {
+    mon = await freshPos(mon);
     const r = await page.evaluate(([x, y]) => window.__rogueArchive?.adapter.debug.cellRect(x, y), [mon.x, mon.y]);
     if (!r) return '';
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -191,8 +192,11 @@ async function until(page, fn, timeout, label) {
     return t;
   };
   let inspected = false;
+  // Creatures move: look up where this one stands now, just before tapping.
+  const freshPos = async (mon) => ((await dbg(page))?.map?.monsters || []).filter((m) => m.name === mon.name).sort((a, b) => a.d - b.d)[0] || mon;
   const inspectCreature = async (mon) => {
     inspected = true;
+    mon = await freshPos(mon);
     const r = await page.evaluate(([x, y]) => window.__rogueArchive?.adapter.debug.cellRect(x, y), [mon.x, mon.y]);
     if (!r) { inspected = false; return; }
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;

@@ -389,6 +389,14 @@ async function until(page, fn, timeout, label) {
       const cur = norm(s.text);
       let k = Math.min(scanLines.length, cur.length);
       while (k > 0 && cur.slice(0, k).join('\n') !== scanLines.slice(-k).join('\n')) k--;
+      // No overlap found (the message window was redrawn): only what follows
+      // the last line already seen is new; if that line is gone, nothing is
+      // counted rather than everything twice.
+      if (k === 0 && scanLines.length && cur.length) {
+        const last = scanLines[scanLines.length - 1];
+        const at = cur.lastIndexOf(last);
+        k = at >= 0 ? at + 1 : cur.length;
+      }
       const fresh = cur.slice(k).join('\n');
       if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; for (const km of fresh.matchAll(/You (?:kill|destroy) (?:the |an? )?([^!.\n]+)/g)) log.killed[km[1]] = (log.killed[km[1]] || 0) + 1; }
       // Learned the hard way: what poisoned the crawler is avoided from now on.

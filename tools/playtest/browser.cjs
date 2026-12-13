@@ -362,7 +362,15 @@ async function until(page, fn, timeout, label) {
         if (!pick) { await backToMap(); if (st.hop % 5 === 1) console.log(`   no way out suits yet (${ways.map((w) => w.desc).join('; ').slice(0, 200)})`); return; }
         if (process.env.DEBUG_TRAVEL) { await shot('travel-menu-' + st.hop); console.log('   [travel] rows ' + JSON.stringify(rows).slice(0, 300) + ' pick ' + pick.k); }
         const tPick = (await dbg(page))?.player?.time;
-        await keys(pick.k, 900);
+        if (process.env.TRAVEL_CLICK) {
+          const row = page.frameLocator('iframe.dcss-client').locator('.ui-popup .menu_contents li', { hasText: pick.desc }).first();
+          console.log('   [travel] clicking row: ' + (await row.count()));
+          await row.click().catch((e) => console.log('   [travel] click failed ' + e.message.slice(0, 80)));
+          await page.waitForTimeout(900);
+        } else await keys(pick.k, 900);
+        // Choosing a result shows it on the level map, cursor on it: "."
+        // travels there (as the old level-map route did).
+        if ((await dbg(page))?.context !== 'map') await keys('.', 900);
         if (process.env.DEBUG_TRAVEL) { const d = await dbg(page); console.log(`   [travel] after pick ctx ${d.context} t ${d.player?.time} :: ${(d.text || '').slice(-200).replace(/\n/g, ' / ')}`); await shot('travel-pick-' + st.hop); }
         // Travel runs without asking for input, so the interface can still
         // say "menu" while the crawler walks: wait for the walking to stop
@@ -374,6 +382,7 @@ async function until(page, fn, timeout, label) {
             const t = (await dbg(page))?.player?.time;
             if (t !== last) { last = t; still = 0; } else still++;
           }
+          if (process.env.DEBUG_TRAVEL) { const d = await dbg(page); console.log(`   [travel] waited: t ${tPick} -> ${d.player?.time} ctx ${d.context} pos ${JSON.stringify(d.player?.pos)}`); await shot('travel-after-' + st.hop); }
         }
         await backToMap(); await settleTime();
         const b2 = (await dbg(page)).text;

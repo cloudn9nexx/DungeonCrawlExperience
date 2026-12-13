@@ -187,37 +187,219 @@ async function until(page, fn, timeout, label) {
     console.log(`   inspected: ${name} -- ${disp}`);
     await keys('Escape', 500);
   };
+  // ---- Ordinary play toward the Floor 1 stairwell ------------------------
+  // Everything the bot decides on is what the player sees: the message log,
+  // the status lights, the inventory, creatures in view, and the text the
+  // game prints when the crawler stands on an entrance ("There is a passage
+  // leading to X here"). No map data, no wizard mode, no healing.
+  const STYLE = process.env.STYLE || 'any';          // unarmed | martial | magic | practical | any
+  const MIN_DIST = Number(process.env.MIN_DIST || 3); // districts to see before descending
+  let route = Number(process.env.ROUTE || 0);         // varies which entrance is tried first
+  const dists = new Set();                            // district names visited
+  const districtOf = (place) => ((/·\s*(.+)$/.exec(place || '') || [])[1]?.trim() || place || '').replace(/^the /i, '');
+  if (s.player?.place) dists.add(districtOf(s.player.place));
+  const stairInfo = {};                                // place -> { hop, descs }
+  const log = { uses: [], kills: 0, descended: false, descent: null, route: [], weapon: null, learned: [], deathCause: '', avoided: [] };
+  let lastEntranceFail = '', lastScreenText = '', arrivedAt = null;
+  let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
+  const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
+  const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
+  const settleTime = async () => {
+    for (let i = 0; i < 60; i++) {
+      const before = (await dbg(page))?.player?.time;
+      await page.waitForTimeout(350);
+      const after = await dbg(page);
+      if (after?.context !== 'map') { await keys('Escape', 300); continue; }
+      if (after.player?.time === before) break;
+    }
+  };
+  const backToMap = async () => { for (let i = 0; i < 8 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 300); };
+  const newText = async (before) => { const t = (await dbg(page)).text; return t.length >= before.length && t.startsWith(before.slice(0, 50)) ? t.slice(before.length) : t.slice(-1500); };
+  const evoke = async (letter, what) => { await keys('V', 400); await keys(letter, 900); await backToMap(); log.uses.push(what); steps++; };
+
+  // The entrance the crawler stands on, as the game describes it.
+  const hereDesc = (t) => { const m = [...t.matchAll(/There is an? ([^.\n]*?(?:leading (?:to|further|down|back)|stairwell|shaft)[^.\n]*?) here/gi)]; return m.length ? m[m.length - 1][1] : ''; };
+  const takeEntrance = async (desc) => {
+    const before = (await dbg(page)).text;
+    await keys('>', 1500);
+    if ((await dbg(page)).context !== 'map') await keys('y', 1200);
+    await backToMap();
+    const p = (await dbg(page)).player;
+    const added = await newText(before);
+    if (/sealed/.test(added)) { console.log('   stairwell sealed: ' + added.slice(-160)); return false; }
+    const fl = Number(/Floor (\d+)/.exec(p.place || '')?.[1] || depth);
+    log.route.push(`${districtOf(lastPlace)} -> ${desc}`);
+    if (fl > depth) { depth = fl; log.descended = true; log.descent = { steps, xl: p.xl, hp: `${p.hp}/${p.hp_max}`, place: p.place }; }
+    if (p.place && !places.has(p.place)) { places.add(p.place); await shot('place' + places.size); }
+    dists.add(districtOf(p.place));
+    passages++;
+    arrivedAt = { place: p.place, pos: p.pos && { ...p.pos }, back: true };
+    mapSteps = 0;
+    return true;
+  };
+  // Walk to the next '>' entrance on the level map, read what it is, and
+  // take it if it is where the crawler wants to go.
+  const chooseEntrance = async (force) => {
+    const place = (await dbg(page)).player.place;
+    const st = stairInfo[place] ||= { hop: route % 3, descs: [] };
+    st.hop++;
+    const tb = (await dbg(page)).text;
+    await keys('X', 700);
+    for (let i = 0; i < st.hop; i++) await keys('>', 250);
+    if (process.env.DEBUG_ENT && st.hop < 5) { await shot('levelmap-' + st.hop); console.log('   levelmap ctx ' + (await dbg(page)).context + ': ' + (await dbg(page)).text.slice(-160).replace(/\n/g, ' / ')); }
+    await keys('.', 600);
+    await backToMap();
+    await settleTime();
+    const travelSaid = (await newText(tb)).trim().slice(-200);
+    // Look at what is underfoot, as a player would (';').
+    const before = (await dbg(page)).text;
+    await keys(';', 700); await backToMap();
+    let desc = hereDesc(await newText(before));
+    if (!desc) desc = hereDesc((await dbg(page)).text.slice(-400));
+    if (/collapsed/i.test(desc)) desc = '';
+    if (!desc) { console.log(`   no entrance reached on hop ${st.hop}: ${travelSaid.replace(/\n/g, ' / ')}`); mapSteps = 0; lastEntranceFail = (await dbg(page)).text; return; }
+    if (!st.descs.includes(desc)) st.descs.push(desc);
+    const cycled = st.hop > st.descs.length + 1;
+    if (/stairwell down/i.test(desc)) {
+      if (dists.size >= MIN_DIST || force) { console.log(`   taking ${desc} after ${dists.size} districts`); await takeEntrance(desc); }
+      else console.log(`   found ${desc}; ${dists.size}/${MIN_DIST} districts seen, exploring on`);
+      return;
+    }
+    const to = ((/(?:leading to|further into|side area of) (.+)$/.exec(desc) || [])[1] || desc).replace(/^the /i, '');
+    // Side areas are optional and can be rough: a weak crawler keeps to the
+    // main ways unless nothing else is left.
+    // What earlier crawlers learned the hard way (AVOID, a regex of district
+    // names): a weak crawler keeps out of those while another way exists.
+    const AVOID = new RegExp(process.env.AVOID || 'side area', 'i');
+    const side = (AVOID.test(desc) || /side area/i.test(desc)) && (s.player?.xl ?? (await dbg(page)).player.xl) < 4;
+    if ((!dists.has(to.trim()) && !side) || (cycled && (!side || st.hop > st.descs.length * 2 + 2)) || (force && !side)) { console.log(`   taking ${desc}`); await takeEntrance(desc); }
+  };
+
   const t0 = Date.now();
-  while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && !dead) {
+  while (Date.now() - t0 < Number(process.env.PLAY_MIN || 9) * 60000 && !dead && depth < 2) {
     s = await dbg(page);
     if (!s) break;
+    if (s.player?.hp_max) lastP = s.player;
     if (s.context === 'launcher' || s.context === 'start') {
       dead = true;
-      console.log('   last messages before death:\n     ' + text.trim().split('\n').slice(-14).join('\n     '));
+      const src = lastScreenText.length > text.length || /You die|killed|slain/i.test(lastScreenText) ? lastScreenText : text;
+      const tail = src.trim().split('\n').slice(-14);
+      log.deathCause = tail.filter((l) => /kill|bite|hit|burn|shock|poison|explod|die/i.test(l)).slice(-3).join(' / ');
+      console.log('   last messages before death:\n     ' + tail.join('\n     '));
       break;
     }
-    // Level-up stat prompt wants an uppercase letter. Only while the prompt
-    // is up (on the map, Shift+S would save and quit).
     const ip = s.text.lastIndexOf('Increase (S)trength');
-    if (s.context !== 'map' && ip >= 0 && !/You feel (stronger|clever|agile)/.test(s.text.slice(ip))) {
-      await keys('S', 600); continue; }
-    if (s.context !== 'map') { await keys('Escape'); continue; }
-    // Broadcast overlays (reward delivery, announcements) hold the keys
-    // until collected or dismissed, as for a player.
+    if (s.context !== 'map' && ip >= 0 && !/You feel (stronger|clever|agile)/.test(s.text.slice(ip))) { await keys('S', 600); continue; }
+    if (s.context !== 'map') { if (s.text) lastScreenText = s.text; await keys('Escape'); continue; }
     const ov = page.locator('[data-testid="wt-box-skip"]:visible, [data-testid="wt-box-done"]:visible, [data-testid="wt-cast-close"]:visible').first();
     if (await ov.count()) { overlays++; await tap(ov); await page.waitForTimeout(500); continue; }
     if (!inspected && s.map?.monsters?.length) { await inspectCreature(s.map.monsters[0]); continue; }
-    if (s.player.hp && s.player.hp_max && s.player.hp < s.player.hp_max * 0.8 && !(s.map?.hostiles)) { await keys('5', 2500); steps++; continue; }
-    // Badly hurt with a hostile close: back away from it, as a player would,
-    // instead of trading blows (auto-fight refuses at low health anyway).
-    const near = (s.map?.monsters || []).filter((m) => m.att === 0 && m.d <= 3).sort((a, b) => a.d - b.d)[0];
-    const pos = s.player?.pos;
-    // Also keep away from dangerous creatures while still weak (low level).
+    if (s.player.place !== lastPlace) { lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; }
+
+    const inv = await items();
+    // Stationary growths and fixtures are walked past, not punched: they give
+    // nothing, and some (sporangia) burst when struck.
+    const STILL = /fungus|shroom|sporangium|ballistomycete$|plant|lichen|toadstool|mushroom|bush|briar|oklob|turret|statue|totem/i;
+    const hostile = (s.map?.monsters || []).filter((m) => m.att === 0 && !STILL.test(m.name));
+    const near = hostile.filter((m) => m.d <= 3).sort((a, b) => a.d - b.d)[0];
+    // A step that would bump into a creature attacks it: never when backing
+    // off (a sporangium bursts when struck).
+    const DIRS = { h: [-1, 0], j: [0, 1], k: [0, -1], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] };
+    const occupied = (from, k) => !!from && (s.map?.monsters || []).some((m) => m.x === from.x + DIRS[k][0] && m.y === from.y + DIRS[k][1]);
+    const lights = (s.player.status || []).map((x) => x.light || x.text || '').join(' ');
+    const hpFrac = s.player.hp / Math.max(1, s.player.hp_max);
+
+    // Supplies, as the occupation or the dungeon provided them.
+    const anti = letterOf(inv, /antidote/i);
+    if (/Pois/i.test(lights) && anti) { await evoke(anti, 'antidote'); continue; }
+    const dress = letterOf(inv, /medical dressing/i);
+    if (dress && hpFrac < 0.5 && !near) { await evoke(dress, 'field dressing'); continue; }
+    const ration = letterOf(inv, /cooked ration/i);
+    if (ration && hpFrac < 0.6 && !near) { await evoke(ration, 'cooked ration'); continue; }
+    // Magic: read any spell tome picked up; cast at range when a foe shows.
+    const tome = inv.find((it) => /tome|book of/i.test(it.name) && it.name !== lastTomeTry);
+    if (tome && !near) { lastTomeTry = tome.name; const b = s.text; await keys('r', 400); await keys(tome.letter, 1000); await backToMap(); const a = await newText(b); const m = /You (?:learn|have learned|now know) ([^.!\n]+)/.exec(a); if (m) log.learned.push(m[1]); console.log('   read ' + tome.name + ': ' + a.trim().slice(-120)); continue; }
+    if (STYLE === 'magic' && hostile.length && s.player.mp >= 1 && log.learned.length && hostile[0].d <= 6 && hpFrac > 0.3) {
+      const b = s.text; await keys('z', 400); await keys('a', 400); if ((await dbg(page)).context !== 'map') await keys('Enter', 600); await backToMap();
+      if (/You (cast|can't|don't have enough)/.test(await newText(b))) { steps++; continue; }
+    }
+    // A weapon, unless the crawler fights bare-handed by choice.
+    const wielding = inv.some((it) => /\((weapon|in hand)\)/.test(it.name));
+    if (STYLE !== 'unarmed' && !wielding && !hostile.length && weaponTries < 3 && mapSteps >= [0, 60, 200][weaponTries]) {
+      weaponTries++;
+      const w = letterOf(inv, /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i);
+      if (w) { await keys('w', 400); await keys(w, 900); await backToMap(); log.weapon = inv.find((i) => i.letter === w).name; continue; }
+      // Find one seen on this map (the stash search), walk to it, pick it up.
+      const b0 = (await dbg(page)).text;
+      let ctx = '';
+      // Travel can stop short (a creature comes into view, a door): search
+      // and travel again until the crawler stands on it, as a player would.
+      for (let leg = 0; leg < 4; leg++) {
+        const bl = (await dbg(page)).text;
+        await keys('Control+f', 600);
+        await page.keyboard.type('weapon'); await keys('Enter', 900);
+        ctx = (await dbg(page)).context;
+        if (ctx !== 'map') { await keys('a', 900); }
+        await backToMap(); await settleTime();
+        const said = await newText(bl);
+        if (/You see here|Things that are here|There are several objects here/.test(said.slice(-300)) || ctx === 'map'
+            || (await dbg(page)).map?.monsters?.some((m) => m.att === 0)) break;
+      }
+      console.log(`   weapon search: context ${ctx}; ${(await newText(b0)).trim().slice(-120).replace(/\n/g, ' / ')}`);
+      const b1 = (await dbg(page)).text;
+      await keys('g', 700); if ((await dbg(page)).context !== 'map') { await keys(',', 300); await keys('Enter', 700); }
+      await backToMap();
+      const got = (await newText(b1)).trim();
+      console.log(`   pick-up: ${got.slice(-120).replace(/\n/g, ' / ')}`);
+      // Wield it at once rather than carry it into the next fight.
+      const w2 = letterOf(await items(), /\b(club|dagger|knife|cutter|hand axe|spear|short sword|whip|mace|baton|wrench|falchion|rapier|axe|sword|hammer|flail|staff)\b/i);
+      if (w2) { await keys('w', 400); await keys(w2, 900); await backToMap(); log.weapon = (await items()).find((i) => i.letter === w2)?.name || 'weapon'; }
+      continue;
+    }
+    // Rest when hurt and nothing hostile in view.
+    if (hpFrac < 0.98 && !hostile.length) { await keys('5', 2500); steps++; continue; }
+    // A tough creature in view at a distance while the crawler is still weak:
+    // leave by another way rather than walk into it (a decision a player makes).
+    const AVOID_MONS = new RegExp(process.env.AVOID_MONS || '^$', 'i');
+    const tough = hostile.find((m) => (m.threat >= 3 || AVOID_MONS.test(m.name)) && m.d >= 3);
+    // Just came through a passage and something dangerous is already in view:
+    // step straight back through it (the crawler is still standing on it).
+    const p0 = s.player?.pos;
+    if (tough && arrivedAt?.back && arrivedAt.place === s.player.place && p0 && arrivedAt.pos
+        && p0.x === arrivedAt.pos.x && p0.y === arrivedAt.pos.y && (s.player.xl ?? 1) <= 4) {
+      arrivedAt.back = false;
+      console.log(`   ${tough.name} in view on arrival: back through the passage`);
+      log.avoided.push(tough.name + ' (went back)');
+      const before = (await dbg(page)).text;
+      await keys('>', 1500); if ((await dbg(page)).context !== 'map') await keys('y', 1200); await backToMap();
+      const pb = (await dbg(page)).player;
+      if (pb.place !== s.player.place) { log.route.push(`${districtOf(s.player.place)} -> back to ${districtOf(pb.place)}`); arrivedAt = null; }
+      text = (await dbg(page))?.text ?? text;
+      continue;
+    }
+    const pos0 = s.player?.pos;
+    if (tough && pos0 && (s.player.xl ?? 1) <= 4 && avoided < 8 && !near) {
+      avoided++;
+      if (avoided === 1) { console.log(`   avoiding ${tough.name} (threat ${tough.threat}) at ${tough.d} tiles`); log.avoided.push(tough.name); }
+      // Out of its sight first (travel is refused with hostiles in view), then away.
+      if (avoided <= 6) {
+        const k = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${Math.sign(pos0.x - tough.x)},${Math.sign(pos0.y - tough.y)}`];
+        if (k && !occupied(pos0, k)) { await keys(k, 250); steps++; continue; }
+      }
+      // Still in view after backing off: travel is refused while it watches,
+      // so try once, then deal with it like any other foe.
+      if (avoided === 7) { await chooseEntrance(true); text = (await dbg(page))?.text ?? ''; continue; }
+    }
+    if (!tough && avoided && !hostile.length) avoided = 0;
+    // Hurt or outmatched with a hostile close: back off.
     const scary = near && near.threat >= 2 && (s.player.xl ?? 1) <= 3;
-    if (near && pos && (s.player.hp < s.player.hp_max * 0.5 || scary) && stall < 2) {
+    const pos = s.player?.pos;
+    // Turning away from an adjacent foe only gives it free hits (most are as
+    // fast as a crawler): back off while there is still a gap.
+    if (near && pos && near.d >= 2 && (hpFrac < 0.5 || scary) && stall < 2 && !/shallow water/.test(s.text.slice(-200))) {
       const sx = Math.sign(pos.x - near.x), sy = Math.sign(pos.y - near.y);
       const key = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${sx},${sy}`];
-      if (key) {
+      if (key && !occupied(pos, key)) {
         await keys(key, 250); steps++;
         const after = (await dbg(page))?.player?.time;
         stall = after === s.player.time ? stall + 1 : 0;
@@ -225,52 +407,54 @@ async function until(page, fn, timeout, label) {
         continue;
       }
     }
-    if (stall >= 2 || (s.map?.hostiles && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300)))) {
-      // Auto-fight/explore refuse (low health, no path, a stationary hostile
-      // in view): move by hand, as a player would.
-      await keys('hjklyubn'[Math.floor(Math.random() * 8)], 250);
-    } else if (s.map?.hostiles) await keys('Tab', 250);
+    // An adjacent foe: hit it by moving into it (auto-fight refuses when the
+    // crawler is badly hurt, and standing still only takes the blows).
+    const adj = hostile.find((m) => m.d === 1);
+    if (adj && pos) {
+      const key = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${Math.sign(adj.x - pos.x)},${Math.sign(adj.y - pos.y)}`];
+      if (key) { await keys(key, 250); steps++; mapSteps++; const a2 = (await dbg(page))?.player?.time; stall = a2 === s.player.time ? stall + 1 : 0; if (stall < 3) continue; }
+    }
+    if (stall >= 2 || (hostile.length && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300)))) {
+      const free = [...'hjklyubn'].filter((k) => !occupied(pos, k));
+      if (free.length) await keys(free[Math.floor(Math.random() * free.length)], 250);
+    } else if (hostile.length) {
+      // Auto-fight picks the nearest hostile, growths included: with one close
+      // by, close in on the real target by hand.
+      const still = (s.map?.monsters || []).some((m) => m.att === 0 && STILL.test(m.name) && m.d <= hostile[0].d);
+      const tk = pos && { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${Math.sign(hostile[0].x - pos.x)},${Math.sign(hostile[0].y - pos.y)}`];
+      await keys(still && tk ? tk : 'Tab', 250);
+    }
     else await keys('o', 500);
-    steps++;
+    steps++; mapSteps++;
+    if (steps % 20 === 0) lastSkills = await page.evaluate(() => (window.__rogueArchive?.adapter.debug.ui?.crawler?.pskills || []).concat(window.__rogueArchive?.adapter.debug.ui?.crawler?.cskills || []).map((x) => ({ n: x.name, r: x.r ?? Math.floor((x.l ?? 0) / 10), p: x.prog })).filter((x) => x.r > 0 || (x.p && !/^0\//.test(x.p))).map((x) => `${x.n} ${x.r} (${x.p})`)).catch(() => lastSkills);
     const after = (await dbg(page))?.player?.time;
     stall = after === s.player.time ? stall + 1 : 0;
     const t = (await dbg(page))?.text ?? '';
     const added = t !== text ? t.replace(text, '') : '';
-    if (added) { scan(added); text = t; }
+    if (added) { scan(added); text = t; log.kills += (added.match(/You (kill|destroy) /g) || []).length; }
     while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));
-    if (!uiChecked && seen.ach.size && !s.map?.hostiles) { await uiCheck(); text = (await dbg(page))?.text ?? text; continue; }
-    // Only while still inside: the newest safe-room message must be the
-    // arrival one, not a later "step out" (the log window slides, so diffing
-    // text is unreliable).
+    if (!uiChecked && seen.ach.size && !hostile.length) { await uiCheck(); text = (await dbg(page))?.text ?? text; continue; }
     const lastIn = t.lastIndexOf('You can open your reward boxes here');
     if (uiChecked && !boxOpened && lastIn >= 0 && lastIn > t.lastIndexOf('You step out of the safe room')
         && lastIn > t.lastIndexOf('only open inside a safe room')) {
       await openBox(true); text = (await dbg(page))?.text ?? text; continue; }
-    if (/Done exploring|explored|Nothing left to explore|Could not explore/.test(t.slice(-400))) {
-      // District passages and stairwells are '>' features. The level map's
-      // '>' cycles through the known ones; '.' travels there; '>' takes it.
-      // Cycle a varying number of times so runs take different routes.
-      await keys('X', 700);
-      const hops = 1 + (passages++ % 3);
-      for (let i = 0; i < hops; i++) await keys('>', 300);
-      await keys('.', 600);
-      for (let i = 0; i < 60 && (await dbg(page)).context !== 'map'; i++) await keys('Escape', 300);
-      for (let i = 0; i < 40; i++) {
-        const before = (await dbg(page)).player?.time;
-        await page.waitForTimeout(400);
-        if ((await dbg(page)).player?.time === before) break;
-      }
-      await keys('>', 1500);
-      if ((await dbg(page)).context !== 'map') await keys('y', 1200);
-      if ((await dbg(page)).context !== 'map') await keys('Escape');
-      const p = (await dbg(page)).player;
-      // Districts show "Floor N · Name" and no depth number.
-      const fl = Number(/Floor (\d+)/.exec(p.place || '')?.[1] || p.depth || depth);
-      if (p.place && !places.has(p.place)) { places.add(p.place); await shot('place' + places.size); }
-      if (fl > depth) depth = fl;
-      text = '';
+    const done = /Done exploring|explored|Nothing left to explore|Could not explore|Partly explored/.test(t.slice(-400));
+    // The same "explored" line again with nothing new since the last failed
+    // attempt: explore or fight first rather than retry the same travel.
+    if (((done && !hostile.length) || mapSteps > 600) && t !== lastEntranceFail) {
+      await chooseEntrance(mapSteps > 1200);
+      text = (await dbg(page))?.text ?? '';
     }
   }
+  const pf = dead ? lastP : ((await dbg(page))?.player ?? lastP);
+  const skNow = await page.evaluate(() => (window.__rogueArchive?.adapter.debug.ui?.crawler?.pskills || []).concat(window.__rogueArchive?.adapter.debug.ui?.crawler?.cskills || []).map((x) => ({ n: x.name, r: x.r ?? Math.floor((x.l ?? 0) / 10), p: x.prog })).filter((x) => x.r > 0 || (x.p && !/^0\//.test(x.p))).map((x) => `${x.n} ${x.r} (${x.p})`)).catch(() => []);
+  const sk = skNow.length ? skNow : lastSkills;
+  console.log(`   style ${STYLE}; route ${log.route.join(' => ') || '-'}`);
+  console.log(`   final: XL ${pf.xl}, HP ${pf.hp}/${pf.hp_max}, gold ${pf.gold}, place ${pf.place}; weapon ${log.weapon || '-'}; learned ${log.learned.join(', ') || '-'}`);
+  console.log(`   skills: ${sk.join(', ') || '-'}`);
+  console.log(`   avoided: ${log.avoided.join(', ') || '-'}; supplies used: ${log.uses.join(', ') || '-'}; kills ${log.kills}; descent ${log.descent ? JSON.stringify(log.descent) : 'no'}`);
+  if (dead) console.log('   cause of death: ' + (log.deathCause || 'see last messages'));
+  check('reached the Floor 1 stairwell and descended by ordinary play', log.descended, `districts ${[...dists].join(' | ')}`);
   console.log(`   retreated ${retreats} times, dismissed ${overlays} overlays, tried ${passages} passages`);
   console.log(`   played ${steps} steps, reached floor ${depth}, places: ${[...places].join(' | ')}, dead=${dead}`);
   console.log(`   achievements: ${[...seen.ach].join(' | ') || '-'}`);
@@ -281,6 +465,31 @@ async function until(page, fn, timeout, label) {
   check('a box was opened in a safe room during play', boxOpened);
 
   if (!uiChecked && !dead) await uiCheck();
+  // Death and restart: the start screen comes back, the dead crawler is not
+  // offered to continue, and a new one begins on Floor 1 from scratch.
+  if (dead) {
+    const launcher = page.locator('.dcss-launcher');
+    await launcher.waitFor({ timeout: 60000 }).catch(() => {});
+    check('death returns to the start screen', await launcher.isVisible().catch(() => false));
+    check('the dead crawler is not offered to continue', (await page.locator(`.dcss-launcher button[data-name="${name}"]`).count()) === 0);
+    await launcher.getByLabel('New character').fill(name + 'Two');
+    await launcher.getByRole('button', { name: 'Start' }).click();
+    await until(page, (x) => x.context && x.context !== 'launcher', 240000, 'restart');
+    for (let i = 0; i < 40; i++) {
+      const x = await dbg(page);
+      if (x?.context === 'map') break;
+      const title = await menuTitle();
+      const rows = frame().locator('.ui-popup .menu_contents li.selectable');
+      if (/Before the dungeon took you/.test(title) && await rows.count()) { await page.waitForTimeout(800); await tap(rows.nth(Number(process.env.OCC ?? 0) % (await rows.count()))); }
+      else if (/What were you good at/.test(title) && await rows.count()) await tap(rows.first());
+      else if (/more attribute points? \(a-e add/.test(title)) await keys('z', 700);
+      else if (/Enter or y: begin/.test(title)) await keys('y', 900);
+      else if (x?.context === 'more') await keys('Enter', 500);
+      await page.waitForTimeout(900);
+    }
+    const r = await until(page, (x) => x.context === 'map', 60000, 'restart map');
+    check('a new crawler starts fresh on Floor 1', /Floor 1/.test(r.player.place) && r.player.xl === 1 && r.player.turn < 50, `${r.player.place} XL ${r.player.xl} turn ${r.player.turn}`);
+  }
   check('no page errors', errors.length === 0, errors.join(' / ').slice(0, 300));
   await browser.close();
   const bad = results.filter((r) => !r[1]).length;

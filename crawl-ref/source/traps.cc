@@ -1115,6 +1115,11 @@ level_id generic_shaft_dest(level_id place)
 */
 int trap_rate_for_place()
 {
+    // Crawler-world maps: no ambient 'malevolent force' teleports. They move
+    // the crawler away from where a passage set them down for no cause in
+    // play; real, placed traps still work.
+    if (dce_world_map(level_id::current()) >= 0)
+        return 0;
     if (player_in_branch(BRANCH_TEMPLE)
         || (!player_in_connected_branch()
             && !player_in_branch(BRANCH_PANDEMONIUM))

@@ -128,6 +128,8 @@ struct dce_raw_place_guard
 void dce_world_place_links();
 bool dce_passage_at(const coord_def &p);
 string dce_world_links_here();
+string dce_arrival_report(bool verbose = false);
+void dce_world_shape_arrival();
 bool dce_descent_at(const coord_def &p);
 bool dce_descent_sealed(const coord_def &p);
 int dce_passage_kind(const coord_def &p);

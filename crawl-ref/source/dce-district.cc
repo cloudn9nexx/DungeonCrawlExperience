@@ -21,6 +21,9 @@
 #include "AppHdr.h"
 
 #include "dsystem.h"
+#include "mon-book.h"
+#include "mon-info.h"
+#include "mon-explode.h"
 
 #include <algorithm>
 
@@ -498,9 +501,41 @@ static bool _intro_ok(monster_type mt, int hd_cap, int map)
     return dmg <= 4 + 2 * map;
 }
 
+// A mobile creature with venom, a death charge or a shock: on the map the
+// crawler is dropped into, these give way to the district's other creatures
+// (at generation, wandering spawns and replenishment alike); the district's
+// other maps keep them.
+static bool _arrival_hunter(monster_type mt)
+{
+    if (mons_class_is_stationary(mt))
+        return false;
+    if (mon_explodes_on_death(mt))
+        return true;
+    const monsterentry *me = get_monster_data(mt);
+    if (!me)
+        return false;
+    for (const mon_attack_def &a : me->attack)
+        if (a.flavour == AF_POISON || a.flavour == AF_POISON_STRONG
+            || a.flavour == AF_POISON_PARALYSE || a.flavour == AF_ELEC)
+        {
+            return true;
+        }
+    for (const mon_spell_slot &slot : get_unique_spells(monster_info(mt)))
+        for (spell_type sp : { SPELL_ELECTRICAL_BOLT, SPELL_LIGHTNING_BOLT,
+                               SPELL_SHOCK, SPELL_CHAIN_LIGHTNING,
+                               SPELL_ARCJOLT, SPELL_SPIT_POISON,
+                               SPELL_POISON_ARROW, SPELL_STING })
+        {
+            if (slot.spell == sp)
+                return true;
+        }
+    return false;
+}
+
 static monster_type _pick_from(const district_def &d, const level_id &lid,
                                monster_type kind)
 {
+    const bool arrival_map = dce_world_map(lid) == 0;
     // Maps near a floor's landing points are the gentlest: weaker half
     // weighted up.
     const bool first = _tier(lid) == 0;
@@ -515,6 +550,8 @@ static monster_type _pick_from(const district_def &d, const level_id &lid,
     for (size_t i = 0; i < d.pop.size(); ++i)
     {
         if (!_pickable(d.pop[i].first, kind))
+            continue;
+        if (arrival_map && _arrival_hunter(d.pop[i].first))
             continue;
         if (!pass && intro
             && !_intro_ok(d.pop[i].first, max_hd, _tier(lid)))

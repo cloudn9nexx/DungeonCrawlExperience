@@ -37,6 +37,13 @@
 #include "message.h"
 #include "act-iter.h"
 #include "monster.h"
+#include "mon-explode.h"
+#include "mon-death.h"
+#include "items.h"
+#include "makeitem.h"
+#include "item-prop.h"
+#include "los.h"
+#include "mgen-data.h"
 #include "mon-place.h"
 #include "mon-util.h"
 #include "player.h"
@@ -50,10 +57,9 @@
 #define ARRIVE_KEY      "dce_arrive"         // entrance key to arrive at
 #define START_LINK      "S"                  // the crawler's arrival shaft
 
-static void _quiet_arrival(const coord_def &shaft);
 // Major floors open to play in this build. Stairwells to later floors are
 // generated and found, but sealed.
-#define OPEN_FLOORS     1
+#define OPEN_FLOORS     2
 #define KNOWN_KEY       "dce_known_links"    // link keys seen or used
 #define LVL_LINKS       "dce_links"          // env: entrance key -> position
 
@@ -270,7 +276,10 @@ void dce_world_create()
         if (f == 1)
         {
             pool.resize(min<size_t>(pool.size(), 4));
-            pool.insert(pool.begin() + random2(pool.size() + 1), "scrapyard");
+            // The crawler lands in one of the floor's own wild districts
+            // (pool[0]); the scrapyard's drones and shredders are Floor 2-3
+            // ground, so it is always at least one passage on.
+            pool.insert(pool.begin() + 1 + random2(pool.size()), "scrapyard");
             pool.insert(pool.begin() + 1 + random2(pool.size()), "settlement");
         }
         stable_partition(pool.begin(), pool.end(), [&](const string &d)
@@ -335,8 +344,12 @@ void dce_world_create()
                 links.push_back({ dmaps[k][2], dmaps[k][0],
                                   _terrain_link(pool[k], pool[k]) });
             // The neighborhood boss holds one map of its district; the
-            // district's other maps are ways around it.
-            maps[dmaps[k][random2(nm)]].flags |= WMAP_BOSS;
+            // district's other maps are ways around it. Never the map the
+            // crawler is dropped into: its boss is one passage on.
+            int boss_at = random2(nm);
+            if (dmaps[k][boss_at] == 0 && nm > 1)
+                boss_at = nm - 1;
+            maps[dmaps[k][boss_at]].flags |= WMAP_BOSS;
         }
 
         // District network: a random spanning tree over neighbouring
@@ -616,6 +629,49 @@ static bool _entrance_spot_ok(const coord_def &c)
            && env.igrid(c) == NON_ITEM;
 }
 
+// Cells a crawler can walk on: open ground, shallow water, doors (not lava
+// or deep water).
+static bool _crawler_walkable(const coord_def &c)
+{
+    const dungeon_feature_type f = env.grid(c);
+    if (feat_is_door(f))
+        return true;
+    return !feat_is_solid(f) && f != DNGN_DEEP_WATER && !feat_is_lava(f);
+}
+
+// The level's largest region of crawler-walkable cells.
+static void _largest_walkable_region(FixedArray<bool, GXM, GYM> &best)
+{
+    FixedArray<int, GXM, GYM> zone(0);
+    int next = 0, best_zone = 0, best_size = 0;
+    for (rectangle_iterator ri(1); ri; ++ri)
+    {
+        if (zone(*ri) || !_crawler_walkable(*ri))
+            continue;
+        ++next;
+        int size = 0;
+        queue<coord_def> q;
+        q.push(*ri);
+        zone(*ri) = next;
+        while (!q.empty())
+        {
+            const coord_def c = q.front();
+            q.pop();
+            ++size;
+            for (adjacent_iterator ai(c); ai; ++ai)
+                if (in_bounds(*ai) && !zone(*ai) && _crawler_walkable(*ai))
+                {
+                    zone(*ai) = next;
+                    q.push(*ai);
+                }
+        }
+        if (size > best_size)
+            best_size = size, best_zone = next;
+    }
+    for (rectangle_iterator ri(0); ri; ++ri)
+        best(*ri) = best_zone && zone(*ri) == best_zone;
+}
+
 /// Called while a world map is generated: turns the builder's stairs into
 /// the map's own entrances (and nothing else).
 void dce_world_place_links()
@@ -645,14 +701,19 @@ void dce_world_place_links()
     if (m == 0)
         need.emplace(need.begin(), string(START_LINK), DNGN_STONE_ARCH);
 
-    // The builder's stairs and hatches are connected to the whole level:
-    // reuse their spots, spread apart.
+    // The builder's stairs and hatches are connected to the whole level,
+    // but its connectivity counts lava and deep water as passable: only the
+    // spots a crawler can walk between (the level's largest walkable
+    // region) are reused, spread apart.
+    FixedArray<bool, GXM, GYM> walk_region(false);
+    _largest_walkable_region(walk_region);
     vector<coord_def> spots;
     for (rectangle_iterator ri(1); ri; ++ri)
     {
         const dungeon_feature_type f = env.grid(*ri);
-        if (feat_is_stone_stair(f) || f == DNGN_ESCAPE_HATCH_DOWN
-            || f == DNGN_ESCAPE_HATCH_UP)
+        if ((feat_is_stone_stair(f) || f == DNGN_ESCAPE_HATCH_DOWN
+             || f == DNGN_ESCAPE_HATCH_UP)
+            && walk_region(*ri))
         {
             spots.push_back(*ri);
         }
@@ -691,7 +752,7 @@ void dce_world_place_links()
         else
         {
             for (rectangle_iterator ri(1); ri; ++ri)
-                if (_entrance_spot_ok(*ri))
+                if (_entrance_spot_ok(*ri) && walk_region(*ri))
                     extra.push_back(*ri);
         }
         shuffle_array(extra);
@@ -721,9 +782,15 @@ void dce_world_place_links()
         chosen.push_back(spots[best]);
         spots.erase(spots.begin() + best);
     }
-    for (const coord_def &c : spots)
-        if (feat_is_stair(env.grid(c)) || feat_is_escape_hatch(env.grid(c)))
-            env.grid(c) = DNGN_FLOOR;
+    // Every other builder stair or hatch goes, inside the walkable region or
+    // not: native stairs would bypass the world's own connections.
+    const set<coord_def> keep(chosen.begin(), chosen.end());
+    for (rectangle_iterator ri(1); ri; ++ri)
+        if (!keep.count(*ri)
+            && (feat_is_stone_stair(env.grid(*ri)) || feat_is_escape_hatch(env.grid(*ri))))
+        {
+            env.grid(*ri) = DNGN_FLOOR;
+        }
 
     CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
     for (size_t i = 0; i < chosen.size(); ++i)
@@ -731,48 +798,629 @@ void dce_world_place_links()
         env.grid(chosen[i]) = need[i].second;
         pos[need[i].first] = _pos_code(chosen[i]);
     }
-    // The shaft drops the crawler into a quiet corner: hostile locals near it
-    // are moved elsewhere on the map (they are still around), so the first
-    // turns are for getting bearings, not a fight with bare hands.
-    if (m == 0 && pos.exists(START_LINK))
-        _quiet_arrival(_pos_decode(pos[START_LINK].get_int()));
     dce_district_encounters();
     dce_mark_owned_goods();
 }
 
-static void _quiet_arrival(const coord_def &shaft)
+// ---------------------------------------------------------------------------
+// The arrival zone. The crawler lands with whatever they had on Earth, so the
+// first map is checked against the entrance requirements by real paths from
+// the shaft, not straight-line distance:
+//  * no elite or boss within the first 30 actions' walk (plus what the
+//    crawler could see from there), nor able to reach the shaft that fast;
+//  * no venomous, explosive or electrical signature threat there either;
+//  * at most two ordinary level 1-2 hostiles in sight of the shaft;
+//  * an ordinary weapon reachable within 30 steps without passing a hostile;
+//  * a way from the shaft to a passage that skirts the opening encounter.
+// Creatures that break a rule are moved, awake or asleep as they were, to a
+// far part of the same map: the district keeps its population and its danger.
+// ---------------------------------------------------------------------------
+#define ARRIVAL_ACTIONS 30
+#define ARRIVAL_SIGHT   LOS_DEFAULT_RANGE
+
+static bool _arrival_walkable(const coord_def &c)
 {
-    const int QUIET = 9;      // nothing hostile this close
-    const int DEN = 20;       // venomous hunters keep at least this far off
-    vector<coord_def> far;
-    for (rectangle_iterator ri(1); ri; ++ri)
-        if (grid_distance(*ri, shaft) > QUIET + 3 && env.grid(*ri) == DNGN_FLOOR)
-            far.push_back(*ri);
-    shuffle_array(far);
-    for (monster_iterator mi; mi; ++mi)
+    return _crawler_walkable(c);
+}
+
+// Walking distance from the shaft; blocked cells are skipped. -1: unreachable.
+static void _arrival_paths(const coord_def &from, const set<coord_def> &blocked,
+                           map<coord_def, int> &dist)
+{
+    dist.clear();
+    queue<coord_def> q;
+    dist[from] = 0;
+    q.push(from);
+    while (!q.empty())
     {
-        monster &mons = **mi;
-        if (mons.attitude != ATT_HOSTILE || dce_boss_rank(mons))
-            continue;
-        // Nobody noticed the crawler drop in: the locals are resting.
-        mons.behaviour = BEH_SLEEP;
-        const bool venomous = mons_genus(mons.type) == MONS_ADDER
-                              || mons.type == MONS_BLACK_MAMBA;
-        const int keep = venomous ? DEN : QUIET;
-        if (grid_distance(mons.pos(), shaft) > keep)
-            continue;
-        for (size_t i = 0; i < far.size(); ++i)
+        const coord_def c = q.front();
+        q.pop();
+        for (adjacent_iterator ai(c); ai; ++ai)
         {
-            if (actor_at(far[i]) || !monster_habitable_grid(&mons, far[i])
-                || grid_distance(far[i], shaft) <= keep)
+            if (!in_bounds(*ai) || dist.count(*ai) || blocked.count(*ai)
+                || !_arrival_walkable(*ai))
             {
                 continue;
             }
-            mons.move_to(far[i], MV_INTERNAL);
-            far.erase(far.begin() + i);
+            dist[*ai] = dist[c] + 1;
+            q.push(*ai);
+        }
+    }
+}
+
+static int _path_to(const map<coord_def, int> &dist, const coord_def &c)
+{
+    auto it = dist.find(c);
+    if (it != dist.end())
+        return it->second;
+    // A swimmer or flier off the walkable grid: the nearest walkable cell.
+    int best = -1;
+    for (adjacent_iterator ai(c); ai; ++ai)
+    {
+        auto jt = dist.find(*ai);
+        if (jt != dist.end() && (best < 0 || jt->second + 1 < best))
+            best = jt->second + 1;
+    }
+    return best;
+}
+
+static bool _arrival_signature(const monster &mons)
+{
+    if (mon_explodes_on_death(mons.type))
+        return true;
+    for (int i = 0; i < MAX_NUM_ATTACKS; ++i)
+    {
+        const attack_flavour af = mons_attack_spec(mons, i).flavour;
+        if (af == AF_POISON || af == AF_POISON_STRONG
+            || af == AF_POISON_PARALYSE || af == AF_ELEC)
+        {
+            return true;
+        }
+    }
+    for (spell_type sp : { SPELL_ELECTRICAL_BOLT, SPELL_LIGHTNING_BOLT,
+                           SPELL_SHOCK, SPELL_CHAIN_LIGHTNING, SPELL_ARCJOLT,
+                           SPELL_SPIT_POISON, SPELL_POISON_ARROW, SPELL_STING })
+    {
+        if (mons.has_spell(sp))
+            return true;
+    }
+    return false;
+}
+
+static bool _arrival_elite(const monster &mons)
+{
+    return dce_boss_rank(mons) > 0 || mons_is_unique(mons.type)
+           || mons.get_experience_level() >= 5;
+}
+
+static bool _arrival_watcher(const monster &mons)
+{
+    if (mons_class_is_firewood(mons.type))
+        return false;
+    if (!_arrival_elite(mons) && !_arrival_signature(mons))
+        return false;
+    // A growth that only bursts when struck watches nothing.
+    return !mons.is_stationary() || mons.has_spells();
+}
+
+// Too dangerous to meet in the opening: the crawler could walk into its sight
+// within the first actions, or it (awake) could cover the way to the shaft.
+static bool _arrival_too_close(const monster &mons, int path)
+{
+    if (path < 0)
+        return false;
+    if (path <= ARRIVAL_ACTIONS + ARRIVAL_SIGHT)
+        return true;
+    const bool awake = mons.behaviour != BEH_SLEEP;
+    const int speed = max(1, mons.speed);
+    return awake && path * BASELINE_DELAY / speed <= ARRIVAL_ACTIONS;
+}
+
+namespace
+{
+    struct arrival_state
+    {
+        coord_def shaft;
+        map<coord_def, int> dist;
+        vector<monster *> crowding;     // must move elsewhere
+        vector<monster *> opening;      // the initial visible group
+        int weapon = -1;                // path to the nearest safe weapon
+        coord_def weapon_at;
+        bool escape = false;
+        bool unwatched = false;         // a way out not in sight of a threat
+        vector<coord_def> way_out;      // shortest way to a passage
+        int elite_near = 0, signature_near = 0, visible = 0, visible_bad = 0;
+    };
+}
+
+// A threat that can see a cell and act on it from there: elites and signature
+// threats that move or shoot (an explosive growth is only a danger if struck).
+static bool _arrival_watcher(const monster &mons);
+
+// The passage entrances of the arrival map.
+static vector<coord_def> _arrival_exits()
+{
+    vector<coord_def> out;
+    if (!env.properties.exists(LVL_LINKS))
+        return out;
+    const CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
+    for (const auto &e : pos)
+        if (e.first != START_LINK)
+            out.push_back(_pos_decode(e.second.get_int()));
+    return out;
+}
+
+static bool _arrival_sees(const coord_def &from, const coord_def &c)
+{
+    return grid_distance(from, c) <= ARRIVAL_SIGHT
+           && cell_see_cell_nocache(from, c);
+}
+
+static bool _arrival_watches(const monster &mons, const coord_def &c)
+{
+    return _arrival_sees(mons.pos(), c);
+}
+
+// Walking paths from the shaft that need no fight: nothing hostile on or next
+// to the way, and no elite or signature threat watching it.
+static void _arrival_safe_paths(const arrival_state &st,
+                                map<coord_def, int> &safe)
+{
+    set<coord_def> blocked;
+    for (monster_iterator mi; mi; ++mi)
+    {
+        if (mi->attitude != ATT_HOSTILE)
+            continue;
+        if (!mons_class_is_firewood(mi->type))
+            for (radius_iterator ri(mi->pos(), 1, C_SQUARE); ri; ++ri)
+                blocked.insert(*ri);
+        if (_arrival_watcher(**mi))
+            for (radius_iterator ri(mi->pos(), ARRIVAL_SIGHT, C_SQUARE); ri; ++ri)
+                if (_arrival_watches(**mi, *ri))
+                    blocked.insert(*ri);
+    }
+    blocked.erase(st.shaft);
+    _arrival_paths(st.shaft, blocked, safe);
+}
+
+static void _arrival_way_out(arrival_state &st);
+
+// On a compact map (no cell past the 30-action walk plus sight), a sleeping
+// threat still counts as avoidable if the crawler cannot reach it within 30
+// actions and it can see neither the shaft nor the shortest way out.
+static bool _arrival_avoidable(const monster &mons, const coord_def &at,
+                               int path, const arrival_state &st)
+{
+    if (path <= ARRIVAL_ACTIONS || mons.behaviour != BEH_SLEEP)
+        return false;
+    if (_arrival_sees(at, st.shaft))
+        return false;
+    for (const coord_def &w : st.way_out)
+        if (_arrival_sees(at, w))
+            return false;
+    return true;
+}
+
+static void _arrival_measure(arrival_state &st)
+{
+    _arrival_paths(st.shaft, {}, st.dist);
+    _arrival_way_out(st);
+    st.crowding.clear();
+    st.opening.clear();
+    st.elite_near = st.signature_near = st.visible = st.visible_bad = 0;
+
+    vector<monster *> seen;
+    for (monster_iterator mi; mi; ++mi)
+    {
+        monster &mons = **mi;
+        if (mons.attitude != ATT_HOSTILE)
+            continue;
+        // Explosive growths count even though they never move.
+        const bool sig = _arrival_signature(mons);
+        if (mons_class_is_firewood(mons.type) && !sig)
+            continue;
+        const int path = _path_to(st.dist, mons.pos());
+        const bool elite = _arrival_elite(mons);
+        if ((elite || sig) && _arrival_too_close(mons, path)
+            && !_arrival_avoidable(mons, mons.pos(), path, st))
+        {
+            (elite ? st.elite_near : st.signature_near)++;
+            st.crowding.push_back(&mons);
+            continue;
+        }
+        if (!mons.is_stationary()
+            && grid_distance(mons.pos(), st.shaft) <= ARRIVAL_SIGHT
+            && cell_see_cell_nocache(st.shaft, mons.pos()))
+        {
+            seen.push_back(&mons);
+        }
+    }
+    // Weakest first: those are the ones allowed to stay in sight.
+    sort(seen.begin(), seen.end(), [&](monster *a, monster *b) {
+        return a->get_experience_level() < b->get_experience_level();
+    });
+    st.visible = seen.size();
+    for (monster *m : seen)
+    {
+        if (m->get_experience_level() > 2 || st.opening.size() >= 2)
+        {
+            st.visible_bad++;
+            st.crowding.push_back(m);
+        }
+        else
+            st.opening.push_back(m);
+    }
+
+    map<coord_def, int> safe;
+    _arrival_safe_paths(st, safe);
+    st.weapon = -1;
+    for (int i = 0; i < MAX_ITEMS; ++i)
+    {
+        const item_def &it = env.item[i];
+        if (!it.defined() || it.base_type != OBJ_WEAPONS || is_range_weapon(it)
+            || !in_bounds(it.pos))
+        {
+            continue;
+        }
+        // One the crawler can see from where they land: an opportunity they
+        // know about, not one hidden round a corner.
+        auto p = safe.find(it.pos);
+        if (p != safe.end() && p->second <= ARRIVAL_ACTIONS
+            && _arrival_sees(st.shaft, it.pos)
+            && (st.weapon < 0 || p->second < st.weapon))
+        {
+            st.weapon = p->second;
+            st.weapon_at = it.pos;
+        }
+    }
+
+    // Around the opening encounter: two tiles' berth, to any passage.
+    set<coord_def> berth;
+    for (monster *m : st.opening)
+        for (radius_iterator ri(m->pos(), 2, C_SQUARE); ri; ++ri)
+            berth.insert(*ri);
+    berth.erase(st.shaft);
+    map<coord_def, int> around;
+    _arrival_paths(st.shaft, berth, around);
+    st.escape = false;
+    if (env.properties.exists(LVL_LINKS))
+    {
+        const CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
+        for (const auto &e : pos)
+            if (e.first != START_LINK
+                && around.count(_pos_decode(e.second.get_int())))
+            {
+                st.escape = true;
+            }
+    }
+
+    // A way out of the arrival map that no elite or signature threat can see:
+    // meeting one is then the crawler's choice.
+    set<coord_def> watched;
+    for (monster_iterator mi; mi; ++mi)
+        if (mi->attitude == ATT_HOSTILE && _arrival_watcher(**mi))
+            for (radius_iterator ri(mi->pos(), ARRIVAL_SIGHT, C_SQUARE); ri; ++ri)
+                if (_arrival_watches(**mi, *ri))
+                    watched.insert(*ri);
+    watched.erase(st.shaft);
+    map<coord_def, int> quiet;
+    _arrival_paths(st.shaft, watched, quiet);
+    st.unwatched = false;
+    for (const coord_def &x : _arrival_exits())
+        if (quiet.count(x))
+            st.unwatched = true;
+}
+
+// The shortest way from the shaft to a passage, for moving threats off it.
+static void _arrival_way_out(arrival_state &st)
+{
+    st.way_out.clear();
+    coord_def best;
+    int best_d = INT_MAX;
+    for (const coord_def &x : _arrival_exits())
+    {
+        auto it = st.dist.find(x);
+        if (it != st.dist.end() && it->second < best_d)
+            best_d = it->second, best = x;
+    }
+    if (best_d < INT_MAX)
+    {
+        coord_def c = best;
+        st.way_out.push_back(c);
+        while (c != st.shaft)
+        {
+            coord_def next = c;
+            for (adjacent_iterator ai(c); ai; ++ai)
+            {
+                auto it = st.dist.find(*ai);
+                if (it != st.dist.end() && it->second < st.dist[next])
+                    next = *ai;
+            }
+            if (next == c)
+                break;
+            c = next;
+            st.way_out.push_back(c);
+        }
+    }
+}
+
+static bool _arrival_relocate(monster &mons, const arrival_state &st,
+                              const vector<coord_def> *keep_clear = nullptr)
+{
+    vector<coord_def> spots;
+    for (const auto &p : st.dist)
+    {
+        if (keep_clear)
+        {
+            bool near_way = false;
+            for (const coord_def &w : *keep_clear)
+                if (grid_distance(w, p.first) <= ARRIVAL_SIGHT + 1)
+                {
+                    near_way = true;
+                    break;
+                }
+            if (near_way)
+                continue;
+        }
+        if (p.second <= ARRIVAL_ACTIONS + ARRIVAL_SIGHT + 1
+            || actor_at(p.first) || !monster_habitable_grid(&mons, p.first)
+            || cell_see_cell_nocache(st.shaft, p.first)
+            || feat_is_door(env.grid(p.first)))
+        {
+            continue;
+        }
+        if (mons.behaviour != BEH_SLEEP
+            && p.second * BASELINE_DELAY / max(1, mons.speed)
+               <= ARRIVAL_ACTIONS)
+        {
+            continue;
+        }
+        spots.push_back(p.first);
+    }
+    // A compact map has no such distant cells: a sleeping threat may stay
+    // past the 30-action walk where it sees neither the shaft nor the way out.
+    if (spots.empty() && mons.behaviour == BEH_SLEEP)
+    {
+        for (const auto &p : st.dist)
+        {
+            if (p.second <= ARRIVAL_ACTIONS || actor_at(p.first)
+                || !monster_habitable_grid(&mons, p.first)
+                || feat_is_door(env.grid(p.first)))
+            {
+                continue;
+            }
+            if (_arrival_avoidable(mons, p.first, p.second, st))
+                spots.push_back(p.first);
+        }
+    }
+    if (spots.empty())
+        return false;
+    mons.move_to(spots[random2(spots.size())], MV_INTERNAL);
+    return true;
+}
+
+static vector<coord_def> _arrival_weapon_spots(const arrival_state &st)
+{
+    // The same "without a fight" paths the check uses.
+    map<coord_def, int> safe;
+    _arrival_safe_paths(st, safe);
+    auto ok = [](const coord_def &c) {
+        const dungeon_feature_type f = env.grid(c);
+        return feat_has_solid_floor(f) && !feat_is_stair(f) && !feat_is_door(f)
+               && !feat_is_trap(f) && f != DNGN_STONE_ARCH && !actor_at(c);
+    };
+    vector<coord_def> spots;
+    for (const auto &p : safe)
+        if (p.second >= 3 && p.second <= ARRIVAL_SIGHT && ok(p.first)
+            && _arrival_sees(st.shaft, p.first))
+        {
+            spots.push_back(p.first);
+        }
+    if (spots.empty())
+        for (const auto &p : safe)
+            if (p.second >= 1 && p.second <= ARRIVAL_ACTIONS && ok(p.first)
+                && _arrival_sees(st.shaft, p.first))
+            {
+                spots.push_back(p.first);
+            }
+    return spots;
+}
+
+static void _arrival_place_weapon(const arrival_state &st)
+{
+    const vector<coord_def> spots = _arrival_weapon_spots(st);
+    if (spots.empty())
+        return;
+    // Ordinary debris of the levels above: nothing enchanted or branded.
+    static const weapon_type kinds[] = { WPN_CLUB, WPN_DAGGER, WPN_HAND_AXE,
+                                         WPN_SPEAR, WPN_SHORT_SWORD,
+                                         WPN_WHIP };
+    int idx = items(false, OBJ_WEAPONS, RANDOM_ELEMENT(kinds), 0, SPWPN_NORMAL);
+    if (idx == NON_ITEM)
+        return;
+    item_def &it = env.item[idx];
+    it.plus = 0;
+    move_item_to_grid(&idx, spots[random2(spots.size())]);
+}
+
+// A hunter with venom, a charge or a shock can find a crawler anywhere on the
+// map the moment exploration reaches it, and outrun them: on the arrival map
+// such mobile signature threats give way to other members of the district's
+// own population. The district keeps them on its other maps.
+static void _arrival_swap_hunters()
+{
+    const level_id here = level_id::current();
+    vector<monster *> hunters;
+    for (monster_iterator mi; mi; ++mi)
+        if (mi->attitude == ATT_HOSTILE && !mi->is_stationary()
+            && _arrival_signature(**mi) && !_arrival_elite(**mi))
+        {
+            hunters.push_back(*mi);
+        }
+    for (monster *m : hunters)
+    {
+        const coord_def at = m->pos();
+        const beh_type beh = m->behaviour == BEH_SLEEP ? BEH_SLEEP : BEH_HOSTILE;
+        const string was = m->name(DESC_PLAIN, true);
+        monster_die(*m, KILL_RESET, NON_MONSTER, true);
+        for (int tries = 0; tries < 12; ++tries)
+        {
+            const monster_type mt = dce_district_pick(here, RANDOM_MOBILE_MONSTER);
+            if (mt == MONS_NO_MONSTER || !monster_habitable_grid(mt, at))
+                continue;
+            mgen_data mg(mt);
+            mg.pos = at;
+            mg.proximity = PROX_ANYWHERE;
+            mg.behaviour = beh;
+            mg.flags |= MG_FORCE_PLACE;
+            monster *r = place_monster(mg, true);
+            if (!r)
+                continue;
+            if (_arrival_signature(*r) || _arrival_elite(*r))
+            {
+                monster_die(*r, KILL_RESET, NON_MONSTER, true);
+                continue;
+            }
+            dprf("dce arrival: %s at %d,%d became %s", was.c_str(), at.x, at.y,
+                 r->name(DESC_PLAIN, true).c_str());
             break;
         }
     }
+}
+
+static void _shape_arrival(const coord_def &shaft)
+{
+    arrival_state st;
+    st.shaft = shaft;
+    _arrival_swap_hunters();
+    for (int pass = 0; pass < 3; ++pass)
+    {
+        _arrival_measure(st);
+        bool moved = false;
+        for (monster *m : st.crowding)
+            moved |= _arrival_relocate(*m, st);
+        // The opening group must leave a way round it; if not, it moves too.
+        if (!st.escape)
+            for (monster *m : st.opening)
+                moved |= _arrival_relocate(*m, st);
+        if (!moved)
+            break;
+    }
+    // Leaving must be possible without being seen by a threat: the ones that
+    // watch the shortest way out move to where they do not.
+    for (int pass = 0; pass < 4; ++pass)
+    {
+        _arrival_measure(st);
+        if (st.unwatched || st.way_out.empty())
+            break;
+        bool moved = false;
+        for (monster_iterator mi; mi; ++mi)
+        {
+            if (mi->attitude != ATT_HOSTILE || !_arrival_watcher(**mi))
+                continue;
+            for (const coord_def &w : st.way_out)
+                if (_arrival_watches(**mi, w))
+                {
+                    moved |= _arrival_relocate(**mi, st, &st.way_out);
+                    break;
+                }
+        }
+        if (!moved)
+            break;
+    }
+    _arrival_measure(st);
+    // The opening group may be in sight, but not crowding the shaft so close
+    // that no weapon can be reached without a fight.
+    if (st.weapon < 0 && _arrival_weapon_spots(st).empty())
+    {
+        for (monster_iterator mi; mi; ++mi)
+            if (mi->attitude == ATT_HOSTILE
+                && !mons_class_is_firewood(mi->type)
+                && grid_distance(mi->pos(), shaft) <= 2)
+            {
+                _arrival_relocate(**mi, st);
+            }
+        _arrival_measure(st);
+    }
+    if (st.weapon < 0)
+        _arrival_place_weapon(st);
+}
+
+/// Called once a world map's monsters and items are all in place (dungeon.cc
+/// _build_dungeon_level): the arrival map is checked against the entrance
+/// requirements and adjusted.
+void dce_world_shape_arrival()
+{
+    if (dce_world_map(level_id::current()) != 0
+        || !env.properties.exists(LVL_LINKS))
+    {
+        return;
+    }
+    const CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
+    if (pos.exists(START_LINK))
+        _shape_arrival(_pos_decode(pos[START_LINK].get_int()));
+}
+
+string dce_arrival_report(bool verbose)
+{
+    if (dce_world_map(level_id::current()) != 0
+        || !env.properties.exists(LVL_LINKS))
+    {
+        return "";
+    }
+    const CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
+    if (!pos.exists(START_LINK))
+        return "";
+    arrival_state st;
+    st.shaft = _pos_decode(pos[START_LINK].get_int());
+    _arrival_measure(st);
+    if (verbose)
+    {
+        int spots = 0;
+        for (const auto &p : st.dist)
+            if (p.second > ARRIVAL_ACTIONS + ARRIVAL_SIGHT + 1)
+                spots++;
+        int weapons = 0;
+        for (int i = 0; i < MAX_ITEMS; ++i)
+            if (env.item[i].defined() && env.item[i].base_type == OBJ_WEAPONS
+                && in_bounds(env.item[i].pos))
+            {
+                weapons++;
+            }
+        mprf("PT: O cells %d, far %d, weapon spots %d, weapons on map %d, opening %d",
+             (int)st.dist.size(), spots, (int)_arrival_weapon_spots(st).size(),
+             weapons, (int)st.opening.size());
+        for (monster *m : st.opening)
+            mprf("PT: O opening %s at %d,%d", m->name(DESC_PLAIN, true).c_str(),
+                 m->pos().x, m->pos().y);
+        for (int i = 0; i < MAX_ITEMS; ++i)
+            if (env.item[i].defined() && env.item[i].base_type == OBJ_WEAPONS
+                && in_bounds(env.item[i].pos))
+            {
+                mprf("PT: O weapon %s at %d,%d path %d", env.item[i].name(DESC_PLAIN).c_str(),
+                     env.item[i].pos.x, env.item[i].pos.y,
+                     _path_to(st.dist, env.item[i].pos));
+            }
+        for (adjacent_iterator ai(st.shaft); ai; ++ai)
+            mprf("PT: O around %d,%d: %s", ai->x, ai->y,
+                 dungeon_feature_name(env.grid(*ai)));
+        for (monster *m : st.crowding)
+            mprf("PT: O %s path %d speed %d %s at %d,%d", m->name(DESC_PLAIN, true).c_str(),
+                 _path_to(st.dist, m->pos()), m->speed,
+                 m->behaviour == BEH_SLEEP ? "asleep" : "awake", m->pos().x, m->pos().y);
+    }
+    int hostile = 0, awake = 0, hunters = 0;
+    for (monster_iterator mi; mi; ++mi)
+        if (mi->attitude == ATT_HOSTILE && !mons_class_is_firewood(mi->type))
+        {
+            hostile++, awake += mi->behaviour != BEH_SLEEP;
+            hunters += !mi->is_stationary() && _arrival_signature(**mi)
+                       && !_arrival_elite(**mi);
+        }
+    return make_stringf("e=%d s=%d v=%d vb=%d w=%d x=%d u=%d m=%d h=%d a=%d",
+                        st.elite_near, st.signature_near, st.visible,
+                        st.visible_bad, st.weapon, st.escape ? 1 : 0,
+                        st.unwatched ? 1 : 0, hunters, hostile, awake);
 }
 
 static string _link_at(const coord_def &p)
@@ -824,8 +1472,8 @@ bool dce_descent_sealed(const coord_def &p)
     if (dce_map_floor(b) <= OPEN_FLOORS)
         return false;
     mprf(MSGCH_GOD, "<lightcyan>[SYSTEM]</lightcyan> Stairwell to Floor %d "
-         "registered. Access is sealed for this season. Floor 1 is all "
-         "there is, crawler; make it count.", dce_map_floor(b));
+         "registered. Access is sealed for this season; the floor you "
+         "are on is all there is, crawler. Make it count.", dce_map_floor(b));
     return true;
 }
 

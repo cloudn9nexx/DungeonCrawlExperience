@@ -802,6 +802,10 @@ bool skills_being_trained()
 // If not, go to the skill menu and return true.
 bool check_selected_skills()
 {
+    // Crawler survivors learn by doing: there is no native training
+    // selection to ask about (on load, potions or levelling).
+    if (dce_use_based_skills())
+        return false;
     if (skills_being_trained())
         return false;
     if (!trainable_skills())

@@ -1817,6 +1817,12 @@ LUAFN(dgn_dce_links_here)
     return 1;
 }
 
+LUAFN(dgn_dce_arrival_report)
+{
+    lua_pushstring(ls, dce_arrival_report(lua_toboolean(ls, 1)).c_str());
+    return 1;
+}
+
 // Crawler skills, for tests: rank, practice text; set a permanent rank
 // (setup only), and faction reputation.
 LUAFN(dgn_dce_pskill)
@@ -1882,6 +1888,7 @@ const struct luaL_Reg dgn_dlib[] =
 { "dce_pskill", dgn_dce_pskill },
 { "dce_social", dgn_dce_social },
 { "dce_links_here", dgn_dce_links_here },
+    { "dce_arrival_report", dgn_dce_arrival_report },
 { "reset_level", _dgn_reset_level },
 
 { "name", dgn_name },

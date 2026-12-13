@@ -59,6 +59,8 @@ const EXIT_NOTICES: Record<string, string> = {
 
 export interface LauncherCallbacks {
   start(name: string): void;
+  /** Open the shell's commands and settings (saves export and import). */
+  menu?(): void;
 }
 
 export class DcssLauncher {
@@ -127,7 +129,7 @@ export class DcssLauncher {
     this.#error.hidden = true;
     const hint = paragraph(
       'dcss-launcher__hint',
-      'Next: who you were before the dungeon took you. Characters are saved in this browser; Menu → Saves backs them up.',
+      'Next: who you were before the dungeon took you. Characters are saved in this browser; Saves & settings backs them up.',
     );
     // Another name without the keyboard.
     const random = document.createElement('button');
@@ -151,7 +153,20 @@ export class DcssLauncher {
       if (button?.dataset.name) callbacks.start(button.dataset.name);
     });
 
-    card.append(heading, this.#notice, this.#savesSection, newSection);
+    // Saves export/import and settings live in the shell menu; without a game
+    // running the in-game Menu tab is not there, so the start screen has its own.
+    const menuSection = div('dcss-launcher__section');
+    if (callbacks.menu) {
+      const menu = document.createElement('button');
+      menu.type = 'button';
+      menu.className = 'dcss-launcher__random';
+      menu.textContent = 'Saves & settings';
+      menu.setAttribute('aria-label', 'Saves and settings');
+      menu.addEventListener('click', () => callbacks.menu?.());
+      menuSection.append(menu);
+    }
+
+    card.append(heading, this.#notice, this.#savesSection, newSection, menuSection);
 
     // Shown from Start until DCSS shows its first screen.
     this.#preparing = div('dcss-launcher__preparing');

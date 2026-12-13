@@ -2819,6 +2819,10 @@ static void _build_dungeon_level()
     fixup_misplaced_items();
     link_items();
 
+    // The crawler's arrival map: entrance requirements, by real walking
+    // paths, once its monsters and items are all in place and linked.
+    dce_world_shape_arrival();
+
     if (!player_in_branch(BRANCH_COCYTUS)
         && !player_in_branch(BRANCH_SWAMP)
         && !player_in_branch(BRANCH_SHOALS))

@@ -22,6 +22,7 @@
 #include "fprop.h"
 #include "god-abil.h"
 #include "god-passive.h"
+#include "item-prop.h"
 #include "monster.h"
 #include "mon-movetarget.h"
 #include "mon-pathfind.h"
@@ -115,6 +116,13 @@ bool mons_is_safe(const monster* mon, const bool want_move,
     bool is_safe = (mons_is_always_safe(mon)
                     || check_dist
                        && (mon->pacified() && dist > 1
+                           // DCE: a rooted growth with nothing to throw or
+                           // cast only matters to a crawler next to it, so
+                           // travel and exploration walk on past it.
+                           || mon->is_stationary() && !mon->has_spells()
+                              && !(mon->weapon()
+                                   && is_range_weapon(*mon->weapon()))
+                              && dist > (want_move ? 2 : 1)
                            || crawl_state.disables[DIS_MON_SIGHT] && dist > 2
                            // Only seen through glass walls?
                            || mons_is_irrelevant(mon)));

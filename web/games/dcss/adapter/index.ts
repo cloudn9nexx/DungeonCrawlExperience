@@ -413,6 +413,7 @@ class DcssAdapter implements GameAdapter {
     this.#playing = false;
     this.#launcher ??= new DcssLauncher(mount, this.#version, String(this.#settings.lastName ?? ''), {
       start: (name) => this.#launch(name),
+      menu: () => this.#host?.emit({ type: 'shell-command', command: 'shell:palette' }),
     });
     this.#launcher.show(this.#characters, exitReason);
     this.#publishContext(true);

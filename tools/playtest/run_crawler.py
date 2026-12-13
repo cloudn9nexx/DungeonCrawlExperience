@@ -735,6 +735,36 @@ LINK_DESCENT = 5
 WMAP_OPTIONAL, WMAP_BOSS = 2, 1
 
 
+def scen_arrival():
+    """Entrance requirements on the arrival map, measured by real walking
+    paths from the shaft at game start, over many seeds and occupations."""
+    seeds = [int(x) for x in os.environ.get('PT_ARRIVAL_SEEDS', ','.join(str(i) for i in range(1, 25))).split(',')]
+    occs = 'abcdefghijklmn'
+    bad, awake, hostile = [], 0, 0
+    for i, seed in enumerate(seeds):
+        g = game('arr%d' % seed, seed=seed, occupation=occs[i % len(occs)])
+        r = _block(g, 'crawl.mpr("PT: A " .. dgn.dce_arrival_report())', 'A')
+        g.save_and_quit()
+        rep = dict(kv.split('=') for kv in r[-1].split()) if r and r[-1] else {}
+        print('  seed %d occ %s: %s' % (seed, occs[i % len(occs)], r[-1] if r else 'no report'))
+        if not rep:
+            bad.append((seed, 'no report')); continue
+        v = {k: int(x) for k, x in rep.items()}
+        hostile += v['h']; awake += v['a']
+        why = []
+        if v['e']: why.append('elite or boss within 30 actions')
+        if v['s']: why.append('signature threat within 30 actions')
+        if v['vb']: why.append('opening group too large or strong')
+        if v['w'] < 0: why.append('no weapon within 30 safe steps')
+        if not v['x']: why.append('no way round the opening group')
+        if not v.get('u', 1): why.append('every way out is in sight of an elite or signature threat')
+        if v.get('m', 0): why.append('a mobile venomous/explosive/electrical hunter on the arrival map')
+        if why:
+            bad.append((seed, ', '.join(why)))
+    check('arrival requirements hold on %d seeds' % len(seeds), not bad, str(bad))
+    print('  hostiles on the arrival maps: %d, awake at the start: %d (native sleep state kept)' % (hostile, awake))
+
+
 def scen_world():
     """Floor 1 world graph: connected, at least two independent loops,
     settlement and scrapyard, optional side locations, two sealed
@@ -766,7 +796,7 @@ def scen_world():
         check('seed %d: one neighborhood boss map per district' % seed,
               all(sum(1 for m in f1 if maps[m]['dist'] == d and maps[m]['flags'] & WMAP_BOSS) == 1 for d in dists))
         # Walk every passage: depth-first, returning through the same one.
-        errors, bad_return, visited, sealed = [], [], {0}, []
+        errors, bad_return, visited, sealed, strays = [], [], {0}, [], []
         g.lua('pt_clear()')
         start = links_here(g)
         check('seed %d: arrival shaft on the first map, crawler on it' % seed,
@@ -783,15 +813,22 @@ def scen_world():
             answer_prompts(g)
             g.lua('pt_clear()')
 
+        def stray_stairs():
+            # Every stair or hatch on a world map is one of its own entrances.
+            r = _block(g, 'local n = 0 for x = 1, 78 do for y = 1, 68 do '
+                          'local f = dgn.feature_name(dgn.grid(x, y)) '
+                          'if f:find("stone_stairs") or f:find("escape_hatch") then '
+                          'crawl.mpr("PT: T " .. x .. " " .. y) end end end crawl.mpr("PT: T end")', 'T')
+            stairs = {tuple(int(v) for v in l.split()) for l in r if re.fullmatch(r'\d+ \d+', l)}
+            own = {p for k, p in links_here(g).items() if k[0] in 'LD'}
+            return sorted(stairs - own)
+
         def visit(m, depth=0):
             here_links = links_here(g)
-            for key, pos in here_links.items():
-                if key[0] == 'D' and not sealed:
-                    g.lua('pt_moveto(%d, %d)' % pos)
-                    mk = g.mark()
-                    g.keys('>'); g.settle(0.6)
-                    now = map_here(g)
-                    sealed.append(now == m and g.seen(r'sealed', mk))
+            extra = stray_stairs()
+            if extra:
+                strays.append('map %d: %s' % (m, extra))
+            # Stairwells down end Floor 1 for good: scen_descent takes one.
             for key, pos in sorted(here_links.items()):
                 if key[0] != 'L':
                     continue
@@ -814,14 +851,84 @@ def scen_world():
                 if back != m or player_pos(g) != pos:
                     bad_return.append('%s back to %s at %s, wanted %d at %s' % (key, back, player_pos(g), m, pos))
         visit(0)
+        # Save and reload: the same map and spot, and passages still lead to
+        # their partner entrances (there and back, a revisit both ways).
+        here0, pos0 = map_here(g), player_pos(g)
+        g.save_and_quit(); g.start()
+        r_map, r_pos = map_here(g), player_pos(g)
+        reload_ok = r_map == here0 and r_pos == pos0
+        why = 'reload put the crawler at map %s %s, saved at map %s %s' % (r_map, r_pos, here0, pos0)
+        lk = sorted(k for k in links_here(g) if k[0] == 'L')
+        if reload_ok and lk:
+            key = lk[0]
+            a, b, k = links[int(key[1:])]
+            other = b if a == here0 else a
+            start_pos = links_here(g)[key]
+            take(key, start_pos)
+            m1, p1, want1 = map_here(g), player_pos(g), links_here(g).get(key)
+            reload_ok = m1 == other and p1 == want1
+            why = '%s out: map %s %s, wanted map %s %s' % (key, m1, p1, other, want1)
+            if reload_ok:
+                take(key, links_here(g)[key])
+                m2, p2 = map_here(g), player_pos(g)
+                reload_ok = m2 == here0 and p2 == start_pos
+                why = '%s back: map %s %s, wanted map %s %s' % (key, m2, p2, here0, start_pos)
+        check('seed %d: after save and reload, map, spot and passage arrivals hold' % seed, reload_ok, why)
         hist = g.history()
         errors += re.findall(r'(Fatal lua error[^\n]*|Builder VETO[^\n]*|ERROR in[^\n]*)', hist)
         check('seed %d: every Floor 1 map reached through passages (%d/%d)' % (seed, len(visited), len(f1)),
               visited == f1 and not errors, ' | '.join(errors)[:600])
         check('seed %d: every passage returns to its own entrance' % seed, not bad_return, ' | '.join(bad_return)[:600])
-        check('seed %d: a stairwell down is sealed and the crawler stays' % seed, sealed == [True], str(sealed))
+        check('seed %d: no stray native stairs on any map' % seed, not strays, ' | '.join(strays)[:600])
         dump(g, 'world%d' % seed)
         g.p.close()
+
+
+def scen_descent():
+    """A Floor 1 stairwell leads to Floor 2's arrival point; Floor 1 closes
+    behind the crawler; Floor 2's own stairwells stay sealed. (Wizard travel
+    to the stairwell's map: a component check, not campaign evidence.)"""
+    g = game('descent', seed=17)
+    maps, links, here = world_graph(g)
+    down = [(i, a, b) for i, (a, b, k) in enumerate(links) if k == LINK_DESCENT and maps[a]['floor'] == 1]
+    i, a, b = down[0]
+    # debug.goto_place only relabels the position; wizard level travel loads
+    # the level itself.
+    g.keys('&~', 0.6); g.keys('D', 0.6); g.keys('%d\r' % (a + 1), 1.0)
+    for _ in range(120):
+        if not re.search(r'Generating dungeon|building the', g.text()):
+            break
+        g.settle(0.5)
+    g.lua('pt_clear()')
+    pos = links_here(g).get('D%d' % i)
+    check('the Floor 1 map holds its stairwell down', map_here(g) == a and pos is not None, '%s %s' % (map_here(g), pos))
+    mk = g.mark()
+    g.lua('pt_moveto(%d, %d)' % pos)
+    g.keys('>'); g.settle(0.6)
+    for _ in range(120):
+        if not re.search(r'Generating dungeon|building the', g.text()):
+            break
+        g.settle(0.5)
+    answer_prompts(g)
+    now = map_here(g)
+    arrive = links_here(g).get('A%d' % i)
+    check('the stairwell leads to Floor 2, at its own arrival point',
+          now == b and maps[b]['floor'] == 2 and player_pos(g) == arrive, '%s %s %s' % (now, player_pos(g), arrive))
+    check('Floor 1 closes behind the crawler', 'closed to crawlers for good' in recent(g), recent(g)[-400:])
+    down2 = [(j, x) for j, (x, y, k) in enumerate(links) if k == LINK_DESCENT and x == b]
+    if down2:
+        j, x = down2[0]
+        p2 = links_here(g).get('D%d' % j)
+        mk = g.mark()
+        g.lua('pt_clear(); pt_moveto(%d, %d)' % p2)
+        g.keys('>'); g.settle(0.6)
+        check("Floor 2's stairwells stay sealed", map_here(g) == b and g.seen(r'sealed', mk), recent(g)[-300:])
+    spot = player_pos(g)
+    g.save_and_quit(); g.start()
+    check('after reload the crawler is still on Floor 2 at the same spot',
+          map_here(g) == b and player_pos(g) == spot, '%s %s %s' % (map_here(g), player_pos(g), spot))
+    dump(g, 'descent')
+    g.p.close()
 
 
 def scen_gensweep():
@@ -1056,9 +1163,9 @@ def scen_practical():
 
 SCENARIOS = {'social': scen_social, 'practical': scen_practical, 'firearms': scen_firearms, 'boxes': scen_boxes, 'fullpack': scen_fullpack,
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
-             'trap': scen_trap, 'companion': scen_companion, 'arena': scen_arena,
+             'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'world': scen_world, 'explorestop': scen_explorestop}
+             'gensweep': scen_gensweep, 'world': scen_world, 'arrival': scen_arrival, 'explorestop': scen_explorestop}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

@@ -6,6 +6,7 @@
 #include "AppHdr.h"
 
 #include "stash.h"
+#include "dsystem.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1745,6 +1746,13 @@ bool StashTracker::display_search_results(
                 matchtitle << "(" << waypoint << ") ";
             if (here)
                 matchtitle << "[right here] ";
+            else if (!dce_district_name(res.pos.id).empty())
+            {
+                // Crawler districts: where it is in the world, not the
+                // internal level address.
+                matchtitle << "[F" << dce_floor_of(res.pos.id) << " "
+                           << dce_district_name(res.pos.id) << "] ";
+            }
             else
                 matchtitle << "[" << res.pos.id.describe() << "] ";
         }

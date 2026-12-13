@@ -264,6 +264,7 @@ async function until(page, fn, timeout, label) {
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
   const withdrawals = {}, avoidEpisodes = {};
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
+  const stuckTimes = {};
   let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set(['ballistomycete spore']);   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
@@ -359,7 +360,21 @@ async function until(page, fn, timeout, label) {
           else if (force || st.hop > 6) pick = rot(others.filter((w) => !bossOf(w)).length ? others.filter((w) => !bossOf(w)) : others);
         }
         if (!pick) { await backToMap(); if (st.hop % 5 === 1) console.log(`   no way out suits yet (${ways.map((w) => w.desc).join('; ').slice(0, 200)})`); return; }
+        if (process.env.DEBUG_TRAVEL) { await shot('travel-menu-' + st.hop); console.log('   [travel] rows ' + JSON.stringify(rows).slice(0, 300) + ' pick ' + pick.k); }
+        const tPick = (await dbg(page))?.player?.time;
         await keys(pick.k, 900);
+        if (process.env.DEBUG_TRAVEL) { const d = await dbg(page); console.log(`   [travel] after pick ctx ${d.context} t ${d.player?.time} :: ${(d.text || '').slice(-200).replace(/\n/g, ' / ')}`); await shot('travel-pick-' + st.hop); }
+        // Travel runs without asking for input, so the interface can still
+        // say "menu" while the crawler walks: wait for the walking to stop
+        // (Escape now would cancel it), then tidy up.
+        {
+          let last = tPick, still = 0;
+          for (let i = 0; i < 120 && still < 4; i++) {
+            await page.waitForTimeout(350);
+            const t = (await dbg(page))?.player?.time;
+            if (t !== last) { last = t; still = 0; } else still++;
+          }
+        }
         await backToMap(); await settleTime();
         const b2 = (await dbg(page)).text;
         await keys(';', 700); await backToMap();
@@ -454,10 +469,14 @@ async function until(page, fn, timeout, label) {
     // nothing useful in place): log what the screen shows, then walk off.
     const pk = s.player?.pos ? `${s.player.place}@${s.player.pos.x},${s.player.pos.y}` : '';
     if (pk && pk === stuckAt.k) stuckAt.n++; else stuckAt = { k: pk, n: 0 };
-    if (stuckAt.n > 0 && stuckAt.n % 60 === 0 && s.context === 'map' && !(s.map?.hostiles || []).some((m) => m.d <= 3)) {
+    if (stuckAt.n >= 60 && s.context === 'map' && !(s.map?.hostiles || []).some((m) => m.d <= 3)) {
       console.log(`   standing still ${stuckAt.n} loops; menu ${(await menuTitle().catch(() => '')).slice(0, 160)}; text ${(s.text || '').slice(-240).replace(/\n/g, ' / ')}`);
-      if (stuckAt.n === 60) await shot('still-' + steps);
+      await shot('still-' + steps);
       for (let i = 0; i < 8; i++) await keys(['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n'][Math.floor(Math.random() * 8)], 200);
+      stuckAt.n = 0; stuckTimes[s.player.place] = (stuckTimes[s.player.place] || 0) + 1;
+      // Pinned again on this map (a shop autoexplore keeps returning to):
+      // move on to another map as a player would.
+      if (stuckTimes[s.player.place] % 2 === 0) await chooseEntrance(true);
       continue;
     }
     // Stuck with nothing happening (every command refused): a player would

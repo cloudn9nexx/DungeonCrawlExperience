@@ -335,7 +335,7 @@ async function until(page, fn, timeout, label) {
         .filter(Boolean).map((m) => ({ k: m[1], desc: m[3].trim() })).filter((w) => !/collapsed/i.test(w.desc));
       if (ways.length) {
         const xl = s.player?.xl ?? 1;
-        const AVOIDW = new RegExp(process.env.AVOID || 'side area|Crawler Settlement|Scrapyard', 'i');
+        const AVOIDW = new RegExp(process.env.AVOID || 'side area', 'i');
         const toOf = (d) => ((/(?:leading to|further into|side area of) (.+)$/.exec(d) || [])[1] || d).replace(/^the /i, '').trim();
         const here = districtOf(place0);
         const sideOf = (w) => /side area/i.test(w.desc) || (xl < 4 && AVOIDW.test(w.desc) && toOf(w.desc) !== here);
@@ -448,7 +448,7 @@ async function until(page, fn, timeout, label) {
     // names): a weak crawler keeps out of those while another way exists.
     // The settlement's raiders carry guns and the scrapyard's drones shoot
     // lightning: a weak crawler leaves them for later while another way exists.
-    const AVOID = new RegExp(process.env.AVOID || 'side area|Crawler Settlement|Scrapyard', 'i');
+    const AVOID = new RegExp(process.env.AVOID || 'side area', 'i');
     // AVOID_ALWAYS: places a cautious crawler skips at any level.
     const ALWAYS = process.env.AVOID_ALWAYS ? new RegExp(process.env.AVOID_ALWAYS, 'i') : null;
     // Avoiding a district only matters before the crawler is in it.

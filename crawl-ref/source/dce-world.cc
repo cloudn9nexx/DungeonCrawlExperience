@@ -545,6 +545,87 @@ void dce_world_create()
             }
         }
 
+        // A neighborhood boss holds its own ground, not every road: passages
+        // between districts end on a district's other maps, and those maps
+        // stay joined to each other without crossing the boss's map (a
+        // bypass tunnel where the boss sits between them). Every ordinary map
+        // of the floor is then reachable without entering boss ground.
+        {
+            auto district_of = [&](int m)
+            {
+                for (int k = 0; k < n; ++k)
+                    if (find(dmaps[k].begin(), dmaps[k].end(), m) != dmaps[k].end())
+                        return k;
+                return -1;
+            };
+            auto ordinary = [&](int m)
+            {
+                return !(maps[m].flags & (WMAP_BOSS | WMAP_OPTIONAL));
+            };
+            for (glink &l : links)
+            {
+                if (l.a < first_map || l.b < first_map || l.kind == LINK_DESCENT)
+                    continue;
+                const int da = district_of(l.a), db = district_of(l.b);
+                if (da < 0 || db < 0 || da == db)
+                    continue;
+                for (int *end : { &l.a, &l.b })
+                {
+                    if (ordinary(*end))
+                        continue;
+                    vector<int> cand;
+                    for (int m : dmaps[district_of(*end)])
+                        if (ordinary(m))
+                            cand.push_back(m);
+                    if (!cand.empty())
+                        *end = cand[random2(cand.size())];
+                }
+            }
+            for (int k = 0; k < n; ++k)
+            {
+                vector<int> ord;
+                for (int m : dmaps[k])
+                    if (ordinary(m))
+                        ord.push_back(m);
+                if (ord.size() < 2)
+                    continue;
+                // Components of the district's ordinary maps, by its own
+                // passages that avoid boss ground.
+                map<int, int> comp;
+                for (int m : ord)
+                    comp[m] = m;
+                bool changed = true;
+                while (changed)
+                {
+                    changed = false;
+                    for (const glink &l : links)
+                    {
+                        if (!comp.count(l.a) || !comp.count(l.b))
+                            continue;
+                        const int ca = comp[l.a], cb = comp[l.b];
+                        if (ca == cb)
+                            continue;
+                        const int c = min(ca, cb);
+                        for (int m : ord)
+                            if (comp[m] == ca || comp[m] == cb)
+                                comp[m] = c;
+                        changed = true;
+                    }
+                }
+                for (size_t i = 1; i < ord.size(); ++i)
+                {
+                    if (comp[ord[i]] == comp[ord[0]])
+                        continue;
+                    links.push_back({ ord[0], ord[i],
+                                      _terrain_link(pool[k], pool[k]) });
+                    const int old = comp[ord[i]];
+                    for (int m : ord)
+                        if (comp[m] == old)
+                            comp[m] = comp[ord[0]];
+                }
+            }
+        }
+
         // Landing points: the start, or one per stairwell from above, in
         // different districts where possible.
         vector<int> entries;
@@ -622,12 +703,21 @@ void dce_world_create()
             if (f < WORLD_FLOORS)
             {
                 pending_descents.push_back(d1);
-                for (int m : order)
-                    if (maps[m].dist != maps[d1].dist && dist[m] * 2 >= dist[d1])
-                    {
-                        pending_descents.push_back(m);
-                        break;
-                    }
+                // When the farthest way down lies in boss ground, the other
+                // one does not, where the floor allows: one descent route
+                // never requires facing a boss.
+                int second = -1;
+                for (int pass = 0; pass < 2 && second < 0; ++pass)
+                    for (int m : order)
+                        if (maps[m].dist != maps[d1].dist && dist[m] * 2 >= dist[d1]
+                            && (pass || !(maps[d1].flags & WMAP_BOSS)
+                                || !(maps[m].flags & WMAP_BOSS)))
+                        {
+                            second = m;
+                            break;
+                        }
+                if (second >= 0)
+                    pending_descents.push_back(second);
                 if (f >= 2)
                     maps[d1].flags |= WMAP_BOROUGH;
             }

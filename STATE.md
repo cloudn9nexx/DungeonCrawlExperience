@@ -60,11 +60,21 @@ Implemented (engine `crawl-ref/source/dce-*.cc`, hooks in native files; interfac
 - Companions (`dce-companion.cc`): CHA capacity, calm (Standard) then bond (Difficult) per Spec 02 threshold,
   strays skip calming, survivor/mercenary/surrendered recruitment, mercenary contract (30 gold) ends with the
   floor. Existing advancement, carrier and feeding unchanged.
-- Magic (`dce-advance.cc`): survivors' spells take no spell levels; a tome teaches if maximum mana >= spell
-  level x 5 (DCE calibration), otherwise it stays on the floor; dungeon spellbooks teach what fits; spell
-  scrolls give one cast; equipment lends a spell only while worn, with its own power and recharge (kept across
-  re-equipping); individual spell rank by casting at real foes: +5% power/rank, rank 5: -1 mana and +1 range,
-  rank 10: another -1 mana. Old tomes lie in the Bone Yard and Sunken Ruins.
+- Magic (`dce-advance.cc`): survivors' spells take no spell levels. DCE spell catalogue (Spec 05, 19 native
+  spells): a tome teaches if maximum mana >= its base mana, INT >= its minimum and permanent school ranks meet
+  its requirement; otherwise it stays on the floor and its description lists what it needs. Spell scrolls give
+  one cast; equipment lends a spell only while worn (own power and recharge, kept across re-equipping);
+  individual spell rank by casting at real foes. Ordinary generation is restricted to the catalogue: native
+  books/parchments from level generation, vaults, shops, drops and old saves become catalogue tomes
+  (`dce_vet_book`); boxes and district resources draw by grade from the catalogue.
+- Early knowledge (Spec 12): on one of the first two maps entered, a basic tome or a local recipe (workshop
+  notes) 50/50 on the way in; a basic spell scroll on the second map; a basic tome on the third if the early
+  find was a recipe. Arrival map: two dressings and an antidote on the safe path. Book shops are the knowledge
+  merchant: two distinct basic tomes at 20 gold, their scrolls at 5, a skill potion for the second tome's school
+  at 18 (Spec 12's rank manuals do not exist in this engine). A book shop is about 7% of market rooms, and market
+  rooms appear on Floor 1 only in the settlement: design flag. Safe-room doors are named and found by Ctrl-F.
+  Prerequisite audit: every school requirement is reachable from a rank-0 catalogue spell except Call Imp
+  (Summoning 1: skill potion or lesson only).
 - Interface: desktop (top bar, left attributes, centre dungeon, right district map/objectives/companions,
   feed/actions/8 slots) and phone (HUD, 6 slots, Bag/Hero/Powers/Map/More) drawn by the adapter; creature
   inspection with attitude, known facts and a Talk button (`ra_talk`); skills panel shows ranks, practice and
@@ -202,9 +212,21 @@ Round after that (fa6008f..6bd8fee, same branch):
   12-13 HP INT/CHA starts; classified bot strategy (rests in the open, never walks back to a safe room) plus
   balance. Bot fixes: answers "Keep equipping yourself?", browses a shop it keeps being pinned on, keeps
   movement spell scrolls.
-- Design flags: Floor 1 spell access for a magic-minded crawler is thin and luck-dependent (Bone Yard tomes,
-  a few spell scrolls, Magic boxes that need a magic kill first; shops sell no DCE tomes). Native parchments
-  (e.g. Infestation) still turn up on Floor 1 and are auto-read into the library.
+- Magic access round (acff454 and later): console `knowledge` 8/8, `earlyknow` 8/8 seeds (4 tomes, 4 recipes as
+  the early find), `arrival` medical supplies 1-7 steps and first safe room 16-79 steps (seeds 1-9).
+  Challenge-pit waves drew from the storage slot's depth (deeper than the world map): now from the world depth.
+  Troll / great orb of eyes: still not found. Every Floor 1 map's own upkeep (replenishment, boss encounters)
+  run 3000 turns on seeds 1,2,3,5,7,9,11: nothing of 6+ HD. Generation probes as above: nothing.
+  Ranged damage measured against a fresh 15-17 HP warehouse worker at 4 tiles, 30 turns (dmg/turn, worst turn):
+  electric eel 2.0/16, burial acolyte 1.8/9, scrap drone 1.2/10, ballistomycete 1.0/11, laughing skull 0.7/7;
+  melee kobold/goblin/hobgoblin/adder 0.4-0.5/2-4. The eel can kill a starting crawler in one bolt; it is kept off
+  arrival maps (arrival check e=0) but lives in Flooded Drains maps beyond: design question, no change made.
+  Browser (local wasm, br72-br74): a schoolteacher learned Foxfire from a tome in ordinary play; a magic run
+  killed a ball python zombie with a scroll of Sandblast; unarmed instructor reached XL 2, Unarmed 3, 11 kills,
+  3 districts, killed by an electric eel's two bolts after wading in (bot). Bot now retreats to a seen safe room
+  when hurt (entered at 8% HP), fetches knowledge finds, buys tomes, tries each known spell. Interface fix: a
+  second map tap acts only while that cell's card is open (a dismissed card made the next tap swap places with
+  a peaceful kobold). No browser descent this round.
 
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,

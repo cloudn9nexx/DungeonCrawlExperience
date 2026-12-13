@@ -169,7 +169,19 @@ Round after that (fa6008f..6bd8fee, same branch):
   24 kills (zombies, endoplasms, hobgoblin, 4 desperate crawlers), Maces & Flails 2, Armour 1, Stealth 2,
   Fighting 1, Intimidation 1; equipped baton, protective vest, found gloves of infusion; drank found curing and
   heal-wounds potions; box opened in a safe room with whole contents; 12 banked attribute points (locked);
-  16/16 browser checks. Unarmed, magic and social styles have not yet descended.
+  16/16 browser checks.
+- Second descent, first on phone (br69 retail worker, Pixel 7 touch emulation, same build): social style; route
+  Goblin Warrens -> Flooded Drains -> Crawler Settlement -> Bone Yard -> Vermin Burrows -> stairwell -> Floor 2
+  Orc Stronghold; 607 steps, XL 3, HP 23/23, 281 gold, 13 kills; negotiated passage, repeated parleys and a
+  bluff (Negotiation 3, Conversation 2, Stealth 2); found and wore short sword, buckler, leather armour.
+  13/14 checks (no box was opened in a safe room on that run). Unarmed and magic styles have not descended.
+- Bot fixes since (test automation): stays out of a district lightning drove it from, steps away from a boss
+  when travel is refused, treats circling as stuck, leaves when hit by something unseen (Sigmund turns
+  invisible), remembers boss ground by map, lifts its own travel exclusions after three failed tries, keeps
+  fallback route choices out of the Scrapyard below XL 3. Death/restart verified in the browser (death returns
+  to the start screen, the dead crawler is not offered, a new crawler starts on Floor 1).
+- Design note: a successful parley can be renewed each time it lapses (failed deception retries are refused);
+  no limit is specified, so none is enforced.
 
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,

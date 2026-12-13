@@ -1104,7 +1104,50 @@ static void _arrival_safe_paths(const arrival_state &st,
                     blocked.insert(*ri);
     }
     blocked.erase(st.shaft);
-    _arrival_paths(st.shaft, blocked, safe);
+
+    // An awake hostile that can see the crawler (at the shaft, or on the
+    // cell) comes after them: a cell it can stand next to by the time the
+    // crawler gets there is not reached without a fight. Monster moves are
+    // counted by straight-line distance at its own speed (a lower bound,
+    // so the check errs towards caution).
+    vector<const monster *> pursuers;
+    for (monster_iterator mi; mi; ++mi)
+        if (mi->attitude == ATT_HOSTILE && mi->behaviour != BEH_SLEEP
+            && !mons_class_is_firewood(mi->type) && !mi->is_stationary())
+        {
+            pursuers.push_back(*mi);
+        }
+    auto caught = [&](const coord_def &c, int steps) {
+        for (const monster *m : pursuers)
+        {
+            if (!_arrival_sees(m->pos(), st.shaft) && !_arrival_sees(m->pos(), c))
+                continue;
+            const int reach = max(0, grid_distance(m->pos(), c) - 1)
+                              * BASELINE_DELAY / max(1, m->speed);
+            if (reach <= steps)
+                return true;
+        }
+        return false;
+    };
+    safe.clear();
+    queue<coord_def> q;
+    safe[st.shaft] = 0;
+    q.push(st.shaft);
+    while (!q.empty())
+    {
+        const coord_def c = q.front();
+        q.pop();
+        for (adjacent_iterator ai(c); ai; ++ai)
+        {
+            if (!in_bounds(*ai) || safe.count(*ai) || blocked.count(*ai)
+                || !_arrival_walkable(*ai) || caught(*ai, safe[c] + 1))
+            {
+                continue;
+            }
+            safe[*ai] = safe[c] + 1;
+            q.push(*ai);
+        }
+    }
 }
 
 static void _arrival_way_out(arrival_state &st);
@@ -1464,6 +1507,22 @@ static void _shape_arrival(const coord_def &shaft)
             {
                 _arrival_relocate(**mi, st);
             }
+        _arrival_measure(st);
+    }
+    // Still none: an awake hunter that sees the shaft would run down any
+    // crawler going for a weapon. It keeps its nature, somewhere further off.
+    if (st.weapon < 0 && _arrival_weapon_spots(st).empty())
+    {
+        vector<monster *> chasers;
+        for (monster_iterator mi; mi; ++mi)
+            if (mi->attitude == ATT_HOSTILE && mi->behaviour != BEH_SLEEP
+                && !mons_class_is_firewood(mi->type) && !mi->is_stationary()
+                && _arrival_sees(mi->pos(), shaft))
+            {
+                chasers.push_back(*mi);
+            }
+        for (monster *m : chasers)
+            _arrival_relocate(*m, st);
         _arrival_measure(st);
     }
     if (st.weapon < 0)

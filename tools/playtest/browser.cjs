@@ -340,6 +340,14 @@ async function until(page, fn, timeout, label) {
     // Time stuck for a long while: say what the screen asks (bot defect hunt).
     if (s.player?.time === frozeAt.t) { if (++frozeAt.n === 40) { console.log(`   time frozen 40 loops; ctx ${s.context}; menu ${(await menuTitle().catch(() => '')).slice(0, 200)}; text ${(s.text || '').slice(-300).replace(/\n/g, ' / ')}`); await shot('frozen-' + steps); } }
     else frozeAt = { t: s.player?.time, n: 0 };
+    // Stuck with nothing happening (every command refused): a player would
+    // simply walk a few squares and try again. Bot recovery, not game help.
+    if (frozeAt.n >= 40 && frozeAt.n % 20 === 0 && s.context === 'map' && s.player?.pos) {
+      const ks = ['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n'].sort(() => Math.random() - 0.5);
+      for (const k of ks.slice(0, 4)) await keys(k, 250);
+      console.log('   unstuck: walked a few squares');
+      continue;
+    }
     if (Date.now() - lastBeat > 60000) {
       lastBeat = Date.now();
       const tail = (s.text || '').trim().split('\n').slice(-2).join(' / ');

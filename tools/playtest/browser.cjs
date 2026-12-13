@@ -44,6 +44,12 @@ async function until(page, fn, timeout, label) {
     const d = document.querySelector('iframe.dcss-client')?.contentDocument;
     const pops = d?.querySelectorAll('.ui-popup'); return pops?.length ? pops[pops.length - 1].textContent : '';
   });
+  // The rows of the open menu, one string each (letter, then the item).
+  const menuRows = () => page.evaluate(() => {
+    const d = document.querySelector('iframe.dcss-client')?.contentDocument;
+    const pops = d?.querySelectorAll('.ui-popup'); if (!pops?.length) return [];
+    return [...pops[pops.length - 1].querySelectorAll('.menu_contents li')].map((li) => (li.textContent || '').replace(/\s+/g, ' ').trim());
+  });
   let attrDone = false;
   for (let i = 0; i < 40; i++) {
     const s = await dbg(page);
@@ -517,6 +523,7 @@ async function until(page, fn, timeout, label) {
     const occupied = (from, k) => !!from && (s.map?.monsters || []).some((m) => m.x === from.x + DIRS[k][0] && m.y === from.y + DIRS[k][1]);
     const lights = (s.player.status || []).map((x) => x.light || x.text || '').join(' ');
     const hpFrac = s.player.hp / Math.max(1, s.player.hp_max);
+    if (process.env.DEBUG_QUAFF && steps === 3) { await keys('q', 600); console.log('   quaff menu rows: ' + JSON.stringify(await menuRows())); await backToMap(); steps++; continue; }
     if (zapped >= 2 && (s.player.xl ?? 1) <= 5 && !hostile.some((m) => m.d <= 1)) {
       zapped = 0; log.avoided.push('lightning (left the map)');
       console.log(`   shot by lightning in ${districtOf(s.player.place)}: leaving by another way`);
@@ -650,7 +657,17 @@ async function until(page, fn, timeout, label) {
     if (hpFrac < 0.3 && hostile.some((m) => m.d <= 2)) {
       const pots = inv.filter((it) => /potion/i.test(it.name) && !triedPots.has(it.letter + '@' + s.player.time));
       const potIt = pots.find((it) => /heal|curing/i.test(it.name)) || pots.find((it) => !/of [A-Z]/.test(it.name)) || pots[0]; const pot = potIt?.letter;
-      if (pot) { triedPots.add(pot + '@' + s.player.time); const nm = potIt.name; await keys('q', 400); await keys(pot, 900); await backToMap(); log.uses.push(nm); console.log('   emergency drink: ' + nm); steps++; continue; }
+      if (pot) {
+        triedPots.add(pot + '@' + s.player.time);
+        // Choose from the drink menu the game shows (what the player sees),
+        // not from a remembered inventory list that can lag behind.
+        await keys('q', 500);
+        const mt = (await menuRows().catch(() => [])).join(' | ');
+        const opts = (await menuRows().catch(() => [])).map((r) => /^([a-zA-Z]) [-+#] (.*)$/.exec(r)).filter((m) => m && /potion/i.test(m[2])).map((m) => ({ k: m[1], n: m[2].replace(/_/g, '').trim() }));
+        const pick = opts.find((o) => /heal|curing/i.test(o.n)) || opts.find((o) => !/of [a-z]/i.test(o.n)) || opts[0];
+        if (!pick) { await backToMap(); console.log('   no potion to drink: ' + mt.slice(0, 120)); triedPots.add('none@' + s.player.time); }
+        else { await keys(pick.k, 900); await backToMap(); log.uses.push(pick.n); console.log('   emergency drink: ' + pick.n); steps++; continue; }
+      }
     }
     // Practical/social crawlers talk first: a parley with a speaking hostile
     // close by, then a bluff or a warning to back off (the ordinary Talk

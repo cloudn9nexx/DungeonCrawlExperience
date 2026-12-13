@@ -1542,10 +1542,19 @@ static void _encounter_turn(monster &boss)
             }
             if (came && you.can_see(boss))
             {
-                mprf(MSGCH_WARN, type == ENC_LEADER
-                     ? "%s bellows orders: the band rallies!"
-                     : "%s lets out a long howl, and the pack answers.",
-                     boss.name(DESC_THE).c_str());
+                // The call fits the body: a howl needs a throat.
+                const shout_type sh = mons_shouts(boss.type);
+                const char *call =
+                    type == ENC_LEADER ? "%s bellows orders: the band rallies!"
+                    : (mons_habitat(boss) & HT_DEEP_WATER)
+                      && !(mons_habitat(boss) & HT_DRY_LAND)
+                        ? "%s churns the water, and everything in it comes looking."
+                    : sh == S_HOWL || sh == S_BARK || sh == S_GROWL
+                        ? "%s lets out a long howl, and the pack answers."
+                    : sh == S_SILENT
+                        ? "%s stirs, and what serves it closes in."
+                        : "%s calls out, and its followers answer.";
+                mprf(MSGCH_WARN, call, boss.name(DESC_THE).c_str());
             }
         }
         break;

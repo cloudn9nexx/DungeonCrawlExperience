@@ -727,8 +727,9 @@ async function until(page, fn, timeout, label) {
         console.log(`   avoiding ${tough.name} (threat ${tough.threat}) at ${tough.d} tiles`);
         if (avoidEpisodes[ek] <= 2) log.avoided.push(tough.name);
         // The same danger keeps turning up here (an eel in the channels, a
-        // sentry that never moves): leave this map another way.
-        if (avoidEpisodes[ek] >= 4) { console.log(`   ${tough.name} keeps blocking ${districtOf(s.player.place)}: leaving by another way`); avoidEpisodes[ek] = 0; await chooseEntrance(true); continue; }
+        // sentry that never moves; a deadly one the second time): leave this
+        // map another way.
+        if (avoidEpisodes[ek] >= ((tough.threat >= 3 || /^[A-Z]/.test(tough.name)) ? 2 : 4)) { console.log(`   ${tough.name} keeps blocking ${districtOf(s.player.place)}: leaving by another way`); avoidEpisodes[ek] = 0; await chooseEntrance(true); continue; }
       }
       // Out of its sight first (travel is refused with hostiles in view), then away.
       if (avoided <= 6) {

@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "l-libs.h"
+#include "dsystem.h"
 
 #include "ability.h"
 #include "abyss.h"
@@ -607,7 +608,15 @@ LUARET1(you_branch, string, level_id::current().describe(false, false).c_str())
  * @treturn int
  * @function depth
  */
-LUARET1(you_depth, integer, you.depth)
+// A DCE world map stands for its place in the world (its floor and how far
+// it lies from the landing points), not its storage slot.
+static int _you_depth_for_lua()
+{
+    if (const int eq = dce_world_equiv_depth(level_id::current()))
+        return eq;
+    return you.depth;
+}
+LUARET1(you_depth, integer, _you_depth_for_lua())
 
 /*** What fraction of the branch you've gone into.
  * @treturn number

@@ -1635,10 +1635,22 @@ string dce_arrival_report(bool verbose)
         }
     const int way = env.properties.exists(ARRIVAL_WAY_KEY)
         ? env.properties[ARRIVAL_WAY_KEY].get_vector().size() : 0;
-    return make_stringf("e=%d s=%d v=%d vb=%d w=%d x=%d u=%d m=%d h=%d a=%d o=%d",
+    // Toll posts whose ground reaches the drop zone, when the map had
+    // another passage to give the post to.
+    int passages = 0, posts = 0;
+    for (const auto &e : pos)
+        passages += e.first[0] == 'L';
+    for (monster_iterator mi; mi; ++mi)
+        if (mi->props.exists("dce_guard_pos")
+            && grid_distance(mi->props["dce_guard_pos"].get_coord(), st.shaft) <= 10)
+        {
+            posts++;
+        }
+    return make_stringf("e=%d s=%d v=%d vb=%d w=%d x=%d u=%d m=%d h=%d a=%d o=%d t=%d",
                         st.elite_near, st.signature_near, st.visible,
                         st.visible_bad, st.weapon, st.escape ? 1 : 0,
-                        st.unwatched ? 1 : 0, hunters, hostile, awake, way);
+                        st.unwatched ? 1 : 0, hunters, hostile, awake, way,
+                        passages > 1 ? posts : 0);
 }
 
 static string _link_at(const coord_def &p)

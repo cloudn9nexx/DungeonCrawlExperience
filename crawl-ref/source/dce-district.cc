@@ -2026,13 +2026,37 @@ void dce_district_encounters()
                         : MONS_NO_MONSTER;
     if (sentry != MONS_NO_MONSTER)
     {
+        const CrawlHashTable &links = env.properties["dce_links"].get_table();
         vector<coord_def> doors;
-        for (const auto &e : env.properties["dce_links"].get_table())
+        for (const auto &e : links)
             if (e.first[0] == 'L')
             {
                 const int code = e.second.get_int();
                 doors.push_back(coord_def(code % GXM, code / GXM));
             }
+        // Not the gate the System drops a newcomer beside: a toll post whose
+        // three squares reach into the drop zone (seven round the shaft)
+        // would give a crawler with empty pockets three turns' notice before
+        // their first decision. Another passage keeps the post; with none,
+        // the furthest one does.
+        if (links.exists("S") && doors.size() > 1)
+        {
+            const int code = links["S"].get_int();
+            const coord_def shaft(code % GXM, code / GXM);
+            vector<coord_def> far;
+            for (const coord_def &c : doors)
+                if (grid_distance(c, shaft) > 10)
+                    far.push_back(c);
+            if (far.empty())
+            {
+                sort(doors.begin(), doors.end(),
+                     [&](const coord_def &a, const coord_def &b)
+                     { return grid_distance(a, shaft) > grid_distance(b, shaft); });
+                doors.resize(1);
+            }
+            else
+                doors = far;
+        }
         if (!doors.empty())
         {
             const coord_def door = doors[random2(doors.size())];

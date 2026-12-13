@@ -734,7 +734,7 @@ async function until(page, fn, timeout, label) {
     }
     // Close to death in a fight: drink something (healing is common early;
     // an unknown potion is a gamble a player takes).
-    if (hpFrac < 0.3 && hostile.some((m) => m.d <= 2)) {
+    if (hpFrac < 0.3 && hostile.some((m) => m.d <= 2 || learnedDanger.has(m.name))) {
       const pots = inv.filter((it) => /potion/i.test(it.name) && !triedPots.has(it.letter + '@' + s.player.time));
       const potIt = pots.find((it) => /heal|curing/i.test(it.name)) || pots.find((it) => !/of [A-Z]/.test(it.name)) || pots[0]; const pot = potIt?.letter;
       if (pot) {
@@ -921,6 +921,19 @@ async function until(page, fn, timeout, label) {
     if (adj && pos) {
       const key = { '-1,-1': 'y', '0,-1': 'k', '1,-1': 'u', '-1,0': 'h', '1,0': 'l', '-1,1': 'b', '0,1': 'j', '1,1': 'n' }[`${Math.sign(adj.x - pos.x)},${Math.sign(adj.y - pos.y)}`];
       if (key) { await keys(key, 250); steps++; mapSteps++; const a2 = (await dbg(page))?.player?.time; stall = a2 === s.player.time ? stall + 1 : 0; if (stall < 3) continue; }
+    }
+    // Badly hurt with nothing adjacent (a shooter further off): get out of
+    // its sight rather than stand and trade, as a player would.
+    if (hpFrac < 0.4 && hostile.length && !adj && pos && stall < 3) {
+      const score = (k) => Math.min(...hostile.map((m) => Math.max(Math.abs(pos.x + DIRS[k][0] - m.x), Math.abs(pos.y + DIRS[k][1] - m.y))));
+      const ways = [...'hjklyubn'].filter((k) => !occupied(pos, k)).sort((a, b) => score(b) - score(a));
+      let moved = false;
+      for (const k of ways.slice(0, 4)) {
+        await keys(k, 250);
+        const pa = (await dbg(page))?.player?.pos;
+        if (pa && (pa.x !== pos.x || pa.y !== pos.y)) { moved = true; break; }
+      }
+      if (moved) { retreats++; steps++; mapSteps++; continue; }
     }
     if (stall >= 2 || (hostile.length && /too injured to fight recklessly|No reachable target/.test(s.text.slice(-300)))) {
       const free = [...'hjklyubn'].filter((k) => !occupied(pos, k));

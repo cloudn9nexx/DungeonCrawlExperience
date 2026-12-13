@@ -793,6 +793,7 @@ def scen_arrival():
         if not v.get('u', 1): why.append('every way out is in sight of an elite or signature threat')
         if v.get('m', 0): why.append('a mobile venomous/explosive/electrical hunter on the arrival map')
         if not v.get('o', 0): why.append('no way out kept clear of territory')
+        if v.get('t', 0): why.append('a toll post guards a passage beside the shaft')
         if why:
             bad.append((seed, ', '.join(why)))
     check('arrival requirements hold on %d seeds' % len(seeds), not bad, str(bad))

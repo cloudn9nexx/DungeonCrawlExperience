@@ -265,7 +265,7 @@ async function until(page, fn, timeout, label) {
   const withdrawals = {}, avoidEpisodes = {};
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
   let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
-  const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
+  const learnedDanger = new Set(['ballistomycete spore']);   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
@@ -918,6 +918,21 @@ async function until(page, fn, timeout, label) {
         retreats++;
         continue;
       }
+    }
+    // A floating spore bursts on whoever is beside it: keep two squares off
+    // and let it drift, rather than swat it point-blank.
+    const spore = hostile.find((m) => /spore$/.test(m.name) && m.d <= 2);
+    if (spore && pos && stall < 3) {
+      const ways = [...'hjklyubn'].filter((k) => !occupied(pos, k))
+        .sort((a, b) => Math.max(Math.abs(pos.x + DIRS[b][0] - spore.x), Math.abs(pos.y + DIRS[b][1] - spore.y))
+                      - Math.max(Math.abs(pos.x + DIRS[a][0] - spore.x), Math.abs(pos.y + DIRS[a][1] - spore.y)));
+      let moved = false;
+      for (const k of ways.slice(0, 3)) {
+        await keys(k, 250);
+        const pa = (await dbg(page))?.player?.pos;
+        if (pa && (pa.x !== pos.x || pa.y !== pos.y)) { moved = true; break; }
+      }
+      if (moved) { retreats++; steps++; mapSteps++; continue; }
     }
     // An adjacent foe: hit it by moving into it (auto-fight refuses when the
     // crawler is badly hurt, and standing still only takes the blows).

@@ -13,3 +13,4 @@ crawl-ref/source/crawl.wasm
 # Local playtest output and agent worktrees (scratch)
 /pt-out/
 /.claude/worktrees/
+tools/playtest/pt-out/

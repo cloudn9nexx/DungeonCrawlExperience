@@ -268,6 +268,7 @@ async function until(page, fn, timeout, label) {
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
   const stuckTimes = {};
   const recentPos = [];
+  let unseenFlee = 0;
   const hostileNear = (st) => (st.map?.monsters || []).some((m) => m.att === 0 && m.d <= 3);
   let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set(['ballistomycete spore']);   // creatures that poisoned this crawler: kept clear of afterwards
@@ -860,6 +861,12 @@ async function until(page, fn, timeout, label) {
       if (pot && !triedPots.has(pot + s.player.time)) { triedPots.add(pot + s.player.time); await keys('q', 400); await keys(pot, 900); await backToMap(); log.uses.push((inv.find((i) => i.letter === pot) || {}).name || 'potion'); }
       else await keys('s', 300);
       steps++; continue;
+    }
+    // Something unseen is hitting the crawler: resting only takes the blows.
+    // Leave by the nearest passage instead, as a player would.
+    if (hpFrac < 0.98 && !hostile.length && /Something (hits|bites|touches|stabs|slashes) you|strange disturbance/.test((s.text || '').slice(-300))) {
+      if (unseenFlee++ % 3 === 0) { console.log('   hit by something unseen: leaving the map'); log.avoided.push('unseen attacker (left the map)'); await chooseEntrance(true); continue; }
+      const ks = ['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n']; await keys(ks[Math.floor(Math.random() * 8)], 250); steps++; continue;
     }
     if (hpFrac < 0.98 && !hostile.length) { await keys('5', 2500); steps++; continue; }
     // A tough creature in view at a distance while the crawler is still weak:

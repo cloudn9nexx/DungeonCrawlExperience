@@ -227,7 +227,12 @@ Round after that (fa6008f..6bd8fee, same branch):
   3 districts, killed by an electric eel's two bolts after wading in (bot). Bot now retreats to a seen safe room
   when hurt (entered at 8% HP), fetches knowledge finds, buys tomes, tries each known spell. Interface fix: a
   second map tap acts only while that cell's card is open (a dismissed card made the next tap swap places with
-  a peaceful kobold). No browser descent this round.
+  a peaceful kobold). No browser descent this round. br74: security guard (desktop, baton/vest) killed at XL 1 by a gnoll in melee;
+  retail worker (social, phone) negotiated passage, parleyed a hobgoblin, retreated into a safe room at 33% HP,
+  3 districts, Negotiation 3, killed by a ball python and a hostile crawler at XL 1; schoolteacher (magic, phone)
+  negotiated passage, killed an adder with a scroll of Sting, retreated to a safe room, 3 districts, XL 2, killed
+  in the Flooded Drains. No page errors on any run. Magic runs found no tome in 3 of 4 runs (the bot leaves maps
+  quickly; the early find lies 6-40 steps in): not yet separated into bot or placement cause.
 
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,

@@ -659,7 +659,9 @@ async function until(page, fn, timeout, label) {
     // A tough creature in view at a distance while the crawler is still weak:
     // leave by another way rather than walk into it (a decision a player makes).
     const AVOID_MONS = new RegExp(process.env.AVOID_MONS || '^$', 'i');
-    const tough = hostile.find((m) => (m.threat >= 3 || AVOID_MONS.test(m.name) || ((s.player.xl ?? 1) <= 4 && learnedDanger.has(m.name))) && m.d >= 3);
+    const tough = hostile.find((m) => (m.threat >= 3 || AVOID_MONS.test(m.name) || ((s.player.xl ?? 1) <= 4 && learnedDanger.has(m.name))
+                                       // Named creatures (bosses, uniques) are left alone while still weak.
+                                       || ((s.player.xl ?? 1) <= 5 && /^[A-Z]/.test(m.name))) && m.d >= 3);
     // The game says this map is a neighborhood boss's own ground: a crawler
     // still finding their feet turns straight back and remembers the way.
     if (arrivedAt?.back && arrivedAt.place === s.player.place && (s.player.xl ?? 1) < 5 && !bossWays.has(arrivedAt.via)

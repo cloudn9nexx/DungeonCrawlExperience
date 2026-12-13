@@ -206,7 +206,11 @@ async function until(page, fn, timeout, label) {
   if (s.player?.place) dists.add(districtOf(s.player.place));
   const stairInfo = {};                                // place -> { hop, descs }
   const log = { uses: [], kills: 0, descended: false, descent: null, route: [], weapon: null, learned: [], deathCause: '', avoided: [] };
-  let lastEntranceFail = '', lastScreenText = '', arrivedAt = null;
+  let lastEntranceFail = '', lastScreenText = '', arrivedAt = null, lastBeat = Date.now();
+  const bossWays = new Set();
+  const triedPots = new Set();
+  let scanLines = [];
+  const talkTried = new Set(); let talkRound = 0, socialTries = 0;
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
@@ -239,7 +243,7 @@ async function until(page, fn, timeout, label) {
     if (p.place && !places.has(p.place)) { places.add(p.place); await shot('place' + places.size); }
     dists.add(districtOf(p.place));
     passages++;
-    arrivedAt = { place: p.place, pos: p.pos && { ...p.pos }, back: true };
+    arrivedAt = { place: p.place, pos: p.pos && { ...p.pos }, back: true, via: `${lastPlace}|${desc}` };
     mapSteps = 0;
     return true;
   };
@@ -271,7 +275,13 @@ async function until(page, fn, timeout, label) {
     let desc = hereDesc(await newText(before));
     if (!desc) desc = hereDesc((await dbg(page)).text.slice(-400));
     if (/collapsed/i.test(desc)) desc = '';
-    if (!desc) { console.log(`   no entrance reached on hop ${st.hop}: ${travelSaid.replace(/\n/g, ' / ')}`); mapSteps = 0; lastEntranceFail = (await dbg(page)).text; return; }
+    if (!desc) {
+      console.log(`   no entrance reached on hop ${st.hop}: ${travelSaid.replace(/\n/g, ' / ')}`); lastEntranceFail = (await dbg(page)).text;
+      // Travel refused because something is near: deal with it as a player
+      // would (auto-fight goes for the nearest hostile in view).
+      if (/is nearby!/.test(travelSaid)) { for (let i = 0; i < 4; i++) await keys('Tab', 300); await backToMap(); }
+      return;
+    }
     if (!st.descs.includes(desc)) st.descs.push(desc);
     const cycled = st.hop > st.descs.length + 1;
     if (/stairwell down/i.test(desc)) {
@@ -287,9 +297,16 @@ async function until(page, fn, timeout, label) {
     const AVOID = new RegExp(process.env.AVOID || 'side area', 'i');
     // AVOID_ALWAYS: places a cautious crawler skips at any level.
     const ALWAYS = process.env.AVOID_ALWAYS ? new RegExp(process.env.AVOID_ALWAYS, 'i') : null;
-    const side = ((AVOID.test(desc) || /side area/i.test(desc)) && (s.player?.xl ?? (await dbg(page)).player.xl) < 4)
-                 || (ALWAYS && ALWAYS.test(desc));
+    // Avoiding a district only matters before the crawler is in it.
+    const here = districtOf(place);
+    const avoidable = to.trim() !== here || /side area/i.test(desc);
+    const side = avoidable && (((AVOID.test(desc) || /side area/i.test(desc)) && (s.player?.xl ?? (await dbg(page)).player.xl) < 4)
+                 || (ALWAYS && ALWAYS.test(desc)));
+    // Boss ground: skipped while other ways remain; once every way from here
+    // has come round several times, crossing it is the only way on.
+    if (bossWays.has(`${place}|${desc}`) && (s.player?.xl ?? 1) < 5 && !force && st.hop <= st.descs.length * 3 + 4) return;
     if ((!dists.has(to.trim()) && !side) || (cycled && (!side || st.hop > st.descs.length * 2 + 2)) || (force && !side)) { console.log(`   taking ${desc}`); await takeEntrance(desc); }
+    else if (st.hop % 5 === 1) console.log(`   passing ${desc} (to ${to}; seen ${[...dists].join('/')}; side ${side}; hop ${st.hop}/${st.descs.length})`);
   };
 
   const t0 = Date.now();
@@ -297,6 +314,11 @@ async function until(page, fn, timeout, label) {
     s = await dbg(page);
     if (!s) break;
     if (s.player?.hp_max) lastP = s.player;
+    if (Date.now() - lastBeat > 60000) {
+      lastBeat = Date.now();
+      const tail = (s.text || '').trim().split('\n').slice(-2).join(' / ');
+      console.log(`   [beat] steps ${steps} ctx ${s.context} ${s.player?.place} HP ${s.player?.hp}/${s.player?.hp_max} XL ${s.player?.xl} t ${s.player?.time} :: ${tail.slice(-140)}`);
+    }
     if (s.context === 'launcher' || s.context === 'start') {
       dead = true;
       const src = lastScreenText.length > text.length || /You die|killed|slain/i.test(lastScreenText) ? lastScreenText : text;
@@ -304,6 +326,17 @@ async function until(page, fn, timeout, label) {
       log.deathCause = tail.filter((l) => /kill|bite|hit|burn|shock|poison|explod|die/i.test(l)).slice(-3).join(' / ');
       console.log('   last messages before death:\n     ' + tail.join('\n     '));
       break;
+    }
+    // Every turn: the messages new since the last look (lines lose or gain a
+    // '_' marker as they age, so compare without it), scanned once.
+    {
+      const norm = (x) => (x || '').split('\n').map((l) => l.replace(/^[_\s]+/, '').trim()).filter(Boolean);
+      const cur = norm(s.text);
+      let k = Math.min(scanLines.length, cur.length);
+      while (k > 0 && cur.slice(0, k).join('\n') !== scanLines.slice(-k).join('\n')) k--;
+      const fresh = cur.slice(k).join('\n');
+      if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; }
+      scanLines = cur;
     }
     const ip = s.text.lastIndexOf('Increase (S)trength');
     if (s.context !== 'map' && ip >= 0 && !/You feel (stronger|clever|agile)/.test(s.text.slice(ip))) { await keys('S', 600); continue; }
@@ -356,7 +389,7 @@ async function until(page, fn, timeout, label) {
         await keys('Control+f', 600);
         await page.keyboard.type('weapon'); await keys('Enter', 900);
         ctx = (await dbg(page)).context;
-        if (ctx !== 'map') { await keys('a', 900); }
+        if (ctx !== 'map') { if (leg === 0) console.log('   search menu: ' + (await menuTitle()).replace(/\s+/g, ' ').slice(0, 300)); await keys('a', 900); await keys('.', 900); }
         await backToMap(); await settleTime();
         const said = await newText(bl);
         if (/You see here|Things that are here|There are several objects here/.test(said.slice(-300)) || ctx === 'map'
@@ -373,12 +406,67 @@ async function until(page, fn, timeout, label) {
       if (w2) { await keys('w', 400); await keys(w2, 900); await backToMap(); log.weapon = (await items()).find((i) => i.letter === w2)?.name || 'weapon'; }
       continue;
     }
+    // Practical/social crawlers talk first: a parley with a speaking hostile
+    // close by, then a bluff or a warning to back off (the ordinary Talk
+    // ability; one try per creature and situation, as the game allows).
+    if ((STYLE === 'practical' || STYLE === 'social') && (s.player.xl ?? 1) <= 4) {
+      const SPEAKS = /goblin|hobgoblin|kobold|orc|gnoll|crawler|raider|guard|bandit|human|dwarf|elf|ogre|troll/i;
+      const tgt = hostile.find((m) => m.d <= 3 && SPEAKS.test(m.name) && !talkTried.has(`${m.name}@${talkRound}`));
+      if (tgt) {
+        talkTried.add(`${tgt.name}@${talkRound}`);
+        const talkOnce = async (labels) => {
+          const tb = (await dbg(page)).text;
+          await keys('a', 700);
+          const am = /(?:^|\s)([a-zA-Z]) - Talk/.exec(await menuTitle());
+          if (!am) { await backToMap(); return null; }
+          await keys(am[1], 800);
+          if (/Talk to whom/.test(((await dbg(page)).text || '').slice(-200)) || (await dbg(page)).context !== 'menu') await keys('.', 800);
+          const opts = await menuTitle();
+          const pick = labels.map((l) => [l, new RegExp('(?:^|\\s)([a-z]) - ' + l).exec(opts)]).find(([, m]) => m);
+          if (!pick) { await backToMap(); return null; }
+          await keys(pick[1][1], 900); await backToMap();
+          const said = (await newText(tb)).trim().slice(-200).replace(/\n/g, ' / ');
+          console.log(`   talk to ${tgt.name}: ${pick[0]} -> ${said}`);
+          log.uses.push('talk: ' + pick[0]); steps++; socialTries++;
+          return said;
+        };
+        const r1 = await talkOnce(['Call for a parley', 'Warn them reinforcements are coming', 'Tell them to clear off']);
+        if (r1 && /lowers its weapon/.test(r1)) await talkOnce(['Warn them reinforcements are coming', 'Tell them to clear off']);
+        if (r1) continue;
+      }
+    }
     // Rest when hurt and nothing hostile in view.
+    // Lethal poison: resting is refused, so drink an unknown potion (a
+    // gamble a player would take) or let the turns pass.
+    if (!hostile.length && /lethal amount of poison/.test((s.text || '').slice(-200))) {
+      const anti = letterOf(inv, /antidote/i);
+      if (anti) { await evoke(anti, 'antidote'); continue; }
+      const pot = letterOf(inv, /potion/i);
+      if (pot && !triedPots.has(pot + s.player.time)) { triedPots.add(pot + s.player.time); await keys('q', 400); await keys(pot, 900); await backToMap(); log.uses.push((inv.find((i) => i.letter === pot) || {}).name || 'potion'); }
+      else await keys('s', 300);
+      steps++; continue;
+    }
     if (hpFrac < 0.98 && !hostile.length) { await keys('5', 2500); steps++; continue; }
     // A tough creature in view at a distance while the crawler is still weak:
     // leave by another way rather than walk into it (a decision a player makes).
     const AVOID_MONS = new RegExp(process.env.AVOID_MONS || '^$', 'i');
     const tough = hostile.find((m) => (m.threat >= 3 || AVOID_MONS.test(m.name)) && m.d >= 3);
+    // The game says this map is a neighborhood boss's own ground: a crawler
+    // still finding their feet turns straight back and remembers the way.
+    if (arrivedAt?.back && arrivedAt.place === s.player.place && (s.player.xl ?? 1) < 5 && !bossWays.has(arrivedAt.via)
+        && /neighborhood boss's own ground/.test((s.text || '').slice(-600))) {
+      const p1 = s.player?.pos;
+      if (p1 && arrivedAt.pos && p1.x === arrivedAt.pos.x && p1.y === arrivedAt.pos.y) {
+        arrivedAt.back = false;
+        bossWays.add(arrivedAt.via);
+        console.log(`   boss ground on arrival (${districtOf(s.player.place)}): back through the passage`);
+        await keys('>', 1500); if ((await dbg(page)).context !== 'map') await keys('y', 1200); await backToMap();
+        const pb = (await dbg(page)).player;
+        if (pb.place !== s.player.place) { log.route.push(`${districtOf(s.player.place)} -> back to ${districtOf(pb.place)} (boss ground)`); arrivedAt = null; }
+        text = (await dbg(page))?.text ?? text;
+        continue;
+      }
+    }
     // Just came through a passage and something dangerous is already in view:
     // step straight back through it (the crawler is still standing on it).
     const p0 = s.player?.pos;
@@ -408,8 +496,10 @@ async function until(page, fn, timeout, label) {
       if (avoided === 7) { await chooseEntrance(true); text = (await dbg(page))?.text ?? ''; continue; }
     }
     if (!tough && avoided && !hostile.length) avoided = 0;
+    if (!hostile.length) talkRound = steps;
     // Hurt or outmatched with a hostile close: back off.
-    const scary = near && near.threat >= 2 && (s.player.xl ?? 1) <= 3;
+    const outnumbered = hostile.filter((m) => m.d <= 4).length >= 2 && (s.player.xl ?? 1) <= 2;
+    const scary = near && (near.threat >= 2 || outnumbered) && (s.player.xl ?? 1) <= 3;
     const pos = s.player?.pos;
     // Turning away from an adjacent foe only gives it free hits (most are as
     // fast as a crawler): back off while there is still a gap.
@@ -447,8 +537,7 @@ async function until(page, fn, timeout, label) {
     const after = (await dbg(page))?.player?.time;
     stall = after === s.player.time ? stall + 1 : 0;
     const t = (await dbg(page))?.text ?? '';
-    const added = t !== text ? t.replace(text, '') : '';
-    if (added) { scan(added); text = t; log.kills += (added.match(/You (kill|destroy) /g) || []).length; }
+    if (t !== text) text = t;
     while (fresh.length) await shot('mon-' + fresh.shift().replace(/ /g, '_'));
     if (!uiChecked && seen.ach.size && !hostile.length) { await uiCheck(); text = (await dbg(page))?.text ?? text; continue; }
     const lastIn = t.lastIndexOf('You can open your reward boxes here');

@@ -129,6 +129,7 @@ void dce_world_place_links();
 bool dce_passage_at(const coord_def &p);
 string dce_world_links_here();
 string dce_arrival_report(bool verbose = false);
+bool dce_world_near_arrival(const coord_def &p);
 void dce_world_shape_arrival();
 bool dce_descent_at(const coord_def &p);
 bool dce_descent_sealed(const coord_def &p);

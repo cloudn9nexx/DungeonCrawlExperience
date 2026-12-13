@@ -813,6 +813,23 @@ def scen_world():
         check('seed %d: two stairwells down from Floor 1' % seed, len(set(down)) == 2, str(down))
         check('seed %d: one neighborhood boss map per district' % seed,
               all(sum(1 for m in f1 if maps[m]['dist'] == d and maps[m]['flags'] & WMAP_BOSS) == 1 for d in dists))
+        # Arrival exits: a boss map next to the arrival map only where its
+        # district has no other ordinary map away from the arrival map.
+        def boss_forced(m):
+            d = maps[m]['dist']
+            return not any(o != 0 and maps[o]['dist'] == d and not maps[o]['flags'] & WMAP_OPTIONAL
+                           and o not in adj[0] for o in f1)
+        near = [m for m in adj[0] if maps[m]['flags'] & WMAP_BOSS]
+        d0 = maps[0]['dist']
+        rough_next = sorted({maps[b]['dist'] for a, b, k in l1 for a, b in ((a, b), (b, a))
+                             if maps[a]['dist'] == d0 and maps[b]['dist'] in ('settlement', 'scrapyard')})
+        check('seed %d: settlement and scrapyard are not next to the arrival district' % seed, not rough_next, str(rough_next))
+        check('seed %d: the arrival map has a passage to another district' % seed,
+              any(maps[m]['dist'] != maps[0]['dist'] for m in adj[0]), str(sorted(adj[0])))
+        check('seed %d: arrival exits avoid boss ground where the district allows' % seed,
+              all(boss_forced(m) for m in near) and len(near) < len(adj[0]), '%s of %s' % (near, sorted(adj[0])))
+        if os.environ.get('PT_GRAPH_ONLY'):
+            g.save_and_quit(); continue
         # Walk every passage: depth-first, returning through the same one.
         errors, bad_return, visited, sealed, strays = [], [], {0}, [], []
         g.lua('pt_clear()')
@@ -1044,6 +1061,12 @@ def scen_social():
     m = g.mark()
     talk(g, 'Ask what they know')
     hist = recent(g)
+    if "won't say" in hist[-300:]:
+        # A refusal is a real outcome (about 14% here) and is not retried
+        # with the same person; a different settler is asked instead.
+        g.lua('pt_clear(); pt_mons(1, 0, "settler att:good_neutral")')
+        talk(g, 'Ask what they know')
+        hist = recent(g)
     check('public information: the settler answers about real places',
           re.search(r'settler says: "(There.s a|Watch out|That.s all)', hist) is not None, hist[-700:])
     m = g.mark()

@@ -290,7 +290,11 @@ void dce_world_create()
             if (it != pool.end())
                 rotate(pool.begin(), it, it + 1);
         }
-        const int want = f == 1 ? 6 : f >= WORLD_FLOORS ? 3 : f == 4 ? 4 : 5;
+        auto want_on = [](int g)
+        {
+            return g == 1 ? 6 : g >= WORLD_FLOORS ? 3 : g == 4 ? 4 : 5;
+        };
+        const int want = want_on(f);
         const int n = min((int)pool.size(), want);
         pool.resize(n);
         previous = pool;
@@ -298,7 +302,10 @@ void dce_world_create()
         // Regional layout: districts grow as a connected cluster on a 3x3
         // grid of regions; neighbouring regions are where connections run.
         vector<coord_def> cell(n);
-        cell[0] = coord_def(random2(3), random2(3));
+        // Floor 1's crawler lands in a corner region, so most of the floor
+        // lies beyond its few neighbours.
+        cell[0] = f == 1 ? coord_def(random2(2) * 2, random2(2) * 2)
+                         : coord_def(random2(3), random2(3));
         for (int k = 1; k < n; ++k)
         {
             vector<coord_def> cand;
@@ -318,9 +325,44 @@ void dce_world_create()
             cell[k] = cand[random2(cand.size())];
         }
 
+        // The settlement's raiders and the scrapyard's machines are not next
+        // door to where a crawler lands: they lie a district or more on,
+        // past ground where a newcomer can find their feet first.
+        auto rough = [](const string &d)
+        {
+            return d == "settlement" || d == "scrapyard";
+        };
+        if (f == 1)
+        {
+            for (int k = 1; k < n; ++k)
+            {
+                if (!rough(pool[k]) || (cell[k] - cell[0]).abs() != 1)
+                    continue;
+                for (int j = 1; j < n; ++j)
+                    if (!rough(pool[j]) && (cell[j] - cell[0]).abs() != 1)
+                    {
+                        swap(pool[k], pool[j]);
+                        break;
+                    }
+            }
+        }
+
         // Maps of each district, joined by its own streets or tunnels.
         const int first_map = maps.size();
         vector<vector<int>> dmaps(n);
+        // The whole world lives in the Dungeon's levels: keep room for this
+        // floor's side locations and for every later floor's districts (two
+        // maps each, a settlement's two and a side location), so no seed
+        // asks for more maps than there are levels.
+        auto min_maps = [&](int k)
+        {
+            return f == 1 || pool[k] == "settlement" ? 2 : 1;
+        };
+        int room = MAX_BRANCH_DEPTH - (int)maps.size() - (f == 1 ? 2 : 1);
+        for (int g = f + 1; g <= WORLD_FLOORS; ++g)
+            room -= 2 * want_on(g) + 1;
+        for (int k = 0; k < n; ++k)
+            room -= min_maps(k);
         for (int k = 0; k < n; ++k)
         {
             int nm = 1 + (x_chance_in_y(2, 3) ? 1 : 0);
@@ -330,6 +372,8 @@ void dce_world_create()
                 nm = 2 + (one_chance_in(3) ? 1 : 0);
             if (f >= 2 && nm == 2 && one_chance_in(4))
                 nm = 3;
+            nm = max(min_maps(k), min(nm, min_maps(k) + max(0, room)));
+            room -= nm - min_maps(k);
             for (int i = 0; i < nm; ++i)
             {
                 dmaps[k].push_back(maps.size());
@@ -392,6 +436,11 @@ void dce_world_create()
         {
             if (loops >= want_loops)
                 break;
+            if (f == 1 && ((e.first == 0 && rough(pool[e.second]))
+                           || (e.second == 0 && rough(pool[e.first]))))
+            {
+                continue;
+            }
             long_chosen.push_back(e), ++loops;
         }
         for (const auto &e : chosen)
@@ -419,6 +468,81 @@ void dce_world_create()
             dmaps[k].push_back(opt);
         }
         const int last_map = maps.size();
+
+        // A district's boss ground is never one passage from where the
+        // crawler is dropped in, when the district has another map for it:
+        // the arrival map must have exits that do not run straight into a
+        // neighborhood boss.
+        if (f == 1)
+        {
+            // The arrival map always has a passage to another district, so
+            // its own district's other maps (and boss) are never the only
+            // way on: move one end of an inter-district passage onto it.
+            auto district_of = [&](int m)
+            {
+                for (int k = 0; k < n; ++k)
+                    if (find(dmaps[k].begin(), dmaps[k].end(), m) != dmaps[k].end())
+                        return k;
+                return -1;
+            };
+            bool out = false;
+            for (const glink &l : links)
+                if ((l.a == first_map || l.b == first_map)
+                    && district_of(l.a) != district_of(l.b))
+                {
+                    out = true;
+                }
+            if (!out)
+            {
+                vector<int> cand;
+                for (int i = 0; i < (int)links.size(); ++i)
+                {
+                    const glink &l = links[i];
+                    if (l.kind == LINK_DESCENT || l.a < first_map || l.b < first_map
+                        || district_of(l.a) == district_of(l.b))
+                    {
+                        continue;
+                    }
+                    if (district_of(l.a) == 0 || district_of(l.b) == 0)
+                        cand.push_back(i);
+                }
+                if (!cand.empty())
+                {
+                    glink &l = links[cand[random2(cand.size())]];
+                    (district_of(l.a) == 0 ? l.a : l.b) = first_map;
+                }
+            }
+
+            auto next_to_start = [&](int m)
+            {
+                for (const glink &l : links)
+                    if ((l.a == first_map && l.b == m)
+                        || (l.b == first_map && l.a == m))
+                    {
+                        return true;
+                    }
+                return false;
+            };
+            for (int k = 0; k < n; ++k)
+            {
+                int cur = -1;
+                vector<int> ok;
+                for (int m : dmaps[k])
+                {
+                    if (maps[m].flags & WMAP_BOSS)
+                        cur = m;
+                    if (m != first_map && !(maps[m].flags & WMAP_OPTIONAL)
+                        && !next_to_start(m))
+                    {
+                        ok.push_back(m);
+                    }
+                }
+                if (cur < 0 || !next_to_start(cur) || ok.empty())
+                    continue;
+                maps[cur].flags &= ~WMAP_BOSS;
+                maps[ok[random2(ok.size())]].flags |= WMAP_BOSS;
+            }
+        }
 
         // Landing points: the start, or one per stairwell from above, in
         // different districts where possible.
@@ -1359,6 +1483,20 @@ void dce_world_shape_arrival()
     const CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
     if (pos.exists(START_LINK))
         _shape_arrival(_pos_decode(pos[START_LINK].get_int()));
+}
+
+/// Within the drop zone round the arrival shaft: no creature's territory
+/// (the System put the crawler there, they didn't walk in).
+bool dce_world_near_arrival(const coord_def &p)
+{
+    if (dce_world_map(level_id::current()) != 0
+        || !env.properties.exists(LVL_LINKS))
+    {
+        return false;
+    }
+    const CrawlHashTable &pos = env.properties[LVL_LINKS].get_table();
+    return pos.exists(START_LINK)
+           && grid_distance(p, _pos_decode(pos[START_LINK].get_int())) <= 7;
 }
 
 string dce_arrival_report(bool verbose)

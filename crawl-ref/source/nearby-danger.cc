@@ -122,7 +122,8 @@ bool mons_is_safe(const monster* mon, const bool want_move,
                            || mon->is_stationary() && !mon->has_spells()
                               && !(mon->weapon()
                                    && is_range_weapon(*mon->weapon()))
-                              && dist > (want_move ? 2 : 1)
+                              && (!mons_has_attacks(*mon)
+                                  || dist > (want_move ? 2 : 1))
                            || crawl_state.disables[DIS_MON_SIGHT] && dist > 2
                            // Only seen through glass walls?
                            || mons_is_irrelevant(mon)));

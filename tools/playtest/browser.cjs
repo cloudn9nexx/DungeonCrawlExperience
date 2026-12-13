@@ -301,7 +301,7 @@ async function until(page, fn, timeout, label) {
       if (/is nearby!/.test(travelSaid)) { for (let i = 0; i < 4; i++) await keys('Tab', 300); await backToMap(); }
       // The level map's stair key also stops at shops and fountains: on to
       // the next one.
-      else if (depth < 4 && /entrance to [^/]*'s|Shoppe?|Emporium|Store|Boutique|fountain|altar/i.test(travelSaid.slice(-120))) return chooseEntrance(force, depth + 1);
+      else if (depth < 12 && /entrance to [^/]*'s|Shoppe?|Emporium|Store|Boutique|fountain|altar/i.test(travelSaid.slice(-120))) return chooseEntrance(force, depth + 1);
       return;
     }
     if (!st.descs.includes(desc)) st.descs.push(desc);

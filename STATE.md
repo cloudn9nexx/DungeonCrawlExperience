@@ -219,7 +219,8 @@ Round after that (fa6008f..6bd8fee, same branch):
   run 3000 turns on seeds 1,2,3,5,7,9,11: nothing of 6+ HD. Generation probes as above: nothing.
   Ranged damage measured against a fresh 15-17 HP warehouse worker at 4 tiles, 30 turns (dmg/turn, worst turn):
   electric eel 2.0/16, burial acolyte 1.8/9, scrap drone 1.2/10, ballistomycete 1.0/11, laughing skull 0.7/7;
-  melee kobold/goblin/hobgoblin/adder 0.4-0.5/2-4. The eel can kill a starting crawler in one bolt; it is kept off
+  iguana 2.4/13, oklob sapling 0.9/13 (acid spit), soul wisp 0.6/3; melee kobold/goblin/hobgoblin/adder 0.4-0.5/2-4
+  (jackal, river rat, dart slug did not engage: unmeasured). The eel can kill a starting crawler in one bolt; it is kept off
   arrival maps (arrival check e=0) but lives in Flooded Drains maps beyond: design question, no change made.
   Browser (local wasm, br72-br74): a schoolteacher learned Foxfire from a tome in ordinary play; a magic run
   killed a ball python zombie with a scroll of Sandblast; unarmed instructor reached XL 2, Unarmed 3, 11 kills,

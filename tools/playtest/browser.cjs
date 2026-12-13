@@ -178,7 +178,11 @@ async function until(page, fn, timeout, label) {
       await tap(ev);
       // Several boxes: the game asks whether to open them all together.
       let t = await dbg(page);
-      for (let w = 0; w < 10 && !/Open all|You open|only open inside/.test(t.text.replace(before, '')); w++) { await page.waitForTimeout(400); t = await dbg(page); }
+      // A phone can take a while to show the delivery; the reveal overlay
+      // counts as the box opening too.
+      for (let w = 0; w < 30 && !/Open all|You open|only open inside/.test(t.text.replace(before, ''))
+           && !(await page.locator('[data-testid="wt-box-skip"]:visible').count()); w++) { await page.waitForTimeout(400); t = await dbg(page); }
+      await page.waitForTimeout(800); t = await dbg(page);
       if (/Open all[^\n]*$/.test(t.text.trimEnd()) || (/Open all/.test(t.text.replace(before, '')) && !/You open/.test(t.text.replace(before, '')))) { await keys('y', 1500); t = await dbg(page); }
       const added = t.text.replace(before, '');
       await shot(inside ? 'box-opened' : 'box-refused');

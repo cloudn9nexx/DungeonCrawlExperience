@@ -211,7 +211,8 @@ async function until(page, fn, timeout, label) {
   const triedPots = new Set();
   let scanLines = [];
   const talkTried = new Set(); let talkRound = 0, socialTries = 0;
-  let frozeAt = { t: -1, n: 0 }, warned = 0;
+  let frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0;
+  const learnedDanger = new Set();   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
@@ -318,6 +319,8 @@ async function until(page, fn, timeout, label) {
     s = await dbg(page);
     if (!s) break;
     if (s.player?.hp_max) lastP = s.player;
+    // Keep the skill sheet reading fresh (the final report uses it after a death).
+    if (++skillRead % 15 === 0) lastSkills = await page.evaluate(() => (window.__rogueArchive?.adapter.debug.ui?.crawler?.pskills || []).concat(window.__rogueArchive?.adapter.debug.ui?.crawler?.cskills || []).map((x) => ({ n: x.name, r: x.r ?? Math.floor((x.l ?? 0) / 10), p: x.prog })).filter((x) => x.r > 0 || (x.p && !/^0\//.test(x.p))).map((x) => `${x.n} ${x.r} (${x.p})`)).catch(() => lastSkills);
     // Time stuck for a long while: say what the screen asks (bot defect hunt).
     if (s.player?.time === frozeAt.t) { if (++frozeAt.n === 40) { console.log(`   time frozen 40 loops; ctx ${s.context}; menu ${(await menuTitle().catch(() => '')).slice(0, 200)}; text ${(s.text || '').slice(-300).replace(/\n/g, ' / ')}`); await shot('frozen-' + steps); } }
     else frozeAt = { t: s.player?.time, n: 0 };
@@ -343,6 +346,8 @@ async function until(page, fn, timeout, label) {
       while (k > 0 && cur.slice(0, k).join('\n') !== scanLines.slice(-k).join('\n')) k--;
       const fresh = cur.slice(k).join('\n');
       if (fresh) { scan(fresh); log.kills += (fresh.match(/You (kill|destroy) /g) || []).length; }
+      // Learned the hard way: what poisoned the crawler is avoided from now on.
+      for (const mm of (fresh || '').matchAll(/The ([a-z ]+?) poisons you/g)) if (!learnedDanger.has(mm[1])) { learnedDanger.add(mm[1]); console.log('   learned to avoid: ' + mm[1]); }
       // A territorial warning: three turns to leave. A careful crawler does.
       if (fresh && /Turn back\.|bares its teeth at you|Toll's \d+ gold/.test(fresh) && (s.player?.xl ?? 1) <= 4) { warned = 5; console.log('   warned off: ' + (/[^\n]*(Turn back|bares its teeth|Toll's)[^\n]*/.exec(fresh) || [''])[0].trim().slice(0, 120)); }
       scanLines = cur;
@@ -363,6 +368,28 @@ async function until(page, fn, timeout, label) {
     const near = hostile.filter((m) => m.d <= 3).sort((a, b) => a.d - b.d)[0];
     // Withdraw from a warning: away from the creature that gave it, then on
     // to another way out of this map.
+    // First, a word: pay a toll or ask for passage, as any player would try
+    // before turning back (one try per warning).
+    if (warned === 5 && !hostile.some((m) => m.d <= 1)) {
+      warned = 4;
+      const tb = (await dbg(page)).text;
+      await keys('a', 700);
+      const am = /(?:^|\s)([a-zA-Z]) - Talk/.exec(await menuTitle());
+      if (am) {
+        await keys(am[1], 800);
+        if (/Talk to whom/.test(((await dbg(page)).text || '').slice(-200)) || (await dbg(page)).context !== 'menu') await keys('.', 800);
+        const opts = await menuTitle();
+        const wants = STYLE === 'social' ? ['Haggle the toll', 'Negotiate passage', 'Pay the toll'] : ['Pay the toll', 'Negotiate passage', 'Haggle the toll'];
+        const pick = wants.map((l) => new RegExp('(?:^|\\s)([a-z]) - ' + l).exec(opts)).find(Boolean);
+        if (pick) {
+          await keys(pick[1], 900); await backToMap();
+          const said = (await newText(tb)).trim().slice(-160).replace(/\n/g, ' / ');
+          console.log(`   asked for passage: ${pick[0].trim()} -> ${said}`);
+          log.uses.push('talk: ' + pick[0].trim().slice(4));
+          if (/steps aside|Pass, then|takes the \d+/.test(said)) { warned = 0; steps++; continue; }
+        } else await backToMap();
+      } else await backToMap();
+    }
     if (warned > 0 && !hostile.some((m) => m.d <= 1)) {
       warned--;
       const pw = s.player?.pos;
@@ -414,18 +441,24 @@ async function until(page, fn, timeout, label) {
       let ctx = '';
       // Travel can stop short (a creature comes into view, a door): search
       // and travel again until the crawler stands on it, as a player would.
-      for (let leg = 0; leg < 4; leg++) {
+      for (let leg = 0; leg < 9; leg++) {
         const bl = (await dbg(page)).text;
         await keys('Control+f', 600);
         await page.keyboard.type('weapon'); await keys('Enter', 900);
         ctx = (await dbg(page)).context;
-        if (ctx !== 'map') { const mt = (await menuTitle()).replace(/\s+/g, ' '); if (leg === 0) console.log('   search menu: ' + mt.slice(0, 300)); const mm = /(?:^|\s)([a-zA-Z]) - \[[^\]]+\] [^\[]*?\b(club|dagger|knife|hand axe|spear|short sword|whip|mace|falchion|rapier|axe|sword|hammer|flail|quarterstaff|staff|trident|halberd|scythe|morningstar|cutlass|sabre)\b/i.exec(mt); if (!mm) { await backToMap(); break; } await keys(mm[1], 900); await keys('.', 900); }
+        if (ctx !== 'map') { const mt = (await menuTitle()).replace(/\s+/g, ' '); if (leg === 0) console.log('   search menu: ' + mt.slice(0, 300)); const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => /\b(club|dagger|knife|hand axe|spear|short sword|whip|mace|falchion|rapier|axe|sword|hammer|flail|quarterstaff|staff|trident|halberd|scythe|morningstar|cutlass|sabre)\b/i.test(e[2]) && !/shop|emporium|store|boutique|bazaar|antique|market|for sale|\d+ gold/i.test(e[2])); if (!mm) { await backToMap(); break; } await keys(mm[1], 900); await keys('.', 900); }
         await backToMap(); await settleTime();
         const said = await newText(bl);
         if (/You see here|Things that are here|There are several objects here/.test(said.slice(-300)) || ctx === 'map'
-            || (await dbg(page)).map?.monsters?.some((m) => m.att === 0)) break;
+            || (await dbg(page)).map?.monsters?.some((m) => m.att === 0 && !STILL.test(m.name))) break;
+        if (leg >= 1) console.log(`   weapon travel leg ${leg}: ${said.trim().slice(-100).replace(/\n/g, ' / ')}`);
       }
       console.log(`   weapon search: context ${ctx}; ${(await newText(b0)).trim().slice(-120).replace(/\n/g, ' / ')}`);
+      if (!/You see here|Things that are here|There are several objects here/.test((await newText(b0)).slice(-400))) {
+        if ((await dbg(page)).map?.monsters?.some((m) => m.att === 0 && !STILL.test(m.name))) weaponTries--;
+        console.log('   weapon not reached yet: ' + (await newText(b0)).trim().slice(-120).replace(/\n/g, ' / '));
+        continue;
+      }
       const b1 = (await dbg(page)).text;
       await keys('g', 700); if ((await dbg(page)).context !== 'map') { await keys(',', 300); await keys('Enter', 700); }
       await backToMap();
@@ -480,7 +513,7 @@ async function until(page, fn, timeout, label) {
     // A tough creature in view at a distance while the crawler is still weak:
     // leave by another way rather than walk into it (a decision a player makes).
     const AVOID_MONS = new RegExp(process.env.AVOID_MONS || '^$', 'i');
-    const tough = hostile.find((m) => (m.threat >= 3 || AVOID_MONS.test(m.name)) && m.d >= 3);
+    const tough = hostile.find((m) => (m.threat >= 3 || AVOID_MONS.test(m.name) || ((s.player.xl ?? 1) <= 4 && learnedDanger.has(m.name))) && m.d >= 3);
     // The game says this map is a neighborhood boss's own ground: a crawler
     // still finding their feet turns straight back and remembers the way.
     if (arrivedAt?.back && arrivedAt.place === s.player.place && (s.player.xl ?? 1) < 5 && !bossWays.has(arrivedAt.via)
@@ -622,9 +655,12 @@ async function until(page, fn, timeout, label) {
     const done = /Done exploring|explored|Nothing left to explore|Could not explore|Partly explored/.test(t.slice(-400));
     // The same "explored" line again with nothing new since the last failed
     // attempt: explore or fight first rather than retry the same travel.
-    if (((done && !hostile.length) || mapSteps > 600) && t !== lastEntranceFail) {
+    if (((done && !hostile.length) || (mapSteps > 600 && mapSteps % 40 === 0)) && t !== lastEntranceFail) {
+      const pl = s.player.place;
       await chooseEntrance(mapSteps > 1200);
       text = (await dbg(page))?.text ?? '';
+      // Nowhere to go yet: explore before trying again.
+      if ((await dbg(page))?.player?.place === pl) lastEntranceFail = text;
     }
   }
   const pf = dead ? lastP : ((await dbg(page))?.player ?? lastP);

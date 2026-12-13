@@ -829,6 +829,15 @@ def scen_territory():
     for _ in range(6):
         g.keys('s'); g.settle(0.2)
     check('lingering on its ground turns the clan hostile', g.seen(r'had enough of you|turns hostile', mk), recent(g)[-300:])
+    # A parley on its ground: the old warning does not cut the talk short.
+    g.lua('pt_pskill("conversation", 15)')
+    mk = g.mark()
+    talk(g, 'Call for a parley')
+    agreed = g.seen(r'lowers its weapon', mk)
+    mk2 = g.mark()
+    g.keys('s'); g.settle(0.3)
+    check('a parley on its ground is not cut short by the old warning',
+          agreed and not g.seen(r'had enough of you', mk2), recent(g)[-400:])
     dump(g, 'territory')
     g.p.close()
 
@@ -1219,17 +1228,22 @@ def scen_practical():
     _, prog = pskill(g, 'medicine')
     check('treatment trains Medicine by use', '/' in prog and not prog.startswith('0/'), prog)
     # A rat: kill it, harvest the corpse.
-    g.lua('pt_clear_near(8); pt_mons(1, 0, "rat hp:1")')
-    # Ctrl+direction attacks in place (walking into a peaceful rat swaps).
-    for _ in range(4):
-        r = lua_out(g, 'pt_at(1, 0)', r'PT: at (.*)')
-        if not r or 'rat' not in r.group(1):
+    # A fresh rat is hostile until it has looked the crawler over (rats are
+    # defensive, not aggressive): strike at once, the ordinary way.
+    # Half of kills leave no corpse (native): try a few rats.
+    for _ in range(5):
+        g.lua('pt_clear_near(8); pt_floor_line(1, 0, 1); pt_mons(1, 0, "rat hp:1")')
+        walk(g, (1, 0))
+        for _ in range(3):
+            r = lua_out(g, 'pt_at(1, 0)', r'PT: at (.*)')
+            if not r or 'rat' not in r.group(1):
+                break
+            walk(g, (1, 0))
+        mc = g.mark()
+        walk(g, (1, 0))
+        if g.seen(r'rat corpse', mc):
             break
-        t = g.keys('\x0c', 0.6)
-        if re.search(r'Really attack|\(y/n\)', t):
-            g.keys('Y', 0.6)
-        answer_prompts(g)
-    walk(g, (1, 0))
+        walk(g, (-1, 0))
     m = g.mark()
     g.pickup_all(); g.settle(0.5)
     hist = recent(g)

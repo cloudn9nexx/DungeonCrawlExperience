@@ -1247,6 +1247,11 @@ static void _add_missing_branches()
         return;
 
     const level_id lc = level_id::current();
+    // A crawler world map only borrows a Dungeon level's storage: native
+    // branch entrances (Hell at D:21, Pan at D:24, Abyss at D:25) were never
+    // there to repair.
+    if (dce_world_map(lc) >= 0)
+        return;
 
     // Could do all just in case, but this seems safer:
     if (brentry[BRANCH_VAULTS] == lc)

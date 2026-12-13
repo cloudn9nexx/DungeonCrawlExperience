@@ -928,7 +928,9 @@ void dce_grant_passage(const string &f)
 static void _territory(monster &m)
 {
     if (dce_attitude(m) != DA_WARY || !m.see_cell(you.pos()) || m.asleep()
-        || dce_distracted(m) || m.props.exists("dce_wounded_beast"))
+        || dce_distracted(m) || m.props.exists("dce_wounded_beast")
+        // Talking, or already given up: the ground can wait.
+        || m.props.exists(PARLEY_KEY) || m.props.exists(SURRENDER_KEY))
     {
         return;
     }
@@ -1319,6 +1321,9 @@ static vector<talk_option> _options(monster &m)
                     return true;
                 }
                 t.props[PARLEY_KEY] = you.elapsed_time + 3 * TURN;
+                // A fresh start: if talk leaves it wary, it warns again
+                // before it defends its ground.
+                t.props.erase(WARNED_KEY);
                 _stand_down(t, true);
                 mprf("%s lowers its weapon: \"Talk, then. Quickly.\"",
                      t.name(DESC_THE).c_str());

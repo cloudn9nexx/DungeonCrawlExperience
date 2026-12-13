@@ -830,6 +830,25 @@ def scen_exitway():
         g.p.close()
 
 
+def scen_bossthreat():
+    """A district boss is never shown to the crawler as a trivial or easy
+    creature, whatever body it was built on."""
+    for seed in [int(x) for x in os.environ.get('PT_SEEDS', '1,2,5').split(',')]:
+        g = game('bthreat%d' % seed, seed=seed, occupation='a')
+        maps, links, here = world_graph(g)
+        bosses = sorted(m for m, v in maps.items() if v['floor'] == 1 and v['flags'] & 1)
+        for m in bosses[:3]:
+            g.lua('debug.goto_place("D:%d"); debug.generate_level()' % (m + 1))
+            g.settle(0.3)
+            b = lua_out(g, 'pt_boss(false)', r'PT: (no boss|boss .*)')
+            t = lua_out(g, 'pt_boss_threat()', r'PT: bossthreat (\S+)')
+            name = b.group(1) if b else '?'
+            check('seed %d map %d: %s shown at least tough' % (seed, m, name),
+                  t is not None and t.group(1).isdigit() and int(t.group(1)) >= 2,
+                  t.group(0) if t else 'none')
+        g.p.close()
+
+
 def scen_territory():
     """A goblin clan at home warns an intruder once, then gives three turns:
     withdrawing keeps the peace, lingering turns it hostile. (Wizard level
@@ -1393,7 +1412,7 @@ SCENARIOS = {'watercensus': scen_watercensus, 'social': scen_social, 'practical'
              'saferoom': scen_saferoom, 'skills': scen_skills, 'brawler': scen_brawler,
              'trap': scen_trap, 'descent': scen_descent, 'companion': scen_companion, 'arena': scen_arena,
              'districts': scen_districts, 'magic': scen_magic, 'scavenger': scen_scavenger, 'settlement': scen_settlement, 'rescue': scen_rescue,
-             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'exitway': scen_exitway, 'explorestop': scen_explorestop, 'startgear': scen_startgear, 'walkout': scen_walkout}
+             'gensweep': scen_gensweep, 'killpractice': scen_killpractice, 'world': scen_world, 'arrival': scen_arrival, 'territory': scen_territory, 'exitway': scen_exitway, 'bossthreat': scen_bossthreat, 'explorestop': scen_explorestop, 'startgear': scen_startgear, 'walkout': scen_walkout}
 
 if __name__ == '__main__':
     names = sys.argv[2:] or list(SCENARIOS)

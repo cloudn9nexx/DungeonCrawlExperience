@@ -274,7 +274,8 @@ async function until(page, fn, timeout, label) {
   const hostileNear = (st) => (st.map?.monsters || []).some((m) => m.att === 0 && m.d <= 3);
   let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
   const learnedDanger = new Set(['ballistomycete spore']);   // creatures that poisoned this crawler: kept clear of afterwards
-  let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '';
+  let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '', tomeTries = 0;
+  const shopsBrowsed = new Set();
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
   const settleTime = async () => {
@@ -532,6 +533,13 @@ async function until(page, fn, timeout, label) {
     if (stuckAt.n >= 60 && s.context === 'map' && !hostileNear(s)) {
       console.log(`   standing still ${stuckAt.n} loops; menu ${(await menuTitle().catch(() => '')).slice(0, 160)}; text ${(s.text || '').slice(-240).replace(/\n/g, ' / ')}`);
       await shot('still-' + steps);
+      // Pinned on a shop entrance autoexplore keeps returning to: look
+      // inside once (a player browsing), which marks the shop as visited.
+      if (/entrance to [^.]*here\.\s*$/.test((s.text || '').trim().split('\n').slice(-1)[0] || '') && !shopsBrowsed.has(pk)) {
+        shopsBrowsed.add(pk);
+        await keys('>', 900); console.log('   browsed the shop: ' + (await menuTitle().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120));
+        await keys('Escape', 400); await backToMap(); stuckAt.n = 0; recentPos.length = 0; continue;
+      }
       for (let i = 0; i < 8; i++) await keys(['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n'][Math.floor(Math.random() * 8)], 200);
       stuckAt.n = 0; stuckTimes[s.player.place] = (stuckTimes[s.player.place] || 0) + 1;
       // Pinned again on this map (a shop autoexplore keeps returning to):
@@ -619,7 +627,7 @@ async function until(page, fn, timeout, label) {
         continue;
       }
     }
-    if (s.player.place !== lastPlace) { zapped = 0; handSteps = 0; triedItems.clear(); lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; armourTries = 0; }
+    if (s.player.place !== lastPlace) { zapped = 0; handSteps = 0; triedItems.clear(); lastPlace = s.player.place; mapSteps = 0; weaponTries = 0; avoided = 0; armourTries = 0; tomeTries = 0; }
 
     const inv = await items();
     // Stationary growths and fixtures are walked past, not punched: they give
@@ -710,6 +718,44 @@ async function until(page, fn, timeout, label) {
     if (STYLE === 'magic' && hostile.length && s.player.mp >= 1 && log.learned.length && hostile[0].d <= 6 && hpFrac > 0.3) {
       const b = s.text; await keys('z', 400); await keys('a', 400); if ((await dbg(page)).context !== 'map') await keys('Enter', 600); await backToMap();
       if (/You (cast|can't|don't have enough)/.test(await newText(b))) { steps++; continue; }
+    }
+    // A spell scroll (one cast of a named spell) at a creature in range: the
+    // magic-minded crawler's first spells, before any tome is found.
+    const sscroll = inv.find((it) => /scroll of [A-Z]/.test(it.name));
+    if (STYLE === 'magic' && sscroll && hostile.length && hostile[0].d <= 5 && hpFrac > 0.25) {
+      const b = s.text; await keys('r', 400); await keys(sscroll.letter, 800);
+      if ((await dbg(page)).context !== 'map') await keys('Enter', 700);
+      await backToMap();
+      console.log('   read ' + sscroll.name.replace(/^[a-zA-Z] - /, '') + ' at ' + hostile[0].name + ': ' + (await newText(b)).trim().slice(-100).replace(/\n/g, ' / '));
+      steps++; continue;
+    }
+    // A tome seen on this map (the stash search): walk to it and pick it up;
+    // the tome is then read above. Autoexplore does not stop for books.
+    if (STYLE === 'magic' && !hostile.length && tomeTries < 2 && mapSteps >= [20, 120][tomeTries] && hpFrac > 0.5) {
+      tomeTries++;
+      let reached = false;
+      for (let leg = 0; leg < 6 && !reached; leg++) {
+        const bl = (await dbg(page)).text;
+        await keys('Control+f', 600);
+        await page.keyboard.type('tome'); await keys('Enter', 900);
+        if ((await dbg(page)).context === 'map') break;
+        const mt = (await menuTitle()).replace(/\s+/g, ' ').replace(/_/g, ' ');
+        const mm = [...mt.matchAll(/(?:^|\s)([a-zA-Z]) - \[[^\]]+\] ([^\[]*)/g)].find((e) => /tome of/i.test(e[2]) && !/shop|emporium|store|boutique|\d+ gold/i.test(e[2]));
+        if (!mm) { await backToMap(); break; }
+        if (leg === 0) console.log('   tome seen: ' + mm[2].trim().slice(0, 80));
+        await keys(mm[1], 900); await keys('.', 900);
+        await backToMap(); await settleTime();
+        const said = await newText(bl);
+        reached = /You see here|Things that are here|There are several objects here/.test(said.slice(-300));
+        if ((await dbg(page)).map?.monsters?.some((m) => m.att === 0 && !STILL.test(m.name))) break;
+      }
+      if (reached) {
+        const b1 = (await dbg(page)).text;
+        await keys('g', 700); if ((await dbg(page)).context !== 'map') { await keys(',', 300); await keys('Enter', 700); }
+        await backToMap();
+        console.log('   tome pick-up: ' + (await newText(b1)).trim().slice(-100).replace(/\n/g, ' / '));
+      }
+      continue;
     }
     // A weapon, unless the crawler fights bare-handed by choice.
     // What is equipped comes from the game's own list (inventory slots), not

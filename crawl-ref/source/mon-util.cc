@@ -4923,18 +4923,23 @@ mon_threat_level_type mons_threat_level(const monster &mon, bool real)
     if (threat.props.exists(KIKU_WRETCH_KEY))
         return MTHRT_TRIVIAL; // ignores 'real', sorry...
 
+    // A district boss leads its ground with escorts and an encounter of its
+    // own: whatever its body, it is never shown (or treated) as a pushover.
+    const mon_threat_level_type boss_floor
+        = dce_boss_rank(threat) > 0 ? MTHRT_TOUGH : MTHRT_TRIVIAL;
+
     const double factor = sqrt(exp_needed(you.experience_level) / 30.0);
     const int tension = exp_value(threat, real, true) / (1 + factor);
 
     if (tension <= 1)
     {
         // Conjurators use melee to conserve mana, MDFis switch plates...
-        return MTHRT_TRIVIAL;
+        return max(boss_floor, MTHRT_TRIVIAL);
     }
     else if (tension <= 5)
     {
         // An easy fight but not ignorable.
-        return MTHRT_EASY;
+        return max(boss_floor, MTHRT_EASY);
     }
     else if (tension <= 32)
     {

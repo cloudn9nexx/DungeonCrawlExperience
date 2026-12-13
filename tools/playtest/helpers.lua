@@ -441,3 +441,38 @@ function pt_clear_foes()
     if not m.has_prop("dce_pet") then m.dismiss() end
   end
 end
+
+-- Threat the crawler is shown for the map's district boss (after pt_boss,
+-- which stands the crawler beside it): "PT: bossthreat <0-3>".
+function pt_boss_threat()
+  for dx = -1, 1 do
+    for dy = -1, 1 do
+      local mi = monster.get_monster_at(dx, dy)
+      if mi and (dx ~= 0 or dy ~= 0) and mi:is_unique() ~= nil then
+        local m = dgn.mons_at(select(1, you.pos()) + dx, select(2, you.pos()) + dy)
+        if m and m.has_prop("dce_boss_rank") then
+          crawl.mpr("PT: bossthreat " .. mi:threat())
+          return
+        end
+      end
+    end
+  end
+  crawl.mpr("PT: bossthreat none")
+end
+
+-- Creatures of 6+ hit dice on the map other than its boss, with the vault
+-- that placed them if any: "PT: ood <hd> <name> <attitude> <vault|->".
+function pt_ood()
+  for m in iter.mons_rect_iterator(dgn.point(1, 1),
+                                   dgn.point(dgn.GXM - 2, dgn.GYM - 2)) do
+    if m.hd >= 6 and not m.has_prop("dce_boss_rank") then
+      local px, py = you.pos()
+      local x, y = px + m.x, py + m.y
+      local vp = dgn.vault_at(x, y)
+      local vn = vp and dgn.name(vp:map()) or "-"
+      crawl.mpr("PT: ood " .. m.hd .. " " .. m.name .. " "
+                .. (m.wont_attack and "peaceful" or "hostile") .. " " .. vn)
+    end
+  end
+  crawl.mpr("PT: ood end")
+end

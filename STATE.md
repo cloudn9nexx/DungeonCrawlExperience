@@ -143,6 +143,27 @@ Next round (aa85bfe..845b7ca, same branch):
   carry pistols and shotguns; an untrained civilian's fists do no damage to a quokka (AC 2). Bot strategy:
   trades blows with bosses at melee range, fights in shallow water, enters optional side areas weak.
 
+Round after that (fa6008f..6bd8fee, same branch):
+- World graph defect (game): passages between districts ended on random maps, often the boss's, and a boss map
+  inside a district's chain cut it; on 5 of 8 seeds no Floor 1 stairwell was reachable without crossing boss
+  ground (seeds 2/17: 2 of 15-16 maps). Now inter-district passages end on ordinary maps, a bypass joins a
+  district's ordinary maps round its boss, and the second stairwell avoids boss ground when the first is in it
+  (`dce-world.cc`). Seeds 1,2,3,5,17: 10-11 of 15-16 maps and a non-boss stairwell reachable without boss
+  ground. Generated worlds are fixed per game: existing saves keep their old graph.
+- Arrival: the System marks the nearest exit into another district (not deeper into the same district or a
+  side area) and the unclaimed way to it, so ordinary travel reaches it (`exitway` seeds 1,2,5 pass; arrival
+  24 seeds pass). Flag for design: this on-screen help was not in the spec.
+- Creature knowledge by kind (`dce_learn_species`): venom and spells seen once show as "Known for" on every
+  later card of that kind; "Noted for later: adders (venomous attacks)" (territory 7/7).
+- Desktop interface no longer shifts sideways when the level-map cursor moves (`shell.css`, `overflow: clip`).
+- Bot: travel picks are followed by `.` (choosing a search result only places the cursor), reports equipped
+  items, Settlement is an ordinary destination, Scrapyard avoided below XL 3.
+- Browser runs br64-br67 (16 runs, desktop and phone): still no Floor 1 descent. Best: instructor XL 3,
+  Unarmed 4, 21 kills, box opened in a safe room (killed by Nagiskgut, Bone Yard boss); guard XL 1 crossed 4
+  districts to the Scrapyard (scrap drone lightning). Deaths: adders, gnoll, water moccasin zombie, jackal
+  draugr (reach), ribbon worm, hobgoblin; bot strategy (leaves for harder districts at XL 1-2, fights stronger
+  foes at 12-16 HP) and balance, not interface or generation, except the two defects fixed above.
+
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,
 `dat/mons/safe-room-guide.yaml`. Save minor `TAG_MINOR_DCE_DISTRICTS` (enums appended).

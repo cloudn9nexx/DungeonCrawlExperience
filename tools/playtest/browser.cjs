@@ -439,7 +439,7 @@ async function until(page, fn, timeout, label) {
       if (unread) {
         readKinds.add(unread.name);
         const card = await readCreature(unread);
-        if (/\+ (Strong )?poison|\+ Electric|Lightning Bolt|explodes|bursts/i.test(card) && !learnedDanger.has(unread.name)) {
+        if (/\+ (Strong )?poison|\+ Electric|Lightning Bolt|explodes|bursts|acid damage when struck|acidic/i.test(card) && !learnedDanger.has(unread.name)) {
           learnedDanger.add(unread.name); console.log('   read the card, keeping clear of: ' + unread.name);
         }
         continue;
@@ -634,8 +634,8 @@ async function until(page, fn, timeout, label) {
     // an unknown potion is a gamble a player takes).
     if (hpFrac < 0.3 && hostile.some((m) => m.d <= 2)) {
       const pots = inv.filter((it) => /potion/i.test(it.name) && !triedPots.has(it.letter + '@' + s.player.time));
-      const pot = (pots.find((it) => /heal|curing/i.test(it.name)) || pots.find((it) => !/of [A-Z]/.test(it.name)) || pots[0])?.letter;
-      if (pot) { triedPots.add(pot + '@' + s.player.time); const nm = inv.find((i) => i.letter === pot).name; await keys('q', 400); await keys(pot, 900); await backToMap(); log.uses.push(nm); console.log('   emergency drink: ' + nm); steps++; continue; }
+      const potIt = pots.find((it) => /heal|curing/i.test(it.name)) || pots.find((it) => !/of [A-Z]/.test(it.name)) || pots[0]; const pot = potIt?.letter;
+      if (pot) { triedPots.add(pot + '@' + s.player.time); const nm = potIt.name; await keys('q', 400); await keys(pot, 900); await backToMap(); log.uses.push(nm); console.log('   emergency drink: ' + nm); steps++; continue; }
     }
     // Practical/social crawlers talk first: a parley with a speaking hostile
     // close by, then a bluff or a warning to back off (the ordinary Talk

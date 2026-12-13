@@ -1176,6 +1176,11 @@ export class CrawlerInterface {
     this.#renderInspect();
   }
 
+  /** That cell's card is open now (closed cards make the next tap select again). */
+  inspecting(pos: { x: number; y: number }): boolean {
+    return !!this.#inspecting && this.#inspecting.x === pos.x && this.#inspecting.y === pos.y;
+  }
+
   selfTap(): void {
     if ((this.#view?.ui.floor.length ?? 0) > 0) this.openPanel('ground');
   }

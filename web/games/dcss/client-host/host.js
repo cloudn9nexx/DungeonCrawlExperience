@@ -34,6 +34,7 @@
  *   raBridge.cellTap(pos|null)  a creature, item or feature cell was tapped once (map
  *                               mode; a second tap does upstream's click), or null
  *                               when the next tap went elsewhere
+ *   raBridge.inspecting(pos)    whether that cell's inspection card is open
  *   raBridge.targetPreview(pos) a target was previewed (aim/look mode)
  *   raBridge.focusShell()       hand keyboard focus back to the page
  *   raBridge.mapContext(ctx)    monsters in view and what is underfoot, read
@@ -945,7 +946,11 @@
         // what can be done; tapping it again does upstream's click (travel,
         // or attack a hostile in reach).
         if (mode === 'map' && selectable(loc)) {
-          if (!(selected && selected.x === loc.x && selected.y === loc.y)) {
+          // A second tap acts only while that cell's card is still open: a
+          // dismissed card makes the next tap show it again, never move or
+          // swap places unasked.
+          var card_open = !bridge.inspecting || bridge.inspecting({ x: loc.x, y: loc.y });
+          if (!(selected && selected.x === loc.x && selected.y === loc.y && card_open)) {
             selected = loc;
             bridge.cellTap({ x: loc.x, y: loc.y });
             return;

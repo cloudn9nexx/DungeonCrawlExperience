@@ -93,6 +93,8 @@ interface ClientBridge {
   targetPreview(pos: { x: number; y: number }): void;
   /** A creature, item or feature cell was tapped once on the map (null: a tap elsewhere). */
   cellTap(pos: { x: number; y: number } | null): void;
+  /** Whether that cell's inspection card is open (a second tap acts only then). */
+  inspecting(pos: { x: number; y: number }): boolean;
 }
 
 export interface DcssDebugState {
@@ -351,6 +353,7 @@ class DcssAdapter implements GameAdapter {
         selfTap: () => this.#iface?.selfTap(),
         targetPreview: () => undefined,
         cellTap: (pos) => this.#iface?.cellTap(pos),
+        inspecting: (pos) => this.#iface?.inspecting(pos) ?? false,
       };
       (frame as HTMLIFrameElement & { raBridge?: ClientBridge }).raBridge = bridge;
     });

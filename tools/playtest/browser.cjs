@@ -276,6 +276,7 @@ async function until(page, fn, timeout, label) {
   const learnedDanger = new Set(['ballistomycete spore']);   // creatures that poisoned this crawler: kept clear of afterwards
   let lastP = s.player, lastSkills = [], avoided = 0, mapSteps = 0, lastPlace = s.player?.place || '', weaponTries = 0, lastTomeTry = '', tomeTries = 0;
   const shopsBrowsed = new Set(), bookShopTried = new Set(), safeTries = {};
+  let knowSeenAt = '';
   const items = () => page.evaluate(() => window.__rogueArchive?.adapter.debug.items ?? []);
   const letterOf = (list, re) => list.find((it) => re.test(it.name))?.letter;
   const settleTime = async () => {
@@ -761,7 +762,11 @@ async function until(page, fn, timeout, label) {
     // Knowledge seen on this map (a tome, notes, a spell scroll): every
     // crawler picks it up, as a player would; the magic-minded look sooner.
     // Autoexplore does not stop for books.
-    if (!hostile.length && tomeTries < 2 && mapSteps >= (STYLE === 'magic' ? [20, 120] : [40, 200])[tomeTries] && hpFrac > 0.5) {
+    // The game says so when knowledge comes into view ("Found a tome of X."):
+    // go for it at once rather than after a while on the map.
+    const knowSeen = /Found (a|an|\d+) [^.\n]*(tome of|workshop notes|scroll of [A-Z])/.test((s.text || '').slice(-1500)) && knowSeenAt !== s.player.place;
+    if (knowSeen) { knowSeenAt = s.player.place; tomeTries = 0; }
+    if (!hostile.length && tomeTries < 2 && (knowSeen || mapSteps >= (STYLE === 'magic' ? [20, 120] : [40, 200])[tomeTries]) && hpFrac > 0.5) {
       tomeTries++;
       if (await travelTo('tome|parchment|notes|scroll of', { test: (x) => /tome of|parchment of|workshop notes|scroll of [A-Z]/i.test(x) && !/shop|emporium|store|boutique|\d+ gold/i.test(x) }, 'knowledge')) {
         const b1 = (await dbg(page)).text;

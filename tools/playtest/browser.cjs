@@ -269,6 +269,7 @@ async function until(page, fn, timeout, label) {
   let weaponSeenHere = '', handSteps = 0; const triedItems = new Set();
   const stuckTimes = {};
   const recentPos = [];
+  const stopShort = {};
   let unseenFlee = 0;
   const hostileNear = (st) => (st.map?.monsters || []).some((m) => m.att === 0 && m.d <= 3);
   let excluded = 0, zapped = 0, stuckAt = { k: '', n: 0 }, frozeAt = { t: -1, n: 0 }, warned = 0, skillRead = 0, armourTries = 0;
@@ -422,6 +423,11 @@ async function until(page, fn, timeout, label) {
           await takeEntrance(desc);
         } else {
           console.log(`   travel to ${pick.desc} stopped short: ${(await newText(b2)).trim().slice(-120).replace(/\n/g, ' / ')}`);
+          // The bot's own exclusions round warned ground can leave travel no
+          // route at all: after three tries, lift them and cross openly.
+          const sk = `${place0}|${pick.desc}`;
+          stopShort[sk] = (stopShort[sk] || 0) + 1;
+          if (stopShort[sk] % 3 === 0) { console.log('   travel blocked by own exclusions: cleared them'); await clearExcludes(); excluded = 0; }
           lastEntranceFail = (await dbg(page)).text;
           const said = (await newText(b2));
           if (/is nearby!/.test(said)) await nearbyRefused(said);
@@ -518,7 +524,7 @@ async function until(page, fn, timeout, label) {
         if (same && s.context === 'map' && !hostileNear(s)) { console.log('   circling the same few squares for 80 loops'); stuckAt.n = 60; recentPos.length = 0; }
       }
     }
-    if (stuckAt.n >= 60 && s.context === 'map' && !(s.map?.hostiles || []).some((m) => m.d <= 3)) {
+    if (stuckAt.n >= 60 && s.context === 'map' && !hostileNear(s)) {
       console.log(`   standing still ${stuckAt.n} loops; menu ${(await menuTitle().catch(() => '')).slice(0, 160)}; text ${(s.text || '').slice(-240).replace(/\n/g, ' / ')}`);
       await shot('still-' + steps);
       for (let i = 0; i < 8; i++) await keys(['h', 'j', 'k', 'l', 'y', 'u', 'b', 'n'][Math.floor(Math.random() * 8)], 200);

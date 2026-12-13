@@ -182,6 +182,28 @@ Round after that (fa6008f..6bd8fee, same branch):
   to the start screen, the dead crawler is not offered, a new crawler starts on Floor 1).
 - Design note: a successful parley can be renewed each time it lapses (failed deception retries are refused);
   no limit is specified, so none is enforced.
+- Save export/import in the browser (`tools/playtest/saves.cjs`): desktop 10/10, phone 10/10.
+- Out-of-depth creatures on Floor 1 (seen in play: troll on an arrival map, great orb of eyes in the Goblin
+  Warrens, mutant hulk in a Mushroom Grotto side area). Generation itself is clean (probe of every Floor 1 map,
+  seeds 1,2,3,5,7,17,29,41: nothing of 6+ HD but plants and guides). Two causes, both fixed:
+  `mon-place.cc` fuzzed a wanderer's depth from the map's storage slot before converting it (a Floor 1 map
+  stored at D:14 drew from D:19, past every world map); Lua `you.depth()` returned the storage slot, so region
+  vaults chose deep-only creatures on Floor 1's further maps (`l-you.cc`). Console: `spawndepth` (1000 spawns
+  per map, none of 9+ HD on ordinary maps, seeds 5,17: 6/6; DCSS's own few-levels wanderer fuzz remains),
+  `gendepth` 6/6. Optional side areas keep their tougher fare (shredder bots in the Scrapyard's).
+- Bosses are never rated trivial or easy (`mons_threat_level`): Sketda the quokka showed "threat 0" on its card
+  and killed a level-2 crawler. Console `bossthreat` 9/9.
+- Browser runs br69-br71 (local wasm builds): no new descent. Unarmed (instructor, phone) reached XL 5,
+  Unarmed 4, 3 districts, 359 steps, shot by a desperate crawler in the Settlement. Magic (teacher) never
+  acquired a spell in 5 runs (died at 51-469 steps; Bone Yard tomes not reached, bot now fetches seen tomes
+  and parchments and reads spell scrolls at foes). Civilian with a found mace: XL 2, 12 kills, shot by a gnoll
+  while resting in the open. Deaths are mostly ranged attackers (lightning eels and drones, slings, guns) and
+  12-13 HP INT/CHA starts; classified bot strategy (rests in the open, never walks back to a safe room) plus
+  balance. Bot fixes: answers "Keep equipping yourself?", browses a shop it keeps being pinned on, keeps
+  movement spell scrolls.
+- Design flags: Floor 1 spell access for a magic-minded crawler is thin and luck-dependent (Bone Yard tomes,
+  a few spell scrolls, Magic boxes that need a magic kill first; shops sell no DCE tomes). Native parchments
+  (e.g. Infestation) still turn up on Floor 1 and are auto-read into the library.
 
 ## Earlier state of `ccr-0600f8b0-anwqul` at 141260e (linear 3-maps-per-floor plan; replaced by the world graph above)
 Built on 2eba93a. Engine code in `crawl-ref/source/dce-*.cc`, `dsystem.cc`; data `dat/des/crawler/saferooms.des`,

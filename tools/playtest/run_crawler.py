@@ -868,11 +868,12 @@ def scen_gendepth():
 def scen_spawndepth():
     """Wandering and replenishing creatures on Floor 1 come from Floor 1's
     depth (district fare, or a native wanderer of that depth now and then),
-    however deep the map is stored: none of 6+ hit dice over many draws."""
+    however deep the map is stored: none of 6+ hit dice over many draws on
+    its ordinary maps (optional side areas and boss ground keep their own)."""
     for seed in [int(x) for x in os.environ.get('PT_SEEDS', '5').split(',')]:
         g = game('sdepth%d' % seed, seed=seed, occupation='a')
         maps, links, here = world_graph(g)
-        deep = sorted((m for m, v in maps.items() if v['floor'] == 1 and m >= 8), reverse=True)[:2]
+        deep = sorted((m for m, v in maps.items() if v['floor'] == 1 and m >= 8 and not v['flags'] & 3), reverse=True)[:3]
         for m in deep:
             g.lua('debug.goto_place("D:%d"); debug.generate_level()' % (m + 1)); g.settle(0.3)
             r = lua_out(g, 'pt_spawn_census(400)', r'PT: spawns maxhd (\d+) (.*) over6 (\d+)')
